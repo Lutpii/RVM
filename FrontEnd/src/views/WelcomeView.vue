@@ -33,7 +33,9 @@ const router = useRouter()
 const route  = useRoute()
 const auth   = useAuthStore()
 
-const userName = computed(() => auth.user?.name || 'there')
+// On the kiosk, the kiosk's own browser session isn't logged in (only holds a
+// kiosk_token) — the phone-scanned user's name comes via ?name= instead.
+const userName = computed(() => auth.user?.name || route.query.name || 'there')
 
 onMounted(() => {
   const target = route.query.redirect || '/dashboard'
