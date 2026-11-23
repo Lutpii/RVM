@@ -1203,15 +1203,21 @@ class AdminController extends Controller
                 $old = $settings->load();
                 $candidate = array_replace($old, $values);
                 // Laravel accepts numeric strings. Equivalent scalar values are a no-op.
-                if ($candidate == $old) {
+                $changed = array_filter($candidate, fn ($value, $key) => !array_key_exists($key, $old)
+                    || !$this->sameSettingValue($old[$key], $value), ARRAY_FILTER_USE_BOTH);
+                if ($changed === []) {
                     return $old;
                 }
                 $settings->save($candidate);
                 $saved = $settings->load();
                 $changes = [];
                 foreach ($saved as $key => $value) {
-                    if (($old[$key] ?? null) != $value) {
-                        $changes[] = "$key: {$old[$key]} → $value";
+                    if (!array_key_exists($key, $old) || !$this->sameSettingValue($old[$key], $value)) {
+                        $previous = array_key_exists($key, $old) ? $old[$key] : 'unset';
+                        if ($previous === null || is_bool($previous)) {
+                            $previous = json_encode($previous);
+                        }
+                        $changes[] = "$key: $previous → $value";
                     }
                 }
                 $params = array_merge($saved, ['old' => $old, 'new' => $saved, 'changes' => implode('; ', $changes)]);
@@ -1223,6 +1229,13 @@ class AdminController extends Controller
             // Also discard values read inside a transaction that was rolled back.
             $carbon->forget();
         }
+    }
+
+    private function sameSettingValue(mixed $old, mixed $new): bool
+    {
+        return is_numeric($old) && is_numeric($new)
+            ? (float) $old === (float) $new
+            : $old === $new;
     }
 
     public function rewardItems(Request $request): JsonResponse
