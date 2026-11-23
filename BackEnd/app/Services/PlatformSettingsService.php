@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 
 class PlatformSettingsService
 {
@@ -13,7 +14,7 @@ class PlatformSettingsService
         'composter_kg_co2_per_kg' => 0.44,
     ];
 
-    public function __construct(private SettingsStore $store)
+    public function __construct(private SettingsStore $store, private CarbonFactorService $factors)
     {
     }
 
@@ -32,7 +33,9 @@ class PlatformSettingsService
             $stored = $this->store->initialize('platform_settings', $this->normalize(is_array($legacy) ? $legacy : null));
         }
 
-        return $this->normalize($stored);
+        $settings = $this->normalize($stored);
+        $settings['composter_kg_co2_per_kg'] = $this->factors->load()['food_waste'];
+        return $settings;
     }
 
     private function normalize(?array $stored): array
@@ -52,9 +55,16 @@ class PlatformSettingsService
 
     public function save(array $settings): void
     {
-        $this->store->put('platform_settings', [
-            'composter_points_per_kg' => (int) $settings['composter_points_per_kg'],
-            'composter_kg_co2_per_kg' => (float) $settings['composter_kg_co2_per_kg'],
-        ]);
+        DB::transaction(function () use ($settings) {
+            $factors = $this->factors->load();
+            if (array_key_exists('composter_kg_co2_per_kg', $settings)) {
+                $factors['food_waste'] = (float) $settings['composter_kg_co2_per_kg'];
+                $this->factors->save($factors);
+            }
+            $this->store->put('platform_settings', [
+                'composter_points_per_kg' => (int) $settings['composter_points_per_kg'],
+                'composter_kg_co2_per_kg' => $factors['food_waste'],
+            ]);
+        });
     }
 }

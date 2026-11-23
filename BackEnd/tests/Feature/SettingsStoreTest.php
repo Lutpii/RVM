@@ -169,7 +169,8 @@ class SettingsStoreTest extends TestCase
             $this->assertSettingsSame($key === 'reward_config' ? $saved : $legacy, app($service)->load());
         }
         $this->artisan('settings:import-legacy', ['path' => $path])->assertSuccessful();
-        $this->assertDatabaseCount('app_settings', 4);
+        // Platform loads also initialize the shared carbon factor record.
+        $this->assertDatabaseCount('app_settings', 5);
     }
 
     public function test_export_reads_files_without_querying_the_settings_table(): void
