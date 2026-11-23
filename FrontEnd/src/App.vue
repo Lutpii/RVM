@@ -112,6 +112,7 @@ onMounted(() => {
   --text-secondary:#8b949e;
   --text-muted:    #6e7681;
   --accent-blue:   #4e6ef2;
+  --text-on-accent: white;
   --accent-purple: #a855f7;
   --accent-green:  #22c55e;
   --carbon-accent: #5eead4;

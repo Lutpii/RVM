@@ -567,107 +567,26 @@
           </button>
         </div>
 
-        <div class="section-card">
+        <div class="machine-admin-workspace">
           <div class="card-header">
-            <h3 class="card-title-bar"><span class="title-sq"></span> {{ $t(platformMode ? 'adminUi.navMachines' : 'adminUi.rvmMachines') }}</h3>
+            <h3 class="card-title-bar"><span class="title-sq"></span>{{ $t(platformMode ? 'adminUi.navMachines' : 'adminUi.rvmMachines') }}</h3>
             <button class="add-btn" @click="openAddMachine">{{ $t('adminUi.addMachine') }}</button>
           </div>
-          <label v-if="platformMode" class="platform-admin-select">
-            {{ $t('adminUi.platform.machineType') }}
-            <AppSelect v-model="machineTypeFilter" size="compact"
-              :options="[{ value: 'all', label: $t('adminUi.platform.allTypes') }, ...platformTypes.map(type => ({ value: type, label: $t('platform.machine.' + type) }))]" />
-          </label>
-          <div v-if="loadingMachines" class="loading-overlay"><div class="spinner-lg"></div></div>
+          <MachineListToolbar ref="machineToolbar" v-model:query="machineQuery" v-model:chip="machineChip" :counts="machineChipCounts" />
+          <p v-if="machineTelemetryError" class="machine-telemetry-warning" role="status">{{ $t('adminUi.stationCards.telemetryError') }}</p>
           <div v-if="machineOrderDirty" class="machine-order-actions">
-            <button type="button" class="action-btn" :disabled="savingMachineOrder" @click="resetMachineOrder">
-              {{ $t('machineOrder.reset') }}
-            </button>
-            <button type="button" class="add-btn" :disabled="savingMachineOrder" @click="saveMachineOrder">
-              {{ $t(savingMachineOrder ? 'machineOrder.saving' : 'machineOrder.save') }}
-            </button>
+            <button type="button" class="action-btn" :disabled="savingMachineOrder" @click="resetMachineOrder">{{ $t('machineOrder.reset') }}</button>
+            <button type="button" class="add-btn" :disabled="savingMachineOrder" @click="saveMachineOrder">{{ $t(savingMachineOrder ? 'machineOrder.saving' : 'machineOrder.save') }}</button>
           </div>
           <p v-if="machineOrderError" class="form-error" role="alert">{{ $t('machineOrder.saveError') }}</p>
           <p v-if="machineOrderSaved" class="machine-order-saved" role="status">{{ $t('machineOrder.saved') }}</p>
-          <div v-if="!loadingMachines" class="machines-grid">
-            <div v-for="(machine, index) in visibleMachines" :key="machine.id" class="machine-admin-card">
-              <div class="machine-admin-header">
-                <div>
-                  <strong>{{ machine.name }}</strong>
-                  <span class="machine-code-badge">{{ machine.machine_code }}</span>
-                  <span v-if="platformMode" class="machine-code-badge">{{ $t('platform.machine.' + (machine.machine_type || 'rvm')) }}</span>
-                  <span v-if="machine.is_demo" class="demo-chip">{{ $t('admin.demoChip') }}</span>
-                </div>
-                <div class="machine-header-actions">
-                  <span :class="['status-badge', 'status-' + machine.status]">{{ statusLabel(machine.status) }}</span>
-                  <div v-if="(!platformMode || machineTypeFilter === 'all') && orderedMachines.length > 1" class="machine-order-buttons">
-                    <button type="button" class="action-btn" :disabled="savingMachineOrder || index === 0"
-                            :aria-label="$t('machineOrder.moveUp', { card: machine.name })"
-                            @click="moveMachine(index, -1)">↑</button>
-                    <button type="button" class="action-btn" :disabled="savingMachineOrder || index === orderedMachines.length - 1"
-                            :aria-label="$t('machineOrder.moveDown', { card: machine.name })"
-                            @click="moveMachine(index, 1)">↓</button>
-                  </div>
-                </div>
-              </div>
-              <p class="machine-loc"><PhMapPin weight="regular" aria-hidden="true" /> {{ (platformMode ? machine.location || machine.location_name : machine.location_name) || $t('adminUi.noLocation') }}</p>
-              <template v-if="isRvmCard(machine)">
-              <p class="machine-heartbeat">
-                <span :class="['hb-dot', 'hb-' + machineConnectivity(machine, nowTick)]"></span>
-                <template v-if="machineConnectivity(machine, nowTick) === 'never'">{{ $t('adminUi.neverReported') }}</template>
-                <template v-else>{{ machineConnectivity(machine, nowTick) === 'online' ? $t('adminUi.onlineWord') : $t('adminUi.offline') }} · {{ $t('adminUi.lastSeenSuffix', { time: relativeTime(machine.last_seen_at) }) }}</template>
-                <span v-if="machine.fault_active" class="fault-badge">{{ $t('adminUi.fault') }}{{ machine.fault_reason ? ': ' + machine.fault_reason : '' }}</span>
-              </p>
-              <div class="kiosk-link-row">
-                <PhLink weight="regular" aria-hidden="true" />
-                <span class="kiosk-link-label">{{ $t('admin.machine.kioskLink') }}</span>
-                <a :href="kioskLink(machine, siteOrigin)" :title="kioskLink(machine, siteOrigin)" target="_blank" rel="noopener" class="kiosk-link-url">{{ kioskLink(machine, siteOrigin) }}</a>
-                <button type="button" class="action-btn kiosk-copy-btn" @click="copyKioskLink(machine)">
-                  <PhCopy weight="regular" aria-hidden="true" /> {{ $t('admin.machine.copyLink') }}
-                </button>
-              </div>
-              <div class="bin-admin-grid">
-                <div v-for="bin in binTypes" :key="bin.id" class="bin-admin">
-                  <span>
-                    <svg v-if="materialIconSvg(bin.id)" class="material-icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="bin.id?.toLowerCase()" v-html="materialIconSvg(bin.id)"></svg>
-                    {{ bin.label }}
-                  </span>
-                  <div class="bin-bar-sm">
-                    <div :class="['bin-fill-sm', getBinClass(machine[bin.id + '_level'])]"
-                      :style="{ width: machine[bin.id + '_level'] + '%' }"></div>
-                  </div>
-                  <span :class="machine[bin.id + '_level'] >= 90 ? 'text-red' : 'text-muted-sm'">
-                    {{ machine[bin.id + '_level'] }}%
-                  </span>
-                </div>
-              </div>
-              </template>
-              <!-- Everyday actions in an even 2×2 grid; Delete sits apart below
-                   a divider so it can't be hit by accident next to Edit. -->
-              <div class="machine-actions">
-                <div class="machine-actions-grid">
-                  <button class="action-btn machine-btn edit-btn" @click="openEditMachine(machine)">
-                    <PhPencilSimple weight="regular" aria-hidden="true" /> {{ $t('adminUi.edit') }}
-                  </button>
-                  <button class="action-btn machine-btn maint-btn" v-if="isRvmCard(machine)" @click="openMaintenance(machine)">
-                    <PhWrench weight="regular" aria-hidden="true" /> {{ $t('adminUi.maintenance') }}
-                  </button>
-                  <button class="action-btn machine-btn neutral-btn" v-if="isRvmCard(machine)" @click="resetBins(machine)">
-                    <PhArrowCounterClockwise weight="regular" aria-hidden="true" /> {{ $t('adminUi.resetBins') }}
-                  </button>
-                  <button class="action-btn machine-btn neutral-btn" v-if="isRvmCard(machine)" @click="historyMachine = machine">
-                    <PhClockCounterClockwise weight="regular" aria-hidden="true" /> {{ $t('adminUi.serviceHistoryBtn') }}
-                  </button>
-                </div>
-                <button class="action-btn machine-btn machine-delete" @click="deleteMachine(machine.id)">
-                  <PhTrash weight="regular" aria-hidden="true" /> {{ $t('adminUi.deleteMachine') }}
-                </button>
-              </div>
-            </div>
-            <div v-if="!visibleMachines.length" class="empty-machines">
-              <p>{{ $t('adminUi.noMachines') }}</p>
-              <button class="add-btn" @click="openAddMachine">{{ $t('adminUi.addMachine') }}</button>
+          <MachineListStates v-if="loadingMachines || !filteredStations.length" :state="loadingMachines ? 'loading' : adminMachines.length ? 'no-results' : 'empty'" :query="machineQuery" @add="openAddMachine" @clear="clearMachineFilters" />
+          <div v-else class="station-columns" :style="{ '--machine-columns': machineColumnCount }">
+            <div v-for="(column, index) in stationColumns" :key="index" class="station-column">
+              <StationCard v-for="station in column" :key="station.name" :station="station" :selected-id="selectedMachineId" :can-up="stationIndex(station.name) > 0" :can-down="stationIndex(station.name) < machineStations.length - 1" :busy="savingMachineOrder" @open="openMachineDetails" @move="direction => moveMachineStation(station.name, direction)" />
             </div>
           </div>
+          <MachineDetailPanel :row="selectedMachineRow" :open="selectedMachineId !== null" :deleting="deletingMachine" :suspended="confirmState.show" @close="closeMachineDetails" @edit="machine => openMachineAction('edit', machine)" @maintenance="machine => openMachineAction('maintenance', machine)" @reset="resetBins" @history="machine => openMachineAction('history', machine)" @copy="copyKioskLink" @delete="deleteMachine" />
         </div>
       </div>
 
@@ -1365,12 +1284,13 @@
 
     <!-- ── Confirm modal (replaces native confirm()) ── -->
     <div v-if="confirmState.show" class="modal-overlay" @click.self="settleConfirm(false)">
-      <div class="modal confirm-modal">
+      <div ref="confirmModalRoot" class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-describedby="admin-confirm-message" tabindex="-1">
         <button class="modal-close-btn" :aria-label="$t('adminUi.closeModal')" @click="settleConfirm(false)">
           <PhX weight="bold" aria-hidden="true" />
         </button>
-        <p class="confirm-message">{{ confirmState.message }}</p>
+        <p id="admin-confirm-message" class="confirm-message">{{ confirmState.message }}</p>
         <div class="modal-actions">
+          <button ref="confirmCancelButton" class="action-btn" @click="settleConfirm(false)">{{ $t('adminUi.cancel') }}</button>
           <button
             :class="['action-btn', confirmState.variant === 'danger' ? 'del-btn' : 'edit-btn']"
             @click="settleConfirm(true)"
@@ -1448,6 +1368,12 @@ import { resolveLoadingFlag } from '@/utils/admin/tabLoading.js'
 import { formatAuditLog } from '@/utils/admin/auditLog.js'
 import { buildRewardUpdatePayload } from '@/utils/admin/rewardConfig.js'
 import { validateMachineName } from '@/utils/admin/validateMachine.js'
+import StationCard from '@/components/admin/machines/StationCard.vue'
+import MachineListToolbar from '@/components/admin/machines/MachineListToolbar.vue'
+import MachineListStates from '@/components/admin/machines/MachineListStates.vue'
+import MachineDetailPanel from '@/components/admin/machines/MachineDetailPanel.vue'
+import '@/components/admin/machines/machineCards.css'
+import { toStations, mergeMachineTelemetry, filterStations, chipCounts, balanceColumns, moveStation } from '@/utils/admin/machineStations'
 import { normalizeMachine } from '@/utils/admin/normalizeMachine.js'
 import { machinesInScope, countMachinesInScope } from '@/utils/admin/machineScope.js'
 import { machineConnectivity, buildMachineAlerts, connectivitySummary } from '@/utils/admin/machineAlerts.js'
@@ -1482,7 +1408,13 @@ const activeTab = ref('dashboard')
 const platformTypes = ['rvm', 'compactor', 'composter']
 const platformTabIds = ['platform-overview', 'compactor', 'composter']
 const platformRefresh = ref(0)
-const machineTypeFilter = ref('all')
+const machineQuery = ref('')
+const machineChip = ref('all')
+const machineToolbar = ref(null)
+const machineTelemetryError = ref(false)
+const selectedMachineId = ref(null)
+const deletingMachine = ref(false)
+const machineColumnCount = ref(window.innerWidth >= 1100 ? 3 : window.innerWidth >= 700 ? 2 : 1)
 const transactionType = ref('rvm')
 const dataScope = ref(readDataScope())
 const sidebarCollapsed = ref(false)
@@ -1501,6 +1433,7 @@ const mobileSidebarOpen = ref(false)
 // Reset each one on resize past its own boundary so neither can be
 // inherited from the other layout.
 function handleResize() {
+  machineColumnCount.value = window.innerWidth >= 1100 ? 3 : window.innerWidth >= 700 ? 2 : 1
   if (window.innerWidth > 768 && mobileSidebarOpen.value) {
     mobileSidebarOpen.value = false
   }
@@ -1705,7 +1638,23 @@ const sendingReportEmail = ref(false)
 const emailReportError = ref('')
 
 // ── Confirm modal + toast (replaces native confirm()/alert()) ──
+const confirmModalRoot = ref(null)
+const confirmCancelButton = ref(null)
+let confirmReturnFocus = null
+function handleConfirmKeys(event) {
+  if (!confirmState.value.show) return
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); settleConfirm(false) }
+  if (event.key !== 'Tab') return
+  const items = [...(confirmModalRoot.value?.querySelectorAll('button:not(:disabled)') || [])]
+  if (!items.length) return
+  if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1).focus() }
+  else if (!event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0].focus() }
+}
 const confirmState = ref({ show: false, message: '', variant: 'danger', resolve: null })
+watch(() => confirmState.value.show, async visible => {
+  if (visible) { confirmReturnFocus = document.activeElement; await nextTick(); confirmCancelButton.value?.focus() }
+  else { await nextTick(); if (confirmReturnFocus?.isConnected) confirmReturnFocus.focus() }
+})
 function askConfirm(message, variant = 'danger') {
   return new Promise((resolve) => {
     confirmState.value = { show: true, message, variant, resolve }
@@ -1744,8 +1693,14 @@ const rvmAdminMachines = computed(() => platformMode
   ? adminMachines.value.filter(machine => (machine.machine_type || 'rvm') === 'rvm')
   : adminMachines.value)
 
-function requestAdminMachines() {
-  return platformMode ? api.get('/admin/machines', { params: { types: 'all' } }) : api.get('/admin/machines')
+async function requestAdminMachines() {
+  const response = await api.get('/admin/machines', platformMode ? { params: { types: 'all' } } : undefined)
+  if (!platformMode) return response
+  const telemetry = await Promise.allSettled(['compactor', 'composter'].map(type => api.get('/admin/platform/machines', { params: { type } })))
+  machineTelemetryError.value = telemetry.some(result => result.status === 'rejected')
+  const readings = telemetry.flatMap(result => result.status === 'fulfilled' ? result.value.data.machines || [] : [])
+  response.data.machines = mergeMachineTelemetry(response.data.machines || [], readings)
+  return response
 }
 
 const draftMachineOrder = ref(null)
@@ -1763,21 +1718,32 @@ const orderedMachines = computed(() => {
   }
   return [...ordered, ...byId.values()]
 })
-const visibleMachines = computed(() => !platformMode || machineTypeFilter.value === 'all'
-  ? orderedMachines.value
-  : orderedMachines.value.filter(machine => (machine.machine_type || 'rvm') === machineTypeFilter.value))
+const nowTick = ref(new Date())
+const machineStations = computed(() => toStations(orderedMachines.value, nowTick.value))
+const filteredStations = computed(() => filterStations(machineStations.value, { query: machineQuery.value, chip: machineChip.value }))
+const machineChipCounts = computed(() => chipCounts(filterStations(machineStations.value, { query: machineQuery.value })))
+const stationColumns = computed(() => balanceColumns(filteredStations.value, machineColumnCount.value))
+const selectedMachineRow = computed(() => machineStations.value.flatMap(station => station.places.flatMap(place => place.machines)).find(row => row.machine.id === selectedMachineId.value) || null)
+const stationIndex = name => machineStations.value.findIndex(station => station.name === name)
+function clearMachineFilters() { machineQuery.value = ''; machineChip.value = 'all'; nextTick(() => machineToolbar.value?.focus()) }
+function openMachineDetails(row) { selectedMachineId.value = row.machine.id }
+function closeMachineDetails() { selectedMachineId.value = null }
+function openMachineAction(action, machine) {
+  closeMachineDetails()
+  if (action === 'edit') openEditMachine(machine)
+  else if (action === 'maintenance') openMaintenance(machine)
+  else historyMachine.value = machine
+  nextTick(() => document.querySelector('.modal-overlay button, .modal-overlay input:not(:disabled)')?.focus())
+}
+watch(activeTab, tab => { if (tab !== 'machines') closeMachineDetails() })
+watch(selectedMachineRow, row => { if (!row && selectedMachineId.value !== null) closeMachineDetails() })
 const machineOrderDirty = computed(() =>
   orderedMachines.value.some((machine, index) => machine.id !== adminMachines.value[index].id)
 )
 
-function moveMachine(index, direction) {
-  const target = index + direction
-  if (savingMachineOrder.value || target < 0 || target >= orderedMachines.value.length) return
-
-  const ids = orderedMachines.value.map(machine => machine.id)
-  const [id] = ids.splice(index, 1)
-  ids.splice(target, 0, id)
-  draftMachineOrder.value = ids
+function moveMachineStation(name, direction) {
+  if (savingMachineOrder.value) return
+  draftMachineOrder.value = moveStation(orderedMachines.value, name, direction).map(machine => machine.id)
   machineOrderSaved.value = false
   machineOrderError.value = false
 }
@@ -1950,7 +1916,6 @@ const activeMachines = computed(() =>
 
 // Heartbeat-based machine state (A02/A05). nowTick is bumped by the 1 s clock
 // so a machine turns offline on screen without waiting for a refetch.
-const nowTick = ref(new Date())
 const historyMachine = ref(null) // machine whose Service History modal is open (A06)
 function openHistoryFor(machineId) {
   const machine = adminMachines.value.find(m => m.id === machineId)
@@ -3025,13 +2990,19 @@ async function saveMachine() {
 }
 
 async function deleteMachine(id) {
-  if (!(await askConfirm(t('adminUi.confirmDeleteMachine')))) return
+  if (deletingMachine.value) return
+  deletingMachine.value = true
   try {
     await api.delete(`/admin/machines/${id}`)
-    adminMachines.value = adminMachines.value.filter(m => m.id !== id)
-  } catch (e) {
-    // 409 = the machine has recycling history: the server explains to set it Inactive.
-    showToast(e.response?.data?.message || t('adminUi.deleteMachineFailed'), 'error')
+    closeMachineDetails()
+    adminMachines.value = adminMachines.value.filter(machine => machine.id !== id)
+    if (draftMachineOrder.value) draftMachineOrder.value = draftMachineOrder.value.filter(machineId => machineId !== id)
+    await nextTick()
+    machineToolbar.value?.focus()
+  } catch (error) {
+    showToast(error.response?.data?.message || t('adminUi.deleteMachineFailed'), 'error')
+  } finally {
+    deletingMachine.value = false
   }
 }
 
@@ -3341,6 +3312,7 @@ onMounted(async () => {
   updateClock()
   clockTimer = setInterval(updateClock, 1000)
   window.addEventListener('resize', handleResize)
+  document.addEventListener('keydown', handleConfirmKeys)
   // Load all tabs in parallel so switching is instant and machines are available immediately
   const preloadTabs = ['dashboard', 'machines', 'users', 'sessions']
   await Promise.allSettled([
@@ -3367,6 +3339,7 @@ onUnmounted(() => {
   if (clockTimer) clearInterval(clockTimer)
   if (detectionUndoTimer) clearTimeout(detectionUndoTimer)
   window.removeEventListener('resize', handleResize)
+  document.removeEventListener('keydown', handleConfirmKeys)
   releaseThumbnails()
   stopMaintCamera()
   setRewardImagePreview(null)
@@ -3884,71 +3857,14 @@ onUnmounted(() => {
   font-size: 11px; font-weight: 700; flex-shrink: 0;
 }
 
-/* ── Machines ── */
-.machines-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px;
-}
-.machine-admin-card {
-  background: var(--bg-hover); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 14px;
-}
-.machine-header-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
-.machine-order-buttons, .machine-order-actions { display: flex; gap: 6px; }
-.machine-order-buttons button {
-  display: grid; place-items: center; min-width: 44px; min-height: 44px;
-  padding: 0; font-size: 18px;
-}
-.machine-order-buttons button:disabled { opacity: 0.35; cursor: default; }
-.machine-order-actions { justify-content: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
+/* ── Machines: ordering controls shared with the station list ── */
+.machine-order-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
 .machine-order-saved { margin: 0 0 12px; color: var(--accent-green); font-size: 13px; }
-.machine-admin-header {
-  display: flex; align-items: flex-start;
-  justify-content: space-between; margin-bottom: 6px;
-}
-.machine-code-badge {
-  display: inline-block; background: var(--bg-card);
-  padding: 2px 8px; border-radius: 4px;
-  font-size: 11px; font-family: monospace;
-  color: var(--text-muted); margin-left: 8px;
-}
-.machine-loc { font-size: 12px; color: var(--text-muted); margin-bottom: 12px; }
-.kiosk-link-row { display: flex; align-items: center; gap: 6px; margin: -4px 0 12px; font-size: 12px; color: var(--text-muted); min-width: 0; }
-.kiosk-link-label { flex-shrink: 0; }
-.kiosk-link-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent-blue); }
-.kiosk-copy-btn { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; font-size: 12px; }
-.bin-admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-.bin-admin { display: flex; flex-direction: column; gap: 3px; }
-.bin-admin span { font-size: 11px; color: var(--text-secondary); }
-.bin-bar-sm { height: 4px; background: var(--border); border-radius: 2px; }
-.bin-fill-sm { height: 100%; border-radius: 2px; transition: width 0.5s; }
-.bin-ok      { background: var(--accent-green); }
+.bin-ok { background: var(--accent-green); }
 .bin-warning { background: var(--accent-yellow); }
-.bin-danger  { background: var(--accent-red); }
-.text-red    { color: var(--accent-red) !important; }
+.bin-danger { background: var(--accent-red); }
+.text-red { color: var(--accent-red) !important; }
 .text-muted-sm { color: var(--text-muted) !important; font-size: 11px; }
-.machine-actions { display: flex; flex-direction: column; gap: 10px; }
-.machine-actions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-/* Compactor/Composter cards only have Edit: let it span the row like Delete. */
-.machine-actions-grid > .machine-btn:only-child { grid-column: 1 / -1; }
-.action-btn.machine-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 40px; margin: 0; padding: 6px 10px; border-radius: 6px;
-  font-size: 13px; font-weight: 600; white-space: nowrap;
-}
-.action-btn.machine-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
-.action-btn.machine-btn:hover { background: var(--bg-card); }
-/* Reset Bins / Service History: a visible neutral outline (var(--border) alone
-   disappears against the button background in light mode). */
-.action-btn.machine-btn.neutral-btn {
-  border-color: color-mix(in srgb, var(--text-muted) 45%, transparent); color: var(--text-primary);
-}
-/* Delete: full width below the divider, same height as the buttons above, red outline. */
-.action-btn.machine-delete {
-  align-self: stretch; width: 100%; border-color: var(--accent-red); background: transparent;
-  color: var(--accent-red); position: relative;
-}
-.action-btn.machine-delete:hover { border-color: var(--accent-red); background: color-mix(in srgb, var(--accent-red) 8%, transparent); }
-.machine-actions-grid { padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 
 /* ── Rewards (own names — visually identical to Machines above by design,
    but kept separate so a future Machines-only restyle can't silently
@@ -3977,11 +3893,6 @@ onUnmounted(() => {
 .reward-admin-sub { font-size: 12px; color: var(--text-muted); margin-bottom: 12px; }
 .reward-admin-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
-.empty-machines {
-  grid-column: 1 / -1; text-align: center;
-  color: var(--text-muted); padding: 40px;
-}
-.empty-machines p { margin-bottom: 14px; }
 .empty-rewards {
   grid-column: 1 / -1; text-align: center;
   color: var(--text-muted); padding: 40px;
@@ -4443,7 +4354,6 @@ onUnmounted(() => {
   .form-row         { grid-template-columns: 1fr; }
   .charts-row       { grid-template-columns: 1fr; }
   .breakdown-status-row { grid-template-columns: 1fr; }
-  .machines-grid    { grid-template-columns: 1fr; }
 
   .admin-topbar     { flex-wrap: wrap; gap: 8px; }
   .topbar-right     { flex-wrap: wrap; }
