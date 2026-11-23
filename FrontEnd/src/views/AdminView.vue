@@ -527,45 +527,7 @@
 
       <!-- ── MACHINES ── -->
       <div v-if="activeTab === 'machines'" class="tab-content">
-        <!-- Reward Points Configuration -->
-        <div class="section-card">
-          <h3 class="card-title-bar"><span class="title-sq title-sq-yellow"></span> {{ $t('adminUi.rewardPointsConfig') }}</h3>
-          <div class="reward-materials">
-            <div class="reward-mat-card" v-for="mat in rewardMaterials" :key="mat.key">
-              <div class="reward-mat-label">
-                <svg v-if="materialIconSvg(mat.key)" class="material-icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="mat.key?.toLowerCase()" v-html="materialIconSvg(mat.key)"></svg>
-                {{ mat.label }}
-              </div>
-              <div class="reward-mat-control">
-                <input class="reward-input" type="number" v-model.number="rewardEditValues[mat.key]" min="0" max="9999" />
-                <button class="update-btn" @click="updateReward(mat.key)" :disabled="savingReward === mat.key">
-                  {{ savingReward === mat.key ? '...' : $t('adminUi.update') }}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 2-bin compactor: max items per material per session (= one compactor batch) -->
-        <div class="section-card">
-          <h3 class="card-title-bar"><span class="title-sq title-sq-yellow"></span> {{ $t('adminUi.compactorSettings') }}</h3>
-          <p class="compactor-hint">
-            {{ $t('adminUi.compactorHint') }}
-          </p>
-          <div class="form-row">
-            <div class="form-group">
-              <label>{{ $t('adminUi.maxPlastic') }} <span class="label-hint">1–10</span></label>
-              <input v-model.number="compactorSettings.plastic" type="number" min="1" max="10" step="1" />
-            </div>
-            <div class="form-group">
-              <label>{{ $t('adminUi.maxAluminum') }} <span class="label-hint">1–10</span></label>
-              <input v-model.number="compactorSettings.aluminum" type="number" min="1" max="10" step="1" />
-            </div>
-          </div>
-          <button class="add-btn" :disabled="savingCompactorSettings" @click="saveCompactorSettings">
-            {{ savingCompactorSettings ? $t('adminUi.saving') : $t('adminUi.save') }}
-          </button>
-        </div>
+        <MachineSettingsPanel :platform-mode="platformMode" @saved="fetchRewardConfig" />
 
         <div class="machine-admin-workspace">
           <div class="card-header">
@@ -1366,13 +1328,14 @@ import { weekdayLabel } from '@/utils/admin/weekdayLabel.js'
 import { intlLocale } from '@/composables/useLanguage'
 import { resolveLoadingFlag } from '@/utils/admin/tabLoading.js'
 import { formatAuditLog } from '@/utils/admin/auditLog.js'
-import { buildRewardUpdatePayload } from '@/utils/admin/rewardConfig.js'
 import { validateMachineName } from '@/utils/admin/validateMachine.js'
 import StationCard from '@/components/admin/machines/StationCard.vue'
 import MachineListToolbar from '@/components/admin/machines/MachineListToolbar.vue'
 import MachineListStates from '@/components/admin/machines/MachineListStates.vue'
 import MachineDetailPanel from '@/components/admin/machines/MachineDetailPanel.vue'
 import '@/components/admin/machines/machineCards.css'
+import MachineSettingsPanel from '@/components/admin/machines/MachineSettingsPanel.vue'
+import '@/components/admin/machines/machineSettings.css'
 import { toStations, mergeMachineTelemetry, filterStations, chipCounts, balanceColumns, moveStation } from '@/utils/admin/machineStations'
 import { normalizeMachine } from '@/utils/admin/normalizeMachine.js'
 import { machinesInScope, countMachinesInScope } from '@/utils/admin/machineScope.js'
@@ -1592,8 +1555,6 @@ const detectionMaterials = computed(() => [
 
 const cashRedeemSettings = ref({ points_per_unit: 100, rm_per_unit: 0.10, min_points: 500 })
 const savingCashRedeemSettings = ref(false)
-const compactorSettings = ref({ plastic: 3, aluminum: 3 })
-const savingCompactorSettings = ref(false)
 const rewardItems = ref([])
 const rewardItemsPage = ref(1)
 const rewardItemsPerPage = ref(20)
@@ -1684,7 +1645,6 @@ function showToast(message, type = 'success') {
   toastTimer = setTimeout(() => { toastState.value.show = false }, 3500)
 }
 const machineError = ref('')
-const savingReward = ref('')
 
 const statsData = ref({})
 const users = ref([])
@@ -1786,7 +1746,6 @@ const fullBins = ref([])
 const collectionCandidates = ref([])
 const requestingCollection = ref(false)
 
-const rewardEditValues = ref({ plastic: 5, aluminum: 8, glass: 5, paper: 3 })
 const savedRewardValues = ref({ plastic: 5, aluminum: 8, glass: 5, paper: 3 })
 
 const barChartData = ref(null)
@@ -1888,12 +1847,6 @@ const binTypes = [
   { id: 'aluminum', get label() { return t('session.aluminum') } },
   { id: 'plastic',  get label() { return t('session.plastic') } },
   { id: 'paper',    get label() { return t('session.paper') } },
-]
-
-const rewardMaterials = [
-  { key: 'plastic',  get label() { return t('adminUi.rewardPlastic') } },
-  { key: 'aluminum', get label() { return t('adminUi.rewardAluminium') } },
-  { key: 'paper',    get label() { return t('adminUi.rewardPaper') } },
 ]
 
 const overviewMaterials = [
@@ -2456,35 +2409,11 @@ async function saveCashRedeemSettings() {
   }
 }
 
-async function fetchCompactorSettings() {
-  try {
-    const res = await api.get('/admin/compactor-settings')
-    compactorSettings.value = { ...compactorSettings.value, ...res.data.settings }
-  } catch {}
-}
 
-async function saveCompactorSettings() {
-  const { plastic, aluminum } = compactorSettings.value
-  if (![plastic, aluminum].every((v) => Number.isInteger(v) && v >= 1 && v <= 10)) {
-    showToast(t('adminUi.maxPerSessionInvalid'), 'error')
-    return
-  }
-  savingCompactorSettings.value = true
-  try {
-    const res = await api.put('/admin/compactor-settings', { plastic, aluminum })
-    compactorSettings.value = res.data.settings
-    showToast(t('adminUi.compactorSaved'))
-  } catch (e) {
-    showToast(e.response?.data?.message || t('adminUi.compactorFailed'), 'error')
-  } finally {
-    savingCompactorSettings.value = false
-  }
-}
 
 async function fetchRewardConfig() {
   try {
     const res = await api.get('/admin/reward-config')
-    rewardEditValues.value = { ...rewardEditValues.value, ...res.data.config }
     savedRewardValues.value = { ...savedRewardValues.value, ...res.data.config }
   } catch {}
 }
@@ -2843,21 +2772,6 @@ async function requestBinCollection() {
   }
 }
 // ── Reward Config ──
-async function updateReward(material) {
-  savingReward.value = material
-  try {
-    const config = buildRewardUpdatePayload(savedRewardValues.value, rewardEditValues.value, material)
-    await api.put('/admin/reward-config', config)
-    savedRewardValues.value = config
-    rewardEditValues.value = { ...rewardEditValues.value, [material]: config[material] }
-    const label = material.charAt(0).toUpperCase() + material.slice(1)
-    showToast(`${label} reward updated to ${config[material]} pts/item.`)
-  } catch (e) {
-    showToast(e.message?.startsWith('Invalid value') ? e.message : t('adminUi.rewardConfigFailed'), 'error')
-  } finally {
-    savingReward.value = ''
-  }
-}
 
 // ── User management ──
 function editUser(user) { editingUser.value = { ...user } }
@@ -3328,7 +3242,6 @@ onMounted(async () => {
     ...(preloadTabs.includes(activeTab.value) ? [] : [fetchTabData(activeTab.value, true)]),
     fetchRewardConfig(),
     fetchCashRedeemSettings(),
-    fetchCompactorSettings(),
     fetchChartData(),
   ])
   refreshTimer = setInterval(() => {

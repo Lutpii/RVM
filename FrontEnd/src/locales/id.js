@@ -91,7 +91,7 @@ export default {
       },
       earns: {
         rvm: "Poin per barang",
-        compactor: "Poin per batch",
+        compactor: "Poin per item",
         composter: "Poin per kilogram"
       }
     },
