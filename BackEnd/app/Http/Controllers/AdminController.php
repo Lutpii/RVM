@@ -1153,12 +1153,18 @@ class AdminController extends Controller
     public function updateCompactorSettings(Request $request, CompactorSettingsService $settings): JsonResponse
     {
         $rule = 'required|integer|min:' . CompactorSettingsService::MIN . '|max:' . CompactorSettingsService::MAX;
-        $validated = $request->validate(['plastic' => $rule, 'aluminum' => $rule]);
+        $pointsRule = 'sometimes|integer|min:' . CompactorSettingsService::POINTS_MIN . '|max:' . CompactorSettingsService::POINTS_MAX;
+        $validated = $request->validate([
+            'plastic' => $rule, 'aluminum' => $rule,
+            'points_plastic' => $pointsRule, 'points_aluminum' => $pointsRule,
+        ]);
 
         $settings->save($validated);
+        $saved = $settings->load();
         $this->log($request->user(), 'update_compactor_settings', 'system', 0,
-            "Updated compactor settings: max {$validated['plastic']} plastic, {$validated['aluminum']} aluminum per session", [],
-            ['compactorSettings', ['plastic' => $validated['plastic'], 'aluminum' => $validated['aluminum']]]);
+            "Updated compactor settings: max {$saved['plastic']} plastic, {$saved['aluminum']} aluminum per session; " .
+            "points per item: {$saved['points_plastic']} plastic, {$saved['points_aluminum']} aluminum", [],
+            ['compactorSettings', $saved]);
 
         return response()->json(['success' => true, 'settings' => $settings->load()]);
     }

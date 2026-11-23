@@ -18,6 +18,8 @@ class LegacySettingsSnapshot
         'compactor_settings' => [
             'plastic' => 'required|integer|between:1,10',
             'aluminum' => 'required|integer|between:1,10',
+            'points_plastic' => 'sometimes|integer|min:0|max:9999',
+            'points_aluminum' => 'sometimes|integer|min:0|max:9999',
         ],
         'platform_settings' => [
             'composter_points_per_kg' => 'required|integer|between:1,1000',
@@ -69,6 +71,13 @@ class LegacySettingsSnapshot
                 || array_diff(array_keys($value), array_keys(self::RULES[$key]))
                 || Validator::make($value, self::RULES[$key])->fails()) {
                 throw new InvalidArgumentException('Invalid settings snapshot.');
+            }
+            // Laravel accepts numeric strings. Store the validated scalar types
+            // that strict service normalizers expect instead of discarding them.
+            foreach ($value as $field => $scalar) {
+                $snapshot['settings'][$key][$field] = str_contains(self::RULES[$key][$field], 'integer')
+                    ? (int) $scalar
+                    : (float) $scalar;
             }
         }
 

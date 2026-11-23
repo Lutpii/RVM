@@ -47,9 +47,14 @@ class RewardConfigService
         return $this->store->initialize('reward_config', $legacy);
     }
 
+    public function defaultPointsFor(string $material): int
+    {
+        return self::DEFAULTS[$material] ?? 0;
+    }
+
     // Points for one item of $material: the admin-configured amount, or a random
     // 15-20 when that material is not configured. Shared by Ultra RVM (weigh,
-    // guest sessions) and the platform compactor so both always award the same.
+    // guest sessions). Compactor keeps its own persisted per-item amounts.
     public function pointsFor(string $material, ?array $config = null): int
     {
         $config ??= $this->load();
