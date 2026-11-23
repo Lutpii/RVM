@@ -28,6 +28,14 @@ class CompactorSettingsService
     /** @return array{plastic: int, aluminum: int, points_plastic: int, points_aluminum: int} */
     public function load(): array
     {
+        // Fast path: a complete row needs no lock. Kiosk sessions read the
+        // capacity on every item, so only the one-time upgrade takes a lock.
+        $current = $this->store->get('compactor_settings');
+        if ($current !== null && $this->validPoints($current['points_plastic'] ?? null)
+            && $this->validPoints($current['points_aluminum'] ?? null)) {
+            return $this->normalize($current);
+        }
+
         return DB::transaction(function () {
             // Serialize the one-time upgrade of existing capacity-only rows.
             // A current read also observes another initializer's committed value.

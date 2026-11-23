@@ -2999,7 +2999,8 @@ async function deleteMachine(id) {
   if (deletingMachine.value) return
   deletingMachine.value = true
   try {
-    await api.delete(`/admin/machines/${id}`)
+    const res = await api.delete(`/admin/machines/${id}`)
+    showToast(res.data?.message || t('adminUi.audit_delete_machine'))
     closeMachineDetails()
     adminMachines.value = adminMachines.value.filter(machine => machine.id !== id)
     if (draftMachineOrder.value) draftMachineOrder.value = draftMachineOrder.value.filter(machineId => machineId !== id)
