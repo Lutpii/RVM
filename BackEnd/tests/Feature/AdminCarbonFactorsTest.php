@@ -146,6 +146,43 @@ class AdminCarbonFactorsTest extends TestCase
         ];
     }
 
+    public function test_full_reward_update_upgrades_partial_and_empty_configurations(): void
+    {
+        $this->authenticate();
+        $full = ['plastic' => 6, 'aluminum' => 9, 'glass' => 5, 'paper' => 0];
+        foreach ([['plastic' => 6, 'aluminum' => 9], []] as $old) {
+            app(SettingsStore::class)->put('reward_config', $old);
+            $response = $this->putJson('/api/admin/reward-config', $full)->assertOk();
+            $details = json_decode(AdminLog::where('action', 'update_reward_config')->latest('id')->firstOrFail()->details, true);
+            foreach ([[$full, $response->json('config')], [$old, $details['params']['old']],
+                [$full, $details['params']['new']], [$full, app(SettingsStore::class)->get('reward_config')]] as [$expected, $actual]) {
+                // MySQL reorders JSON object keys; scalar types and values remain strict.
+                ksort($expected);
+                ksort($actual);
+                $this->assertSame($expected, $actual);
+            }
+            $this->assertStringContainsString('glass: unset → 5', $details['params']['changes']);
+            $this->assertStringContainsString('paper: unset → 0', $details['params']['changes']);
+        }
+        $this->assertDatabaseCount('admin_logs', 2);
+    }
+
+    public function test_valid_zero_replaces_legacy_null_and_false_reward_values(): void
+    {
+        $this->authenticate();
+        $full = ['plastic' => 0, 'aluminum' => 9, 'glass' => 5, 'paper' => 3];
+        foreach ([null, false] as $legacy) {
+            app(SettingsStore::class)->put('reward_config', array_replace($full, ['plastic' => $legacy]));
+            $this->putJson('/api/admin/reward-config', $full)->assertOk()->assertJsonPath('config.plastic', 0);
+            $this->assertSame(0, app(SettingsStore::class)->get('reward_config')['plastic']);
+            $details = json_decode(AdminLog::where('action', 'update_reward_config')->latest('id')->firstOrFail()->details, true);
+            $this->assertSame($legacy, $details['params']['old']['plastic']);
+            $this->assertSame(0, $details['params']['new']['plastic']);
+            $this->assertStringContainsString('plastic: ' . json_encode($legacy) . ' → 0', $details['params']['changes']);
+        }
+        $this->assertDatabaseCount('admin_logs', 2);
+    }
+
     /** @dataProvider settingsEndpoints */
     public function test_setting_changes_roll_back_when_audit_fails(string $url, string $key, array $old, array $new): void
     {
