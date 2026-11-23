@@ -3,12 +3,19 @@
 namespace App\Services;
 
 use App\Models\AppSetting;
+use Illuminate\Support\Facades\DB;
 
 class SettingsStore
 {
     public function get(string $key, ?array $default = null): ?array
     {
-        return AppSetting::find($key)?->value ?? $default;
+        $query = AppSetting::query()->whereKey($key);
+        // Settings edits and their audits must read the current locked row,
+        // including under MySQL's REPEATABLE READ transaction isolation.
+        if (DB::transactionLevel() > 0) {
+            $query->lockForUpdate();
+        }
+        return $query->first()?->value ?? $default;
     }
 
     public function put(string $key, array $value): void

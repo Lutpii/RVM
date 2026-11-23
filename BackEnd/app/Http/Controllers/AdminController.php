@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Models\AppSetting;
 use App\Models\CompactorBatch;
 use App\Models\ComposterDeposit;
 use App\Models\Location;
@@ -20,6 +21,8 @@ use App\Mail\BinCollectionRequested;
 use App\Mail\FormalReportGenerated;
 use App\Services\FormalReportService;
 use App\Services\CashRedeemSettingsService;
+use App\Services\CarbonFactorService;
+use App\Services\CarbonService;
 use App\Services\CompactorSettingsService;
 use App\Services\DetectionCaptureStorage;
 use App\Services\PlatformSettingsService;
@@ -1102,8 +1105,8 @@ class AdminController extends Controller
         ]);
 
         $config = $request->only(['plastic', 'aluminum', 'glass', 'paper']);
-        $rewardConfig->save($config);
-        $this->log($request->user(), 'update_reward_config', 'system', 0, 'Updated reward points configuration', [], ['rewardConfig', []]);
+        $config = $this->saveSettings($request, $rewardConfig, ['reward_config'], $config,
+            'update_reward_config', 'Updated reward points configuration', 'rewardConfigChanges');
 
         return response()->json(['success' => true, 'config' => $config]);
     }
@@ -1121,8 +1124,8 @@ class AdminController extends Controller
             'min_points'      => 'required|integer|min:1|max:1000000',
         ]);
 
-        $settings->save($validated);
-        $this->log($request->user(), 'update_cash_redeem_settings', 'system', 0, 'Updated cash redeem settings', [], ['cashSettings', []]);
+        $validated = $this->saveSettings($request, $settings, ['cash_redeem_settings'], $validated,
+            'update_cash_redeem_settings', 'Updated cash redeem settings', 'cashSettingsChanges');
 
         return response()->json(['success' => true, 'settings' => $validated]);
     }
@@ -1136,11 +1139,11 @@ class AdminController extends Controller
     {
         $validated = $request->validate([
             'composter_points_per_kg' => 'required|integer|between:1,1000',
-            'composter_kg_co2_per_kg' => 'required|numeric|between:0.01,5',
+            'composter_kg_co2_per_kg' => 'sometimes|numeric|between:0.01,5',
         ]);
 
-        $settings->save($validated);
-        $this->log($request->user(), 'update_platform_settings', 'system', 0, 'Updated composter settings', $validated, ['platformSettings', []]);
+        $this->saveSettings($request, $settings, ['carbon_factors', 'platform_settings'], $validated,
+            'update_platform_settings', 'Updated composter settings', 'platformSettingsChanges');
 
         return $this->platformSettings($settings);
     }
@@ -1159,14 +1162,67 @@ class AdminController extends Controller
             'points_plastic' => $pointsRule, 'points_aluminum' => $pointsRule,
         ]);
 
-        $settings->save($validated);
-        $saved = $settings->load();
-        $this->log($request->user(), 'update_compactor_settings', 'system', 0,
-            "Updated compactor settings: max {$saved['plastic']} plastic, {$saved['aluminum']} aluminum per session; " .
-            "points per item: {$saved['points_plastic']} plastic, {$saved['points_aluminum']} aluminum", [],
-            ['compactorSettings', $saved]);
+        $saved = $this->saveSettings($request, $settings, ['compactor_settings'], $validated,
+            'update_compactor_settings', 'Updated compactor settings', 'compactorSettingsChanges');
 
-        return response()->json(['success' => true, 'settings' => $settings->load()]);
+        return response()->json(['success' => true, 'settings' => $saved]);
+    }
+
+    public function getCarbonFactors(CarbonFactorService $factors): JsonResponse
+    {
+        return response()->json(['success' => true, 'factors' => $factors->load(), 'sources' => CarbonService::sources()]);
+    }
+
+    public function updateCarbonFactors(Request $request, CarbonFactorService $factors): JsonResponse
+    {
+        $validated = $request->validate([
+            'aluminum' => 'required|numeric|min:0|max:5',
+            'plastic' => 'required|numeric|min:0|max:5',
+            'paper' => 'required|numeric|min:0|max:5',
+            'glass' => 'required|numeric|min:0|max:5',
+            'food_waste' => 'required|numeric|min:0.01|max:5',
+        ]);
+        $this->saveSettings($request, $factors, ['carbon_factors'], $validated,
+            'update_carbon_factors', 'Updated carbon factors', 'carbonFactors');
+
+        return $this->getCarbonFactors($factors);
+    }
+
+    /** Persist a changed setting and its before/after audit in one transaction. */
+    private function saveSettings(Request $request, object $settings, array $keys, array $values,
+        string $action, string $message, string $messageKey): array
+    {
+        $carbon = app(CarbonFactorService::class);
+        try {
+            return DB::transaction(function () use ($request, $settings, $keys, $values, $action, $message, $messageKey, $carbon) {
+                // Initialize missing rows, then lock in a consistent order before
+                // reading the values that will appear in the audit.
+                $settings->load();
+                AppSetting::query()->whereIn('key', $keys)->orderBy('key')->lockForUpdate()->get();
+                $carbon->forget();
+                $old = $settings->load();
+                $candidate = array_replace($old, $values);
+                // Laravel accepts numeric strings. Equivalent scalar values are a no-op.
+                if ($candidate == $old) {
+                    return $old;
+                }
+                $settings->save($candidate);
+                $saved = $settings->load();
+                $changes = [];
+                foreach ($saved as $key => $value) {
+                    if (($old[$key] ?? null) != $value) {
+                        $changes[] = "$key: {$old[$key]} → $value";
+                    }
+                }
+                $params = array_merge($saved, ['old' => $old, 'new' => $saved, 'changes' => implode('; ', $changes)]);
+                $this->log($request->user(), $action, 'system', 0, $message . ': ' . $params['changes'],
+                    ['old' => $old, 'new' => $saved], [$messageKey, $params]);
+                return $saved;
+            }, 3);
+        } finally {
+            // Also discard values read inside a transaction that was rolled back.
+            $carbon->forget();
+        }
     }
 
     public function rewardItems(Request $request): JsonResponse
