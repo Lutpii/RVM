@@ -15,18 +15,31 @@ class CashRedeemSettingsService
         return storage_path('app/' . (config('rewards.cash_redeem_settings_filename') ?: 'cash_redeem_settings.json'));
     }
 
+    public function __construct(private SettingsStore $store)
+    {
+    }
+
     public function load(): array
     {
+        $stored = $this->store->get('cash_redeem_settings');
+        if ($stored !== null) {
+            return $stored;
+        }
+
+        $legacy = self::DEFAULTS;
         $path = $this->path();
         if (file_exists($path)) {
             $decoded = json_decode(file_get_contents($path), true);
-            if ($decoded && is_array($decoded)) return $decoded;
+            if ($decoded && is_array($decoded)) {
+                $legacy = $decoded;
+            }
         }
-        return self::DEFAULTS;
+
+        return $this->store->initialize('cash_redeem_settings', $legacy);
     }
 
     public function save(array $settings): void
     {
-        file_put_contents($this->path(), json_encode($settings));
+        $this->store->put('cash_redeem_settings', $settings);
     }
 }

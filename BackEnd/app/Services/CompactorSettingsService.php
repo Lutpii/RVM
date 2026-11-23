@@ -19,17 +19,29 @@ class CompactorSettingsService
         return storage_path('app/' . (config('rewards.compactor_settings_filename') ?: 'compactor_settings.json'));
     }
 
+    public function __construct(private SettingsStore $store)
+    {
+    }
+
     public function load(): array
     {
+        $stored = $this->store->get('compactor_settings');
+        if ($stored === null) {
+            $path = $this->path();
+            $legacy = file_exists($path) ? json_decode(file_get_contents($path), true) : null;
+            $stored = $this->store->initialize('compactor_settings', $this->normalize(is_array($legacy) ? $legacy : null));
+        }
+
+        return $this->normalize($stored);
+    }
+
+    private function normalize(?array $stored): array
+    {
         $settings = self::DEFAULTS;
-        $path = $this->path();
-        if (file_exists($path)) {
-            $decoded = json_decode(file_get_contents($path), true);
-            foreach (self::MATERIALS as $material) {
-                $value = is_array($decoded) ? ($decoded[$material] ?? null) : null;
-                if (is_int($value) && $value >= self::MIN && $value <= self::MAX) {
-                    $settings[$material] = $value;
-                }
+        foreach (self::MATERIALS as $material) {
+            $value = $stored[$material] ?? null;
+            if (is_int($value) && $value >= self::MIN && $value <= self::MAX) {
+                $settings[$material] = $value;
             }
         }
         return $settings;
@@ -41,7 +53,7 @@ class CompactorSettingsService
         foreach (self::MATERIALS as $material) {
             $clean[$material] = (int) $settings[$material];
         }
-        file_put_contents($this->path(), json_encode($clean));
+        $this->store->put('compactor_settings', $clean);
     }
 
     // Max for one material, or null for a material without a bin (the machine

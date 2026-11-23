@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
 
 class PlatformSettingsService
@@ -14,15 +13,30 @@ class PlatformSettingsService
         'composter_kg_co2_per_kg' => 0.44,
     ];
 
+    public function __construct(private SettingsStore $store)
+    {
+    }
+
+    public function path(): string
+    {
+        return Storage::disk('local')->path(self::FILE);
+    }
+
     /** @return array{composter_points_per_kg: int, composter_kg_co2_per_kg: float} */
     public function load(): array
     {
-        $disk = Storage::disk('local');
-        if (!$disk->exists(self::FILE)) {
-            return self::DEFAULTS;
+        $stored = $this->store->get('platform_settings');
+        if ($stored === null) {
+            $disk = Storage::disk('local');
+            $legacy = $disk->exists(self::FILE) ? json_decode($disk->get(self::FILE) ?? '', true) : null;
+            $stored = $this->store->initialize('platform_settings', $this->normalize(is_array($legacy) ? $legacy : null));
         }
 
-        $stored = json_decode($disk->get(self::FILE) ?? '', true);
+        return $this->normalize($stored);
+    }
+
+    private function normalize(?array $stored): array
+    {
         $points = $stored['composter_points_per_kg'] ?? null;
         $carbon = $stored['composter_kg_co2_per_kg'] ?? null;
 
@@ -38,12 +52,9 @@ class PlatformSettingsService
 
     public function save(array $settings): void
     {
-        $path = Storage::disk('local')->path(self::FILE);
-        $files = new Filesystem();
-        $files->ensureDirectoryExists(dirname($path));
-        $files->replace($path, json_encode([
+        $this->store->put('platform_settings', [
             'composter_points_per_kg' => (int) $settings['composter_points_per_kg'],
             'composter_kg_co2_per_kg' => (float) $settings['composter_kg_co2_per_kg'],
-        ], JSON_THROW_ON_ERROR));
+        ]);
     }
 }
