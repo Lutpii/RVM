@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\PointsHistory;
 use App\Models\RvmMachine;
 use App\Models\User;
+use App\Services\CompactorSettingsService;
 use App\Services\PlatformCreditService;
+use App\Services\RewardConfigService;
 use App\Services\PlatformSettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -16,7 +18,7 @@ class PlatformCreditTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_compactor_batch_uses_ultra_rvm_reward_config_per_item(): void
+    public function test_compactor_batch_seeds_ultra_rvm_reward_config_per_item(): void
     {
         app(\App\Services\RewardConfigService::class)->save(['plastic' => 5, 'aluminum' => 8, 'glass' => 5, 'paper' => 3]);
         $user = $this->user();
@@ -25,7 +27,7 @@ class PlatformCreditTest extends TestCase
 
         $batch = app(PlatformCreditService::class)->creditCompactorBatch($user, $machine, 6, 4, 3, $at);
 
-        // 6 plastic x 5 + 4 aluminium x 8, the same per-item amounts Ultra RVM awards
+        // Initial Compactor amounts snapshot the current Ultra RVM rewards.
         $this->assertSame(62, $batch->points_earned);
         $this->assertSame(100 + $batch->points_earned, $user->fresh()->total_points);
         $this->assertSame('0.976', $batch->carbon_kg);
@@ -36,6 +38,32 @@ class PlatformCreditTest extends TestCase
         $this->assertSame($batch->id, $history->source_id);
         $this->assertSame(100 + $batch->points_earned, $history->balance_after);
         $this->assertTrue($history->created_at->equalTo($at));
+    }
+
+    public function test_compactor_batch_uses_compactor_points_not_ultra_rvm(): void
+    {
+        app(RewardConfigService::class)->save(['plastic' => 5, 'aluminum' => 8]);
+        app(CompactorSettingsService::class)->save([
+            'plastic' => 3, 'aluminum' => 3, 'points_plastic' => 2, 'points_aluminum' => 11,
+        ]);
+        $user = $this->user();
+        $machine = $this->machine('compactor');
+        $service = app(PlatformCreditService::class);
+        $this->assertSame(6, $service->creditCompactorBatch($user, $machine, 3, 0, 2)->points_earned);
+        app(RewardConfigService::class)->save(['plastic' => 30, 'aluminum' => 40]);
+        $this->assertSame(28, $service->creditCompactorBatch($user, $machine, 3, 2, 5)->points_earned);
+        $this->assertSame(134, $user->fresh()->total_points);
+    }
+
+    public function test_compactor_zero_points_do_not_use_the_ultra_random_fallback(): void
+    {
+        app(RewardConfigService::class)->save([]);
+        app(CompactorSettingsService::class)->save([
+            'plastic' => 3, 'aluminum' => 3, 'points_plastic' => 0, 'points_aluminum' => 0,
+        ]);
+        $batch = app(PlatformCreditService::class)->creditCompactorBatch($this->user(), $this->machine('compactor'), 3, 2, 7);
+        $this->assertSame(0, $batch->points_earned);
+        $this->assertDatabaseHas('points_history', ['source' => 'compactor', 'source_id' => $batch->id, 'points_change' => 0]);
     }
 
     public function test_composter_deposit_uses_settings_and_an_up_to_date_balance(): void

@@ -76,7 +76,7 @@ class SettingsStoreTest extends TestCase
     {
         return [
             'reward' => [RewardConfigService::class, 'reward_config', ['plastic' => 7, 'aluminum' => 8, 'glass' => 5, 'paper' => 3], ['plastic' => 9, 'aluminum' => 8, 'glass' => 5, 'paper' => 3]],
-            'compactor' => [CompactorSettingsService::class, 'compactor_settings', ['plastic' => 4, 'aluminum' => 3], ['plastic' => 6, 'aluminum' => 5]],
+            'compactor' => [CompactorSettingsService::class, 'compactor_settings', ['plastic' => 4, 'aluminum' => 3, 'points_plastic' => 2, 'points_aluminum' => 11], ['plastic' => 6, 'aluminum' => 5, 'points_plastic' => 7, 'points_aluminum' => 9]],
             'platform' => [PlatformSettingsService::class, 'platform_settings', ['composter_points_per_kg' => 12, 'composter_kg_co2_per_kg' => 0.5], ['composter_points_per_kg' => 15, 'composter_kg_co2_per_kg' => 0.6]],
             'cash' => [CashRedeemSettingsService::class, 'cash_redeem_settings', ['points_per_unit' => 200, 'rm_per_unit' => 0.25, 'min_points' => 1000], ['points_per_unit' => 300, 'rm_per_unit' => 0.5, 'min_points' => 1200]],
         ];
@@ -212,6 +212,31 @@ class SettingsStoreTest extends TestCase
         }
     }
 
+    public function test_import_normalizes_validated_numeric_strings_before_services_read_them(): void
+    {
+        $path = Storage::disk('local')->path('numeric-strings.json');
+        file_put_contents($path, json_encode(['version' => 1, 'settings' => [
+            'compactor_settings' => ['plastic' => '6', 'aluminum' => '7', 'points_plastic' => '0', 'points_aluminum' => '11'],
+            'platform_settings' => ['composter_points_per_kg' => '12', 'composter_kg_co2_per_kg' => '0.5'],
+        ]]));
+        $this->artisan('settings:import-legacy', ['path' => $path])->assertSuccessful();
+        $this->assertSettingsSame(['plastic' => 6, 'aluminum' => 7, 'points_plastic' => 0, 'points_aluminum' => 11], app(CompactorSettingsService::class)->load());
+        $this->assertSettingsSame(['composter_points_per_kg' => 12, 'composter_kg_co2_per_kg' => 0.5], app(PlatformSettingsService::class)->load());
+        $this->assertSame(12, app(SettingsStore::class)->get('platform_settings')['composter_points_per_kg']);
+    }
+
+    public function test_import_capacity_only_numeric_strings_preserves_validated_capacities(): void
+    {
+        $path = Storage::disk('local')->path('old-capacity-strings.json');
+        file_put_contents($path, json_encode(['version' => 1, 'settings' => [
+            'compactor_settings' => ['plastic' => '6', 'aluminum' => '7'],
+        ]]));
+        $this->artisan('settings:import-legacy', ['path' => $path])->assertSuccessful();
+        $settings = app(CompactorSettingsService::class)->load();
+        $this->assertSame(6, $settings['plastic']);
+        $this->assertSame(7, $settings['aluminum']);
+    }
+
     public function test_export_rejects_invalid_legacy_data_without_overwriting_snapshot(): void
     {
         file_put_contents(app(RewardConfigService::class)->path(), '{"password":"secret"}');
@@ -231,7 +256,8 @@ class SettingsStoreTest extends TestCase
     {
         file_put_contents($this->legacyPath(CompactorSettingsService::class), '{"plastic":99,"aluminum":4}');
         file_put_contents($this->legacyPath(PlatformSettingsService::class), '{"composter_points_per_kg":0,"composter_kg_co2_per_kg":0.5}');
-        $this->assertSame(['plastic' => 3, 'aluminum' => 4], app(CompactorSettingsService::class)->load());
+        $this->assertSame(3, app(CompactorSettingsService::class)->load()['plastic']);
+        $this->assertSame(4, app(CompactorSettingsService::class)->load()['aluminum']);
         $this->assertSame(['composter_points_per_kg' => 10, 'composter_kg_co2_per_kg' => 0.5], app(PlatformSettingsService::class)->load());
     }
 }
