@@ -1746,11 +1746,16 @@ function moveMachineStation(name, direction) {
   draftMachineOrder.value = moveStation(orderedMachines.value, name, direction).map(machine => machine.id)
   machineOrderSaved.value = false
   machineOrderError.value = false
+  nextTick(() => {
+    const card = [...document.querySelectorAll('[data-station-name]')].find(element => element.dataset.stationName === name)
+    card?.querySelector('button[aria-haspopup=menu]')?.focus()
+  })
 }
 
 function resetMachineOrder() {
   draftMachineOrder.value = null
   machineOrderError.value = false
+  nextTick(() => machineToolbar.value?.focus())
 }
 
 async function saveMachineOrder() {
@@ -1766,6 +1771,7 @@ async function saveMachineOrder() {
     adminMachines.value = [...orderedMachines.value]
     draftMachineOrder.value = null
     machineOrderSaved.value = true
+    nextTick(() => machineToolbar.value?.focus())
   } catch {
     machineOrderError.value = true
   } finally {
