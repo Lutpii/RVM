@@ -1,7 +1,9 @@
+import { machineCards } from './machineCards.js'
 // Admin panel text (AdminView and admin components) in all three languages.
 // Merged into messages.<lang>.adminUi by locales/index.js.
 export const adminUi = {
   en: {
+    stationCards: machineCards.en,
     platform: {
       group: {
         platform: "Platform",
@@ -516,6 +518,7 @@ export const adminUi = {
     yes: 'Yes',
   },
   my: {
+    stationCards: machineCards.my,
     platform: {
       group: {
         platform: "Platform",
@@ -1030,6 +1033,7 @@ export const adminUi = {
     yes: 'Ya',
   },
   id: {
+    stationCards: machineCards.id,
     platform: {
       group: {
         platform: "Platform",
