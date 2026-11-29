@@ -34,7 +34,12 @@ return [
     // cloud deploy) — accounts are then verified straight away.
     'otp_enabled' => env('OTP_ENABLED', true),
 
-    // Vue Frontend URL (used to build QR scan links)
+    'telegram' => [
+        'bot_token' => env('TELEGRAM_BOT_TOKEN'),
+        'admin_chat_id' => env('TELEGRAM_ADMIN_CHAT_ID'),
+    ],
+
+    // Vue Frontend URL (used to build QR scan and cash-out links)
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
 
     // Port `php artisan serve` actually listens on — used to build a

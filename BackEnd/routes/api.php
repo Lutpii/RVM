@@ -192,6 +192,7 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
         Route::post('/cash-outs/{id}/resolve', [CashOutAdminController::class, 'resolve'])->whereNumber('id');
         Route::post('/cash-outs/{id}/paid', [CashOutAdminController::class, 'paid'])->whereNumber('id');
         Route::post('/cash-outs/{id}/reject', [CashOutAdminController::class, 'reject'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/resend-notification', [CashOutAdminController::class, 'resendNotification'])->whereNumber('id');
         Route::get('/compactor-settings', [AdminController::class, 'getCompactorSettings']);
         Route::put('/compactor-settings', [AdminController::class, 'updateCompactorSettings']);
         Route::get('/reward-items', [AdminController::class, 'rewardItems']);

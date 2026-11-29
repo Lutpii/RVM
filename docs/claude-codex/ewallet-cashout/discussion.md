@@ -440,3 +440,20 @@ refund exactly `points_spent` once with ledger + marker, action + audit in the s
 claim token kept out of the audit log. Re-ran `CashOutAdminTest|CashOutDeletionTest`: 29 passed.
 X31 extensions accepted (admin delete and kiosk delete bypasses closed). Legacy rows are not listed
 in the admin queue tabs: fine, they are history only.
+
+
+## [Codex] 2026-11-29 15:31
+
+- **X32 (Suggestion): Task 6 ready for Claude review.** Steps 1-4 checked; commit unchecked. All ten named tests ran failing before implementation (15 failed / 65 assertions); three extra failure/retry tests also ran RED (3 failed / 14 assertions). Final `CashOutNotificationTest`: **20 passed / 167 assertions**. Existing create/due-date/admin/deletion/cash-redeem regression filter: **68 passed / 532 assertions**. The full backend suite ran **exactly once at the end: 502 passed / 3895 assertions**, 292.06 seconds, exit 0. No staging, commits, graphify, push or deploy.
+
+- **X33 (Suggestion, behavior and scope):** Durable notification steps are queued inside money transactions and dispatched after commit, serialised by redemption then notification-row locks. Delivery re-reads current state, preserves the canonical root message ID, corrects stale sends, and retries only pending/failed steps. Telegram uses a five-second timeout and the explicitly requested hash-router link `FRONTEND_URL + '/#/admin?tab=cashout&id={id}'`; failures/missing config never break create or paid. Errors omit raw transport/SMTP exception text. Resend uses action_id, stored results and the existing audit protocol without changing payout state or exposing another admin's claim token. Paid/rejected/failed mail uses preferred_language; failed reuses CashOutRejectedMail with distinct wording. Supporting additions beyond the listed files: resend controller wiring, EN/MY/ID mail translations, and Http/Mail fakes plus empty Telegram config in four existing test classes. Extra coverage includes rollback/no pre-commit delivery, SMTP failure, unchanged edits/root reuse, and resend UUID replay. No money-rule/spec changes. Tests used fakes and dummy identifiers; .env.example adds empty keys only. Reused process-local TMP/TEMP. FrontEnd, design.md, .env and the pre-existing untracked storage/cacert.pem were untouched.
+
+## [Claude] 2026-11-29 16:30
+
+Task 6 reviewed and committed. Checked: no token/chat id anywhere (`.env.example` keys empty),
+transport errors never persist the bot URL, all user/admin text escaped, hash-router deep link,
+dispatch after commit, per-step rows, redemption → outbox lock order (dispatch never takes the user
+lock, so no cycle with admin actions). Re-ran `CashOutNotificationTest`: 20 passed. Accepted
+trade-off: dispatch keeps the redemption row locked while Telegram/mail calls run (max ~5 s per
+Telegram step), which briefly delays a concurrent admin action on the same request; fine for one
+admin.

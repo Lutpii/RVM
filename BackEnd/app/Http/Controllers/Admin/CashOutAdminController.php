@@ -41,6 +41,8 @@ class CashOutAdminController extends Controller
     public function reject(Request $request, int $id, CashOutService $service): JsonResponse { return $this->perform($request, $id, $service, 'reject'); }
     public function resolve(Request $request, int $id, CashOutService $service): JsonResponse { return $this->perform($request, $id, $service, 'resolve'); }
 
+    public function resendNotification(Request $request, int $id, CashOutService $service): JsonResponse { return $this->perform($request, $id, $service, 'resend'); }
+
     private function perform(Request $request, int $id, CashOutService $service, string $action): JsonResponse
     {
         $input = $request->validate(['action_id' => 'required|string', 'claim_token' => 'sometimes|nullable|string',
@@ -52,6 +54,7 @@ class CashOutAdminController extends Controller
         $token = $input['claim_token'] ?? '';
         try {
             $result = match ($action) {
+                'resend' => $service->resendNotifications($r, $admin, $actionId),
                 'claim' => $service->claim($r, $admin, $actionId),
                 'release' => $service->release($r, $admin, $actionId, $token),
                 'needs_check' => $service->markNeedsCheck($r, $admin, $actionId, $token, $input['note'] ?? null),

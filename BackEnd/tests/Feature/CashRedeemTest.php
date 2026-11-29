@@ -8,6 +8,8 @@ use App\Services\CashOut\CashOutSettings;
 use Illuminate\Support\Str;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class CashRedeemTest extends TestCase
@@ -17,6 +19,9 @@ class CashRedeemTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Http::fake();
+        Mail::fake();
+        config(['services.telegram.bot_token' => null, 'services.telegram.admin_chat_id' => null]);
         $path = app(CashRedeemSettingsService::class)->path();
         if (file_exists($path)) {
             unlink($path);
