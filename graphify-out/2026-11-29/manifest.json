@@ -780,9 +780,9 @@
     "semantic_hash": "d9373629f47b7b382d9740ef42a476d8"
   },
   "FrontEnd/src/locales/index.js": {
-    "mtime": 1795938435.657878,
-    "seen": 1795938647.555851,
-    "ast_hash": "5d522c1c10841ed6a0b37db83860f851",
+    "mtime": 1795938790.287592,
+    "seen": 1795939155.3443394,
+    "ast_hash": "f64b4cbfe93f16a689a8d1b75adb170c",
     "semantic_hash": ""
   },
   "FrontEnd/src/main.js": {
@@ -930,9 +930,9 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/views/AdminView.vue": {
-    "mtime": 1794822547.8125231,
-    "seen": 1794900751.4733903,
-    "ast_hash": "3f662adcc4d340e7f371dc795ea8c8ee",
+    "mtime": 1795938987.047269,
+    "seen": 1795939155.3714523,
+    "ast_hash": "965f3407d6252b92dca90ed182c9af9a",
     "semantic_hash": ""
   },
   "FrontEnd/src/views/DashboardView.vue": {
@@ -2772,15 +2772,15 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/admin/platformNav.js": {
-    "mtime": 1794822547.7364714,
-    "seen": 1794900751.4626105,
-    "ast_hash": "f7ffbc9a3983839c621538385c5bfece",
+    "mtime": 1795938790.288592,
+    "seen": 1795939155.3537657,
+    "ast_hash": "4d2b882f5df4fdcf9055cd9b4a0f4dd2",
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/admin/platformNav.test.js": {
-    "mtime": 1794822547.7379699,
-    "seen": 1794900751.4626105,
-    "ast_hash": "ebfd4ffe2fc70c4165e2b530e60db9ba",
+    "mtime": 1795938726.6260927,
+    "seen": 1795939155.3537657,
+    "ast_hash": "d87f31050651901a7ed34db2e68c6251",
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/platform/carbonSources.js": {
@@ -3114,9 +3114,9 @@
     "semantic_hash": ""
   },
   "docs/claude-codex/ewallet-cashout/plan.md": {
-    "mtime": 1795938613.4384887,
-    "seen": 1795938647.5907109,
-    "ast_hash": "48b282aca57ad1a2285ad00a23a4e5f7",
+    "mtime": 1795939121.3532114,
+    "seen": 1795939155.3812459,
+    "ast_hash": "8c43b308d0ee1ff7006d2d6155b5e39f",
     "semantic_hash": ""
   },
   "docs/claude-codex/ewallet-cashout/mockups/boost.svg": {
@@ -3294,15 +3294,15 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/payout.js": {
-    "mtime": 1795938387.729901,
-    "seen": 1795938647.5740013,
-    "ast_hash": "e1e6df0b72afe4d362521a90bc4adf1b",
+    "mtime": 1795938807.2763693,
+    "seen": 1795939155.3647845,
+    "ast_hash": "b00a9ca8b4ab33fbffb60e51599fc6be",
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/payout.test.js": {
-    "mtime": 1795938374.7781873,
-    "seen": 1795938647.5740013,
-    "ast_hash": "802de1d771ab7131bf5270dab940248d",
+    "mtime": 1795938799.4439812,
+    "seen": 1795939155.3647845,
+    "ast_hash": "aa4a9b47b600b58225bbe5754a042d30",
     "semantic_hash": ""
   },
   "FrontEnd/src/components/cashout/CashOutConfirmSheet.vue": {
@@ -3369,6 +3369,36 @@
     "mtime": 1795938231.3605878,
     "seen": 1795938647.5862048,
     "ast_hash": "c842409196b9affa59cd2dffd31de5cd",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/admin/cashout/CashOutDetailSheet.vue": {
+    "mtime": 1795938915.2933052,
+    "seen": 1795939155.3337057,
+    "ast_hash": "164dabe8d688d73582fe5ded764d4e8e",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/admin/cashout/CashOutSettingsCard.vue": {
+    "mtime": 1795938826.7245278,
+    "seen": 1795939155.3337057,
+    "ast_hash": "3cb88c18b84148b8ad8ec2da7956e12f",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/admin/cashout/CashOutTab.vue": {
+    "mtime": 1795938955.5521052,
+    "seen": 1795939155.3337057,
+    "ast_hash": "bc1905b66b5a2c3b3ced0963570725ab",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/locales/adminCashOut.js": {
+    "mtime": 1795938789.9846828,
+    "seen": 1795939155.3408208,
+    "ast_hash": "60517425b68e39bc181ab21aa942195d",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/locales/adminCashOutLocales.test.js": {
+    "mtime": 1795938976.8096066,
+    "seen": 1795939155.3408208,
+    "ast_hash": "a6abb38b95e8f599eba330ee52b6e4ff",
     "semantic_hash": ""
   }
 }
