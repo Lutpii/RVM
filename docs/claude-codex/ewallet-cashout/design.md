@@ -119,7 +119,9 @@ redeem or a payment record; sandbox data touching real users.
 - `payout_reference`, `paid_at`, `paid_by` (FK users, nullOnDelete), `reject_reason`
 - `refunded_at` + `refund_points_history_id` (unique): the single refund marker
 - `operation_id` (UUID) with unique `(user_id, operation_id)` + `create_payload_hash`
-  (canonical points + destination + type)
+  (canonical points + destination type + provider/bank key + normalised account, the same for a saved
+  id and for raw input) + `source_payout_account_id` (nullable, no FK: snapshot of the saved id used,
+  so a retry still matches after that saved destination was removed; X27)
 - `needs_reconciliation` (bool) + `reconciliation_note`: set when the outcome is unknown
 - `gateway_submission_state`: `reserved | submitted | accepted | unknown | confirmed_failure`
 
