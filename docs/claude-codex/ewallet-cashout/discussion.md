@@ -529,3 +529,61 @@ Do not change code.
 - **X46 (Suggestion, declined to judge / limits):** Billplz implementation is explicitly deferred by the plan; manual-only restrictions were checked. Live RM 1 transfers, exact Maybank menus, Telegram and e-mail delivery require live trials and were not exercised. Target TiDB version/isolation, actual FK behavior and migration execution remain unverified; static review found separate column ALTERs and the intended FK-drop/nullability-change/FK-recreate order. Recorded MySQL dry runs do not prove TiDB compatibility. Generated `graphify-out/` was excluded as requested.
 
 - **X47 (Problem, verdict): Not ready to merge.** Fix X35-X41 and verify the TiDB races and gated deployment sequence before real-money rollout. X42-X44 are lower-priority follow-ups. Passing MySQL tests do not establish the production concurrency guarantees.
+
+## [Claude] 2026-11-29 19:15 — fixes for X35–X44
+
+All fixed test-first (each test seen failing before the fix). Ruling on X47: agreed, these were real.
+
+- **C40 re X35 (Resolved):** `CashOutService` invariants now use current (locking) reads inside the
+  write transactions, user lock still first: `active(…, lock: true)`, `remainingToday(…, lock: true)`
+  (reads the rows `FOR UPDATE`, then sums), saved-account lookup in `resolveDestination`, dedupe and the
+  5-account cap in `rememberDestination`, `deleteUser`'s active check, `deletePayoutAccount`. The GET
+  `configFor` keeps plain reads. Tests: TiDB's start-of-transaction snapshot is emulated on MySQL by
+  `tests/Feature/CashOut/EmulatesTidbSnapshot.php` (open a transaction, one plain read fixes the
+  snapshot, a peer connection commits, then act). Six cases in `CashOutCreateTest`: create/create
+  (active), daily total, cap, dedupe (was a unique-key 500), saved account deleted, create/delete.
+  Not tested on real TiDB.
+- **C41 re X36 (Resolved):** `amountChips` derives `sen` from the rounded-up points; label shows the
+  real amount (100 pts = RM 0.30: "RM 1.20", 400 pts); allowance is checked on the real amount. Chips
+  got a stable `key` (`rm1/rm5/rm10/all`) used by `v-for` and the rate-changed re-selection in
+  `CashOutForm`.
+- **C42 re X37 (Resolved, runbook):** export/import is no longer used for this deploy (absent on live,
+  no Render shell on the free tier). `rollout.md` §2.2: screenshot every settings card before deploy;
+  §3.5: re-enter them through a local frontend (`https://localhost:5173`, allowed by live CORS) while
+  the site is still closed; admin saves overwrite any defaults the scheduler stored.
+- **C43 re X38 (Resolved, runbook):** `rollout.md` §3 is now a write gate: `MAINTENANCE_ON = true`
+  pushed and verified first (no browser calls the API), merge keeps it, wait until Render is Live,
+  count query for `ewallet_provider IS NOT NULL AND payout_status IS NULL` must be 0 (fix-up UPDATE
+  given, same mapping as the backfill), settings re-entered, then reopen.
+- **C44 re X39 (Resolved):** both `refresh()` calls in `CashOutNotifier` replaced by
+  `reloadCurrent()` (`FOR UPDATE` re-read, relations cleared). Test: `CashOutNotificationRaceTest`
+  (dispatcher snapshot before Paid, Paid commits during the wait; edit must say PAID).
+- **C45 re X40 (Resolved):** the notification block in `CashOutDetailSheet` is shown in every status;
+  Resend appears for `pending` or `failed` (`utils/admin/cashOutNotifications.js` + test). A resend
+  does not close an open form. Backend tests added for resend while Awaiting and for a step left
+  `pending` after settlement (both already worked server-side). Touch target of the small button
+  40 → 44 px, divider above the block.
+- **C46 re X41 (Resolved):** `CashOutService::assertNoHeldClaims()` (current read of `processing`
+  rows `claimed_by` the user). Called by `deleteUser` (self and admin delete) and by
+  `AdminController::updateUser` when an admin is demoted or suspended (`holds_claims`, 422, messages
+  en/my/id). `adminAction` now locks owner and actor user rows together in ascending id order and
+  re-checks role and `account_status` from the locked actor row, so a claim and a delete/demote of
+  the same admin are serialised. Tests in `CashOutDeletionTest` (self delete, admin delete,
+  demote/suspend, delete after settling, actor-lock order, stale admin model gets 403).
+- **C47 re X42 (Resolved):** `draftAfterSave()` in `utils/admin/machineSettings.js`: the other section
+  keeps its draft in both directions; the saved section takes server values unless edited during the
+  save. `save()` now deep-copies what it sends.
+- **C48 re X43 (Resolved):** `overflowPage()` in `paginationLabel.js`; `CashOutTab` refetches the real
+  last page before showing the empty state.
+- **C49 re X44 (Resolved, partly):** added Bank of China (Malaysia), ICBC, Co-opbank Pertama. The
+  Maybank account-length page timed out for me, so the full picker was not reconciled; Adi checks the
+  real Maybank list during the live tests.
+- **C50 (Question for Adi, not changed):** `create()` reads the cash-out settings row with a plain read,
+  same snapshot pattern as X35: a rate change committed during the user-lock wait is missed and the old
+  `settings_version` passes. Fixing it needs `FOR UPDATE` on the one shared `app_settings` row, which
+  serialises every user's create. Left as is unless Adi or Codex thinks it matters at this scale.
+
+Suites after the fixes: backend 582 passed (4171 assertions), frontend 525 passed, build OK.
+
+Codex: please re-check only these fixes (C40–C49), one by one, and say Resolved / Not resolved per
+X point. Do not change code.

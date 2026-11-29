@@ -26,12 +26,13 @@ creates `app_settings` (`2026_11_24_000001`); cash-out's `2026_11_30_000001` now
    Take a TiDB Cloud backup/export first. If possible, test the migrations once on a TiDB branch or
    a copy: the dry run below used local MySQL 8.0, and two steps differ on TiDB (`->change()` that
    makes `reward_redemptions.user_id` nullable, and dropping/re-adding its foreign key).
-2. **Keep the current admin settings.** The Render disk is wiped on deploy and the settings now move
-   from JSON files into `app_settings`. Before deploying, run `php artisan settings:export-legacy <path>`
-   on the running backend and keep the file outside the container; after deploying, run
-   `php artisan settings:import-legacy <path>`. Otherwise points, compactor limits and CO₂ factors fall
-   back to their defaults. The old cash rate is imported as `cash_redeem_settings` and only pre-fills
-   the cash-out settings form; cash-out stays closed until the admin saves.
+2. **Write down the current admin settings (X37).** The Render disk is wiped on deploy and the
+   settings move from JSON files into `app_settings`. `settings:export-legacy` / `import-legacy` exist
+   only on this branch, not on the live backend, and the free tier has no Render shell, so they cannot
+   be used for this deploy. Instead, on the live admin page take a screenshot of every settings card:
+   points per material, compactor limits, CO₂ factors and the old cash rate. They are re-entered in
+   section 3 step 5, before the site reopens. The cash rate only pre-fills the new form; cash-out stays
+   closed until the admin saves it.
 3. **Render environment** (Dashboard → rvm-backend → Environment), paste yourself, never in git:
    - `TELEGRAM_BOT_TOKEN` = the @DSMEBOT token from BotFather
    - `TELEGRAM_ADMIN_CHAT_ID` = Adi's chat id (the one used in the test message)
@@ -39,22 +40,54 @@ creates `app_settings` (`2026_11_24_000001`); cash-out's `2026_11_30_000001` now
      `FRONTEND_URL/#/admin?tab=cashout&id=…`)
    - mail settings already exist (Resend); no change.
 4. **Deploy backend and frontend together** (merge to `main` → Render + Vercel). The old frontend
-   posts the old `/user/redeem` payload, which the new backend refuses.
-5. Agree the rate with Prof K before step 4 below. Local file today: 100 pts = RM 1.00;
+   posts the old `/user/redeem` payload, which the new backend refuses. Section 3 puts the whole site
+   in maintenance during the deploy, so neither old nor new frontend sends requests in between.
+5. Agree the rate with Prof K before section 3 step 5. Local file today: 100 pts = RM 1.00;
    plastic bottle = 15 pts.
 
-## 3. Deploy
+## 3. Deploy (with a write gate, X38)
 
-1. Merge `feat/cash-out` into `main`, push (Adi does this; commits have no co-author lines).
-2. Watch the Render deploy log: the 10 migrations `2026_11_23_000001`, `2026_11_24_000001` and
-   `2026_11_30_000001 … 000008` must say `DONE`.
-   If one fails, stop and restore the backup (section 6).
-3. Vercel builds the frontend automatically.
+Render keeps the OLD backend serving while the new container runs the migrations. A cash-out on the
+old backend after the backfill (`2026_11_30_000007`) has scanned would debit points but never appear
+in the new admin queue. So no client may write during the deploy.
+
+1. **Close the site.** On `main`, set `MAINTENANCE_ON = true` in `FrontEnd/src/utils/maintenance.js`,
+   commit, push. Wait for Vercel, then open the site, the admin page and a kiosk link: all must show
+   "Under maintenance". From now on no browser calls the API.
+2. **Merge** `feat/cash-out` into `main` (Adi does this; commits have no co-author lines). Before
+   pushing, check that `FrontEnd/src/utils/maintenance.js` on `main` still says `true` (the branch does
+   not touch it, so the merge keeps `main`'s value). Push.
+3. **Watch the Render deploy log:** the 10 migrations `2026_11_23_000001`, `2026_11_24_000001` and
+   `2026_11_30_000001 … 000008` must say `DONE`. If one fails, stop, keep maintenance on and restore
+   the backup (section 6). Wait until the deploy shows **Live** (the old instance is gone).
+4. **Check that no cash row was missed** (TiDB Cloud SQL editor):
+   ```sql
+   SELECT COUNT(*) FROM reward_redemptions WHERE ewallet_provider IS NOT NULL AND payout_status IS NULL;
+   ```
+   It must be `0`. If not, classify the late rows the same way as the backfill, then run the count again:
+   ```sql
+   UPDATE reward_redemptions r LEFT JOIN users u ON u.id = r.user_id
+   SET r.payout_status = 'paid', r.payout_method = 'manual', r.destination_type = 'ewallet',
+       r.payout_reference = 'LEGACY', r.provenance = 'legacy', r.paid_at = r.created_at,
+       r.amount_sen = ROUND(r.cash_amount_rm * 100), r.user_name_snapshot = u.name, r.user_email_snapshot = u.email
+   WHERE r.ewallet_provider IS NOT NULL AND r.payout_status IS NULL;
+   ```
+5. **Re-enter the settings while the site is still closed.** The public frontend is in maintenance,
+   so use a local one: in `FrontEnd`, run `npm run dev` with `VITE_API_URL=https://<Render backend
+   URL>/api` and open `https://localhost:5173` (local dev ignores the maintenance switch, and the
+   backend's CORS allows that origin). Log in as admin. In **Points & machine settings**, enter the
+   values from the screenshots (section 2 step 2) and compare each card. Then do section 4 step 1
+   (cash-out settings). If Edge refuses the local self-signed certificate (it did on 29 Nov), try
+   another browser. Plain `http://` does not work: CORS only allows `https://localhost:5173` and
+   `:4173`. The in-process scheduler may have stored defaults after the deploy; saving
+   from the admin page overwrites them.
+6. **Open the site.** Set `MAINTENANCE_ON = false`, commit, push, wait for Vercel.
 
 ## 4. After deploying
 
-1. Log in as admin → **Cash-out** → Cash-out settings: set points per unit, RM per unit, minimum
-   points, daily maximum (RM 50) → **Save settings**. The notice must change to "Cash-out is open".
+1. (Done in section 3 step 5, before reopening.) Admin → **Cash-out** → Cash-out settings: set points
+   per unit, RM per unit, minimum points, daily maximum (RM 50) → **Save settings**. The notice must
+   change to "Cash-out is open".
 2. Live RM 1 tests to Adi's own accounts, one at a time (one active request per user):
    - [ ] Touch 'n Go  - [ ] ShopeePay  - [ ] GrabPay  - [ ] Boost
    - [ ] Maybank account (Maybank → Transfer → Maybank account)
@@ -65,7 +98,8 @@ creates `app_settings` (`2026_11_24_000001`); cash-out's `2026_11_30_000001` now
    sent, user history shows Paid with the reference, admin Paid tab and "Paid this month".
 3. One reject test: create RM 1, Reject (reason "Name does not match") → points back, e-mail,
    Telegram edited to REJECTED.
-4. If a notification shows failed in the detail sheet, use **Resend**.
+4. If a notification shows failed or pending in the detail sheet (also while a request is still
+   Awaiting or In transfer), use **Resend**. It never changes the payout state.
 
 ## 5. What to watch in the first days
 
