@@ -14,6 +14,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\ReadsExcelDownloads;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class CashOutAdminTest extends TestCase
@@ -27,6 +29,9 @@ class CashOutAdminTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Http::fake();
+        Mail::fake();
+        config(['services.telegram.bot_token' => null, 'services.telegram.admin_chat_id' => null]);
         Carbon::setTestNow(Carbon::parse('2026-11-30 12:00:00', 'Asia/Kuala_Lumpur'));
         $this->admin = User::create(['name' => 'Payout Admin', 'email' => 'payout-admin@test.local', 'role' => 'admin', 'is_verified' => 1]);
         $this->user = User::create(['name' => 'Payout User', 'email' => 'payout-user@test.local', 'role' => 'user', 'is_verified' => 1, 'total_points' => 500]);

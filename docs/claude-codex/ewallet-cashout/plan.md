@@ -178,11 +178,11 @@ Order inside `create` (one transaction, spec §6.2): lock user row → look up `
 - Message HTML (English): `💸 <b>New cash-out #{id}</b>` + user, amount `RM <code>5.00</code> (500 pts)`, destination (provider/bank + `<code>{account}</code>`), how-to-pay line, due time; button `Open in admin` → `config('services.frontend_url')."/#/admin?tab=cashout&id={id}"`. Paid edit: `✅ PAID · #{id} · ref {reference}`; Rejected: `❌ REJECTED · #{id} · {reason} · {points} pts returned`; reply: `✅ Paid by {admin}` / `❌ Rejected by {admin}`. All user/admin text through `e()`.
 - If `telegram_message_id` is null when an edit step runs, send a fresh message with the latest state and store its id. If a `created` send finishes after the redemption is no longer pending, edit it to the latest state at once.
 
-- [ ] **Step 1: Failing tests** with `Http::fake` and `Mail::fake`: `test_created_sends_telegram_with_button_and_stores_message_id`, `test_paid_edits_and_replies_and_mails_user`, `test_rejected_edits_replies_and_mails_with_reason`, `test_telegram_failure_does_not_break_create_or_paid` (Review Focus 5; `Http::fake` 500 → create 201, row `failed` with error), `test_missing_token_is_noop_marked_failed`, `test_resend_retries_only_failed_steps` (edit ok, reply failed → resend calls reply only), `test_edit_without_message_id_sends_fresh_message`, `test_stale_created_send_is_corrected_to_latest_state`, `test_html_is_escaped` (user name `<b>x</b>`), `test_mail_uses_preferred_language`.
-- [ ] **Step 2: Run** `php artisan test --filter=CashOutNotificationTest` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the filter, then the full suite → PASS.
-- [ ] **Step 5: Commit** `feat(cash-out): Telegram and e-mail notifications with retry`.
+- [x] **Step 1: Failing tests** with `Http::fake` and `Mail::fake`: `test_created_sends_telegram_with_button_and_stores_message_id`, `test_paid_edits_and_replies_and_mails_user`, `test_rejected_edits_replies_and_mails_with_reason`, `test_telegram_failure_does_not_break_create_or_paid` (Review Focus 5; `Http::fake` 500 → create 201, row `failed` with error), `test_missing_token_is_noop_marked_failed`, `test_resend_retries_only_failed_steps` (edit ok, reply failed → resend calls reply only), `test_edit_without_message_id_sends_fresh_message`, `test_stale_created_send_is_corrected_to_latest_state`, `test_html_is_escaped` (user name `<b>x</b>`), `test_mail_uses_preferred_language`.
+- [x] **Step 2: Run** `php artisan test --filter=CashOutNotificationTest` → FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** the filter, then the full suite → PASS.
+- [x] **Step 5: Commit** `feat(cash-out): Telegram and e-mail notifications with retry`.
 
 ### Task 7: Frontend pure logic
 

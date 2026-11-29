@@ -15,11 +15,21 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class CashOutDeletionTest extends TestCase
 {
     use DatabaseMigrations;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Http::fake();
+        Mail::fake();
+        config(['services.telegram.bot_token' => null, 'services.telegram.admin_chat_id' => null]);
+    }
 
     protected function beforeRefreshingDatabase(): void
     {

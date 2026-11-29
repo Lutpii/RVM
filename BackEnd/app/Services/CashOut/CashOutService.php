@@ -101,6 +101,7 @@ class CashOutService
             ]);
             $this->rememberDestination($lockedUser, $destination, $save);
             $this->notifier->queueFor($redemption, 'created');
+            DB::afterCommit(fn () => $this->notifier->dispatch($redemption->id));
 
             return $redemption->setRelation('user', $lockedUser);
         });
@@ -170,6 +171,11 @@ class CashOutService
             'resolution' => $resolution, 'reference' => $reference === null ? null : trim($reference)]);
     }
 
+    public function resendNotifications(RewardRedemption $r, User $admin, string $actionId): array
+    {
+        return $this->adminAction($r, $admin, $actionId, 'resend', []);
+    }
+
     public function deleteUser(User $user, ?callable $beforeDelete = null): void
     {
         DB::transaction(function () use ($user, $beforeDelete) {
@@ -202,9 +208,11 @@ class CashOutService
                     return $previous->result;
                 }
                 Validator::make(['action_id' => $actionId], ['action_id' => 'required|uuid'])->validate();
-                [$from, $flag] = self::ADMIN_TRANSITIONS[$action];
-                if ($r->payout_method !== 'manual' || $r->payout_status !== $from || $r->needs_reconciliation !== $flag) {
-                    $this->invalidState($r);
+                if ($action !== 'resend') {
+                    [$from, $flag] = self::ADMIN_TRANSITIONS[$action];
+                    if ($r->payout_method !== 'manual' || $r->payout_status !== $from || $r->needs_reconciliation !== $flag) {
+                        $this->invalidState($r);
+                    }
                 }
                 if (in_array($action, ['release', 'needs_check', 'paid', 'resolve'], true)) {
                     $token = $payload['claim_token'];
@@ -244,9 +252,9 @@ class CashOutService
                         'refunded_at' => now(), 'refund_points_history_id' => $history->id]);
                     $event = 'rejected';
                 }
-                $r->save();
+                if ($action !== 'resend') $r->save();
                 $result = ['id' => $r->id, 'status' => $r->payout_status,
-                    'claim_token' => $r->payout_status === 'processing' ? $r->claim_token : null,
+                    'claim_token' => $r->payout_status === 'processing' && (int) $r->claimed_by === $admin->id ? $r->claim_token : null,
                     'needs_reconciliation' => $r->needs_reconciliation, 'payout_reference' => $r->payout_reference,
                     'reject_reason' => $r->reject_reason, 'paid_at' => $r->paid_at?->toIso8601String(),
                     'refunded_points' => $event === 'rejected' ? (int) $r->points_spent : 0];
@@ -261,6 +269,9 @@ class CashOutService
                         'payload' => $auditPayload, 'status' => $r->payout_status], JSON_THROW_ON_ERROR)]);
                 if ($event) {
                     $this->notifier->queueFor($r, $event);
+                    DB::afterCommit(fn () => $this->notifier->dispatch($r->id));
+                } elseif ($action === 'resend') {
+                    DB::afterCommit(fn () => $this->notifier->resend($r));
                 }
 
                 return $record->fresh()->result;

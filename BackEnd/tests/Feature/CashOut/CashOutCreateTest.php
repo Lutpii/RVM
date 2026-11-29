@@ -18,6 +18,8 @@ use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 use Laravel\Sanctum\Sanctum;
 
@@ -36,6 +38,9 @@ class CashOutCreateTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Http::fake();
+        Mail::fake();
+        config(['services.telegram.bot_token' => null, 'services.telegram.admin_chat_id' => null]);
         Carbon::setTestNow(Carbon::parse('2026-11-30 10:00:00', 'Asia/Kuala_Lumpur'));
         $path = app(CashRedeemSettingsService::class)->path();
         if (is_file($path)) {
