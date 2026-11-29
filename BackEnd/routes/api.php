@@ -195,6 +195,8 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
         Route::post('/cash-outs/{id}/resend-notification', [CashOutAdminController::class, 'resendNotification'])->whereNumber('id');
         Route::get('/compactor-settings', [AdminController::class, 'getCompactorSettings']);
         Route::put('/compactor-settings', [AdminController::class, 'updateCompactorSettings']);
+        Route::get('/carbon-factors', [AdminController::class, 'getCarbonFactors']);
+        Route::put('/carbon-factors', [AdminController::class, 'updateCarbonFactors']);
         Route::get('/reward-items', [AdminController::class, 'rewardItems']);
         Route::post('/reward-items', [AdminController::class, 'createRewardItem']);
         Route::put('/reward-items/{id}', [AdminController::class, 'updateRewardItem']);

@@ -134,6 +134,44 @@ class CashOutSettingsTest extends TestCase
         $this->assertDatabaseCount('app_settings', 0);
     }
 
+    public function test_stored_legacy_rate_seeds_a_closed_draft(): void
+    {
+        // codex/admin-machines-redesign keeps the old rate under cash_redeem_settings.
+        AppSetting::create(['key' => 'cash_redeem_settings', 'value' => ['points_per_unit' => 200, 'rm_per_unit' => 0.25, 'min_points' => 1000]]);
+        $this->app->detectEnvironment(fn () => 'production');
+        $settings = app(CashOutSettings::class);
+        $this->assertSame([
+            'points_per_unit' => 200, 'rm_per_unit' => 0.25, 'min_points' => 1000,
+            'daily_max_sen' => 5000, 'payout_method' => 'manual', 'confirmed' => false, 'version' => 1,
+        ], $settings->get());
+        $this->assertFalse($settings->isOpen());
+        $this->assertDatabaseMissing('app_settings', ['key' => 'cash_out']);
+    }
+
+    public function test_imported_legacy_snapshot_prefills_a_closed_draft(): void
+    {
+        $path = storage_path('app/cash-out-handoff-test.json');
+        file_put_contents($path, json_encode(['version' => 1, 'settings' => [
+            'cash_redeem_settings' => ['points_per_unit' => 300, 'rm_per_unit' => 0.5, 'min_points' => 1200],
+        ]]));
+        try {
+            $this->artisan('settings:import-legacy', ['path' => $path])->assertSuccessful();
+        } finally {
+            @unlink($path);
+        }
+        $this->app->detectEnvironment(fn () => 'production');
+        $settings = app(CashOutSettings::class)->get();
+        $this->assertSame([300, 0.5, 1200, false], [$settings['points_per_unit'], $settings['rm_per_unit'], $settings['min_points'], $settings['confirmed']]);
+        $this->assertFalse(app(CashOutSettings::class)->isOpen());
+    }
+
+    public function test_invalid_stored_legacy_rate_is_ignored(): void
+    {
+        AppSetting::create(['key' => 'cash_redeem_settings', 'value' => ['points_per_unit' => 0, 'rm_per_unit' => 0.25, 'min_points' => 1000]]);
+        $this->app->detectEnvironment(fn () => 'production');
+        $this->assertSame(100, app(CashOutSettings::class)->get()['points_per_unit']);
+    }
+
     public function test_legacy_file_imported_once_outside_production(): void
     {
         $path = app(CashRedeemSettingsService::class)->path();

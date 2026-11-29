@@ -40,7 +40,24 @@ class CashOutSettings
             }
         }
 
-        return array_merge($this->normalise($row?->value ?? self::DEFAULTS), ['version' => $row?->version ?? 1]);
+        return array_merge($this->normalise($row?->value ?? $this->legacyDraft()), ['version' => $row?->version ?? 1]);
+    }
+
+    /**
+     * Before the first save, show the old cash-redeem rate (kept by the admin settings
+     * store under cash_redeem_settings) as an unsaved, closed draft. Nothing is written.
+     */
+    private function legacyDraft(): array
+    {
+        $legacy = AppSetting::find('cash_redeem_settings')?->value;
+        if (is_array($legacy)) {
+            $validator = Validator::make($legacy, $this->rules());
+            if ($validator->passes()) {
+                return array_replace(self::DEFAULTS, $validator->validated(), ['confirmed' => false]);
+            }
+        }
+
+        return self::DEFAULTS;
     }
 
     public function save(array $values, User $admin): array

@@ -478,7 +478,7 @@ class TransactionController extends Controller
         $body = $result['body'];
         // The kiosk's per-session maximum per material (admin setting).
         if (($body['profile'] ?? null) === '2bin') {
-            $body['limits'] = $compactor->load();
+            $body['limits'] = array_intersect_key($compactor->load(), array_flip(CompactorSettingsService::MATERIALS));
         }
         return response()->json($body);
     }

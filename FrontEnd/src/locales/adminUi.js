@@ -1,7 +1,11 @@
+import { machineCards } from './machineCards.js'
+import { machineSettings } from './machineSettings.js'
 // Admin panel text (AdminView and admin components) in all three languages.
 // Merged into messages.<lang>.adminUi by locales/index.js.
 export const adminUi = {
   en: {
+    stationCards: machineCards.en,
+    machineSettings: machineSettings.en,
     platform: {
       group: {
         platform: "Platform",
@@ -108,6 +112,12 @@ export const adminUi = {
     },
     audit_update_platform_settings: "Composter settings",
     auditMsg_platformSettings: "Composter settings saved.",
+    audit_update_carbon_factors: 'Carbon factors updated',
+    auditMsg_carbonFactors: 'Updated carbon factors: {changes}',
+    auditMsg_rewardConfigChanges: 'Updated reward points configuration: {changes}',
+    auditMsg_cashSettingsChanges: 'Updated cash redeem settings: {changes}',
+    auditMsg_platformSettingsChanges: 'Updated composter settings: {changes}',
+    auditMsg_compactorSettingsChanges: 'Updated compactor settings: {changes}',
     accepted: 'Accepted',
     activeLabel: 'Active',
     activeSessions: 'Active Sessions',
@@ -340,6 +350,12 @@ export const adminUi = {
     mhTechnicianEg: 'e.g. Ali (DSME)',
     minimumPoints: 'Minimum Points',
     minutesAgo: '{n} min ago',
+    rewardMalayHint: 'Write the card in Malay. Translations below are optional.',
+    rewardTranslations: 'Translations',
+    rewardTranslationsHint: 'Leave a field empty to show the Malay text in that language.',
+    rewardLangEn: 'English',
+    rewardLangId: 'Indonesian',
+    rewardTransName: 'Name',
     nameReq: 'Name *',
     nameRequired: 'Name is required.',
     navAudit: 'Audit Log',
@@ -510,6 +526,8 @@ export const adminUi = {
     yes: 'Yes',
   },
   my: {
+    stationCards: machineCards.my,
+    machineSettings: machineSettings.my,
     platform: {
       group: {
         platform: "Platform",
@@ -616,6 +634,12 @@ export const adminUi = {
     },
     audit_update_platform_settings: "Tetapan pengompos",
     auditMsg_platformSettings: "Tetapan pengompos disimpan.",
+    audit_update_carbon_factors: 'Faktor karbon dikemas kini',
+    auditMsg_carbonFactors: 'Faktor karbon dikemas kini: {changes}',
+    auditMsg_rewardConfigChanges: 'Konfigurasi mata ganjaran dikemas kini: {changes}',
+    auditMsg_cashSettingsChanges: 'Tetapan tebus tunai dikemas kini: {changes}',
+    auditMsg_platformSettingsChanges: 'Tetapan pengompos dikemas kini: {changes}',
+    auditMsg_compactorSettingsChanges: 'Tetapan pemadat dikemas kini: {changes}',
     accepted: 'Diterima',
     activeLabel: 'Aktif',
     activeSessions: 'Sesi Aktif',
@@ -848,6 +872,12 @@ export const adminUi = {
     mhTechnicianEg: 'cth. Ali (DSME)',
     minimumPoints: 'Mata Minimum',
     minutesAgo: '{n} min lalu',
+    rewardMalayHint: 'Tulis kad dalam Bahasa Melayu. Terjemahan di bawah adalah pilihan.',
+    rewardTranslations: 'Terjemahan',
+    rewardTranslationsHint: 'Biarkan medan kosong untuk memaparkan teks Bahasa Melayu dalam bahasa itu.',
+    rewardLangEn: 'Bahasa Inggeris',
+    rewardLangId: 'Bahasa Indonesia',
+    rewardTransName: 'Nama',
     nameReq: 'Nama *',
     nameRequired: 'Nama diperlukan.',
     navAudit: 'Log Audit',
@@ -1018,6 +1048,8 @@ export const adminUi = {
     yes: 'Ya',
   },
   id: {
+    stationCards: machineCards.id,
+    machineSettings: machineSettings.id,
     platform: {
       group: {
         platform: "Platform",
@@ -1124,6 +1156,12 @@ export const adminUi = {
     },
     audit_update_platform_settings: "Pengaturan Composter",
     auditMsg_platformSettings: "Pengaturan Composter disimpan.",
+    audit_update_carbon_factors: 'Faktor karbon diperbarui',
+    auditMsg_carbonFactors: 'Faktor karbon diperbarui: {changes}',
+    auditMsg_rewardConfigChanges: 'Konfigurasi poin hadiah diperbarui: {changes}',
+    auditMsg_cashSettingsChanges: 'Pengaturan penukaran tunai diperbarui: {changes}',
+    auditMsg_platformSettingsChanges: 'Pengaturan Composter diperbarui: {changes}',
+    auditMsg_compactorSettingsChanges: 'Pengaturan pemadat diperbarui: {changes}',
     accepted: 'Diterima',
     activeLabel: 'Aktif',
     activeSessions: 'Sesi Aktif',
@@ -1356,6 +1394,12 @@ export const adminUi = {
     mhTechnicianEg: 'mis. Ali (DSME)',
     minimumPoints: 'Poin Minimum',
     minutesAgo: '{n} mnt lalu',
+    rewardMalayHint: 'Tulis kartu dalam Bahasa Melayu. Terjemahan di bawah bersifat opsional.',
+    rewardTranslations: 'Terjemahan',
+    rewardTranslationsHint: 'Kosongkan kolom untuk menampilkan teks Bahasa Melayu dalam bahasa itu.',
+    rewardLangEn: 'Bahasa Inggris',
+    rewardLangId: 'Bahasa Indonesia',
+    rewardTransName: 'Nama',
     nameReq: 'Nama *',
     nameRequired: 'Nama wajib diisi.',
     navAudit: 'Log Audit',
