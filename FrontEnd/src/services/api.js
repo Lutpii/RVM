@@ -48,6 +48,7 @@ function readStoredKioskToken() {
 
 const storedKioskToken = readStoredKioskToken()
 let _kioskMode = !!storedKioskToken
+export function isKioskMode() { return _kioskMode }
 if (storedKioskToken) {
   api.defaults.headers.common['X-Kiosk-Token'] = storedKioskToken
 }

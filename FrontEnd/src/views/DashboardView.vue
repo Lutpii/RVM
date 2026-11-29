@@ -18,6 +18,7 @@
       <div class="section-pad">
         <div v-if="demoDataLabel" class="demo-row"><DemoDataBadge /></div>
         <PointsCo2Card :points="Number(auth.user?.total_points || 0)" :carbon="Number(auth.user?.total_carbon_saved || 0)" />
+        <CashOutHomeCard />
       </div>
       <section class="section-pad">
         <h3 class="section-title"><PhMapPin class="points-sub-icon" weight="regular" /> {{ $t('dashboard.nearbyMachines') }}</h3>
@@ -58,6 +59,8 @@
         </div>
       </div>
     </div>
+
+    <div class="section-pad"><CashOutHomeCard /></div>
 
     <!-- Nearby machines map -->
     <div class="section-pad">
@@ -140,6 +143,7 @@ import DemoDataBadge from '@/components/DemoDataBadge.vue'
 import { demoDataLabel, platformMode } from '@/utils/featureFlags'
 import StationCard from '@/components/platform/StationCard.vue'
 import { splitColumns } from '@/utils/platform/splitColumns'
+import CashOutHomeCard from '@/components/cashout/CashOutHomeCard.vue'
 import PointsCo2Card from '@/components/platform/PointsCo2Card.vue'
 import { materialIconSvg } from '@/utils/materialIcons'
 import { machineAvailability } from '@/utils/machineConnectivity'
