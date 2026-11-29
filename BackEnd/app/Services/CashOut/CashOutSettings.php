@@ -92,6 +92,11 @@ class CashOutSettings
         $validated = Validator::make($values, $this->rules())->validate();
 
         return DB::transaction(function () use ($validated, $admin) {
+            // X66: the admin_logs insert below locks the admin's user row through its FK. Take that lock
+            // first so this path, like create(), goes user -> settings and the two cannot deadlock.
+            if ($admin) {
+                User::whereKey($admin->id)->lockForUpdate()->first();
+            }
             $initial = $this->get();
             unset($initial['version']);
             // Seed once, then serialise all saves so versions cannot be lost on concurrent updates.

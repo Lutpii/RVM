@@ -9,6 +9,7 @@ use App\Models\QrSession;
 use App\Models\RvmMachine;
 use App\Models\User;
 use App\Services\CashOut\CashOutService;
+use App\Services\CashOut\CashOutSettings;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Http\Request;
@@ -202,6 +203,41 @@ class CashOutDeletionTest extends TestCase
             }
             $this->assertSame('pending', $r->fresh()->payout_status);
         }
+    }
+
+    // X66: the audit insert's FK locks the admin's user row, so a settings save must take that user lock
+    // before touching app_settings (create() locks user, then settings).
+    public function test_settings_save_takes_admin_user_lock_before_settings(): void
+    {
+        $admin = $this->user('admin');
+        config(['database.connections.cash_out_blocker' => config('database.connections.mysql')]);
+        $blocker = DB::connection('cash_out_blocker');
+        $timeout = (int) DB::selectOne('SELECT @@SESSION.innodb_lock_wait_timeout AS seconds')->seconds;
+        DB::statement('SET SESSION innodb_lock_wait_timeout = 1');
+        $blocker->beginTransaction();
+        $blocker->table('users')->where('id', $admin->id)->lockForUpdate()->first();
+        $settingsWrittenFirst = false;
+        DB::listen(function ($query) use (&$settingsWrittenFirst) {
+            $sql = strtolower($query->sql);
+            if ($query->connectionName === 'mysql' && str_contains($sql, 'app_settings')
+                && (str_contains($sql, 'for update') || str_starts_with($sql, 'insert') || str_starts_with($sql, 'update'))) {
+                $settingsWrittenFirst = true;
+            }
+        });
+        $timedOut = null;
+        try {
+            app(CashOutSettings::class)->save(['points_per_unit' => 100, 'rm_per_unit' => 1, 'min_points' => 500], $admin);
+        } catch (QueryException $e) {
+            $timedOut = $e;
+        } finally {
+            $blocker->rollBack();
+            DB::disconnect('cash_out_blocker');
+            DB::statement('SET SESSION innodb_lock_wait_timeout = ' . $timeout);
+        }
+        $this->assertNotNull($timedOut, 'The save must wait for the admin user row.');
+        $this->assertSame(1205, (int) $timedOut->errorInfo[1]);
+        $this->assertStringContainsString('users', $timedOut->getSql());
+        $this->assertFalse($settingsWrittenFirst, 'app_settings must not be locked or written before the admin user row.');
     }
 
     private function withBlockedUser(User $user, callable $action): void
