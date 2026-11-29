@@ -95,7 +95,10 @@ class CashOutSettings
             // X66: the admin_logs insert below locks the admin's user row through its FK. Take that lock
             // first so this path, like create(), goes user -> settings and the two cannot deadlock.
             if ($admin) {
-                User::whereKey($admin->id)->lockForUpdate()->first();
+                // X77: the authenticated model may be stale. Authorise from the locked row so a demotion or
+                // suspension committed while this waited cannot change the rate or open cash-out.
+                $actor = User::whereKey($admin->id)->lockForUpdate()->first();
+                abort_unless($actor && $actor->role === 'admin' && $actor->account_status !== 'suspended', 403);
             }
             $initial = $this->get();
             unset($initial['version']);

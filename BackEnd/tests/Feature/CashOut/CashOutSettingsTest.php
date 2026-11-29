@@ -237,4 +237,25 @@ class CashOutSettingsTest extends TestCase
         $this->putJson('/api/admin/cash-out-settings', $this->values())->assertForbidden();
         $this->assertDatabaseCount('app_settings', 0);
     }
+    // X77: the authenticated model can be stale; a demotion or suspension committed while the save waited
+    // for the admin's user lock must stop the save (both the canonical and the legacy alias route).
+    public static function revokedAccess(): array
+    {
+        return [
+            'demoted, cash-out route' => [['role' => 'user'], '/api/admin/cash-out-settings'],
+            'suspended, cash-out route' => [['account_status' => 'suspended'], '/api/admin/cash-out-settings'],
+            'demoted, legacy route' => [['role' => 'user'], '/api/admin/cash-redeem-settings'],
+            'suspended, legacy route' => [['account_status' => 'suspended'], '/api/admin/cash-redeem-settings'],
+        ];
+    }
+
+    #[DataProvider('revokedAccess')]
+    public function test_settings_save_rechecks_admin_from_locked_row(array $change, string $url): void
+    {
+        $admin = $this->admin(); // Sanctum keeps this in-memory model: still admin/active
+        User::whereKey($admin->id)->update($change);
+        $this->putJson($url, $this->values())->assertForbidden();
+        $this->assertDatabaseCount('app_settings', 0);
+        $this->assertDatabaseCount('admin_logs', 0);
+    }
 }
