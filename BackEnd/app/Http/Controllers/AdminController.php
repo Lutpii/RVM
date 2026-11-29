@@ -248,32 +248,41 @@ class AdminController extends Controller
         }
         $changes = [];
         $user = null;
-        DB::transaction(function () use ($id, $data, $admin, &$changes, &$user) {
-            $user = User::lockForUpdate()->findOrFail($id);
-            $user->fill($data);
-            foreach ($user->getDirty() as $field => $new) {
-                $changes[$field] = [$user->getOriginal($field), $new];
-            }
-            $user->save();
+        try {
+            DB::transaction(function () use ($id, $data, $admin, &$changes, &$user) {
+                $user = User::lockForUpdate()->findOrFail($id);
+                // X41: demoting or suspending an admin who holds an In-transfer claim would strand it.
+                $losesAdmin = $user->role === 'admin' && ($data['role'] ?? 'admin') !== 'admin';
+                if ($losesAdmin || ($user->account_status !== 'suspended' && ($data['account_status'] ?? null) === 'suspended')) {
+                    app(CashOutService::class)->assertNoHeldClaims($user);
+                }
+                $user->fill($data);
+                foreach ($user->getDirty() as $field => $new) {
+                    $changes[$field] = [$user->getOriginal($field), $new];
+                }
+                $user->save();
 
-            // Suspending ends every session the user has, right away.
-            if (($changes['account_status'][1] ?? null) === 'suspended') {
-                $user->tokens()->delete();
-            }
+                // Suspending ends every session the user has, right away.
+                if (($changes['account_status'][1] ?? null) === 'suspended') {
+                    $user->tokens()->delete();
+                }
 
-            if (isset($changes['total_points'])) {
-                [$old, $new] = $changes['total_points'];
-                $delta = (int) $new - (int) $old;
-                PointsHistory::create([
-                    'user_id'        => $user->id,
-                    'transaction_id' => null,
-                    'points_change'  => $delta,
-                    'balance_after'  => (int) $new,
-                    'type'           => $delta > 0 ? 'earned' : 'deducted',
-                    'description'    => "Admin adjustment by {$admin->name}",
-                ]);
-            }
-        });
+                if (isset($changes['total_points'])) {
+                    [$old, $new] = $changes['total_points'];
+                    $delta = (int) $new - (int) $old;
+                    PointsHistory::create([
+                        'user_id'        => $user->id,
+                        'transaction_id' => null,
+                        'points_change'  => $delta,
+                        'balance_after'  => (int) $new,
+                        'type'           => $delta > 0 ? 'earned' : 'deducted',
+                        'description'    => "Admin adjustment by {$admin->name}",
+                    ]);
+                }
+            });
+        } catch (CashOutException $e) {
+            return response()->json(array_merge(['success' => false, 'code' => $e->errorCode, 'message' => $e->getMessage()], $e->payload), $e->httpStatus);
+        }
         $this->log($admin, 'update_user', 'user', $id, "Updated user: {$user->name}", ['changes' => $changes], ['updateUser', ['name' => $user->name]]);
 
         return response()->json(['success' => true, 'user' => $user]);

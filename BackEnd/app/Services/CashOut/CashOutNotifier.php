@@ -37,7 +37,7 @@ class CashOutNotifier
                 foreach ($rows as $row) {
                     $row->attempts++;
                     try {
-                        $r->refresh();
+                        $this->reloadCurrent($r);
                         if ($row->channel === 'email') {
                             $this->mail($r, $row->event);
                         } else {
@@ -109,10 +109,21 @@ class CashOutNotifier
         if ($id === null) throw new \RuntimeException('Telegram send failed.');
         // Only a root send sets this field; replies never replace it.
         RewardRedemption::whereKey($r->id)->whereNull('telegram_message_id')->update(['telegram_message_id' => $id]);
-        $r->refresh();
+        $this->reloadCurrent($r);
         if ($this->html($r) !== $html && !$client->edit((int) $r->telegram_message_id, $this->html($r), $button)) {
             throw new \RuntimeException('Telegram correction failed.');
         }
+    }
+
+    /**
+     * X39: refresh() is a plain read; on TiDB it returns the snapshot from transaction start, which can
+     * predate a Paid/Reject committed while this dispatcher waited for the lock. Re-read current state.
+     */
+    private function reloadCurrent(RewardRedemption $r): void
+    {
+        $current = RewardRedemption::whereKey($r->id)->lockForUpdate()->firstOrFail();
+        $r->setRawAttributes($current->getAttributes(), true);
+        $r->setRelations([]);
     }
 
     private function html(RewardRedemption $r): string

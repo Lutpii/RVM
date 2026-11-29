@@ -119,6 +119,7 @@ return [
     'cash_out_stale_claim' => 'Klaim transfer ini sudah tidak berlaku. Muat ulang permintaan.',
     'cash_out_invalid_state' => 'Tindakan ini tidak tersedia untuk status penarikan tunai saat ini.',
     'cash_out_delete_active' => 'Akun ini memiliki penarikan tunai aktif dan belum dapat dihapus.',
+    'cash_out_holds_claims' => 'Admin ini masih memproses transfer penarikan tunai. Tandai Dibayar atau lepaskan dulu.',
     'cash_out_refund' => ':points poin dikembalikan setelah permintaan penarikan tunai ditolak.',
     'account_delete_own_account_only' => 'Penghapusan akun hanya tersedia dari akun Anda sendiri, bukan dari kiosk bersama.',
 ];

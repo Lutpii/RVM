@@ -119,6 +119,7 @@ return [
     'cash_out_stale_claim' => 'This transfer claim is no longer current. Refresh the request.',
     'cash_out_invalid_state' => 'This action is not available in the current cash-out state.',
     'cash_out_delete_active' => 'This account has an active cash-out and cannot be deleted yet.',
+    'cash_out_holds_claims' => 'This admin is still transferring a cash-out. Mark it Paid or release it first.',
     'cash_out_refund' => ':points points returned after a cash-out rejection.',
     'account_delete_own_account_only' => 'Account deletion is only available from your own account, not a shared kiosk.',
 ];

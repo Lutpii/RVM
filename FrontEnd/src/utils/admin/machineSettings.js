@@ -70,3 +70,19 @@ export function settingsSummary(form) {
     composter: form.composter ? String(form.composter.points_per_kg) : null,
   }
 }
+
+/**
+ * The draft to show after saving one section (X42). part is 'points' (rvm/compactor/composter)
+ * or 'carbon'. The other section keeps its unsaved draft. The saved section takes the fresh
+ * server values, unless the admin edited it while the save was running (draft differs from sent).
+ */
+export function draftAfterSave(part, fresh, draft, sent) {
+  const copy = (value) => JSON.parse(JSON.stringify(value))
+  const split = ({ carbon, ...points }) => ({ carbon, points })
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  const [f, d, s] = [split(fresh), split(draft), split(sent)]
+  if (part === 'carbon') {
+    return copy({ ...d.points, carbon: same(d.carbon, s.carbon) ? f.carbon : d.carbon })
+  }
+  return copy({ ...(same(d.points, s.points) ? f.points : d.points), carbon: d.carbon })
+}

@@ -153,7 +153,7 @@ import { useI18n } from 'vue-i18n'
 import { PhCaretDown, PhCaretUp, PhLock, PhSlidersHorizontal, PhWarning } from '@phosphor-icons/vue'
 import api from '@/services/api'
 import StepperInput from './StepperInput.vue'
-import { toForm, changedFields, isValidForm, buildSettingsSaves, settingsSummary } from '@/utils/admin/machineSettings'
+import { toForm, changedFields, isValidForm, buildSettingsSaves, settingsSummary, draftAfterSave } from '@/utils/admin/machineSettings'
 
 const props = defineProps({ platformMode: { type: Boolean, default: false } })
 const emit = defineEmits(['saved'])
@@ -233,19 +233,21 @@ async function load() {
 }
 
 async function save(part) {
-  const target = part === 'carbon'
+  // A deep copy: edits made while the save runs must not change what was sent (X42).
+  const target = clone(part === 'carbon'
     ? { ...saved.value, carbon: edited.value.carbon }
-    : withCarbon(edited.value, saved.value.carbon)
+    : withCarbon(edited.value, saved.value.carbon))
   saving.value = true
   try {
     // One request per changed group; stop at the first failure.
     for (const { url, payload } of buildSettingsSaves(saved.value, target)) {
       await api.put(url, payload)
     }
+    const draft = clone(edited.value)
     showToast(t('adminUi.machineSettings.saved'))
-    const kept = part === 'carbon' ? null : clone(edited.value.carbon)
     await load()
-    if (kept) edited.value.carbon = kept
+    // X42: keep the other section's unsaved draft (and any edits made during the save).
+    edited.value = draftAfterSave(part, saved.value, draft, target)
     if (part === 'carbon') unlocked.value = false
     emit('saved')
   } catch (error) {

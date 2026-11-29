@@ -119,6 +119,7 @@ return [
     'cash_out_stale_claim' => 'Tuntutan pindahan ini tidak lagi sah. Muat semula permintaan.',
     'cash_out_invalid_state' => 'Tindakan ini tidak tersedia untuk status pengeluaran tunai semasa.',
     'cash_out_delete_active' => 'Akaun ini mempunyai pengeluaran tunai aktif dan belum boleh dipadamkan.',
+    'cash_out_holds_claims' => 'Admin ini masih memproses pemindahan pengeluaran tunai. Tandakan Dibayar atau lepaskan dahulu.',
     'cash_out_refund' => ':points mata dikembalikan selepas permintaan pengeluaran tunai ditolak.',
     'account_delete_own_account_only' => 'Pemadaman akaun hanya boleh dibuat dari akaun anda sendiri, bukan kiosk yang dikongsi.',
 ];

@@ -76,6 +76,7 @@ import { PhArrowsLeftRight, PhCheckCircle, PhHourglassMedium, PhWarning, PhWarni
 import api from '@/services/api'
 import { statusMeta, waitingLabel } from '@/utils/payout'
 import { buildAdminQuery, parseAdminQuery } from '@/utils/admin/adminTabState'
+import { overflowPage } from '@/utils/admin/paginationLabel'
 import AdminPagination from '@/components/admin/AdminPagination.vue'
 import ProviderLogo from '@/components/cashout/ProviderLogo.vue'
 import { EWALLET_SHORT, rm } from '@/components/cashout/providers'
@@ -119,6 +120,8 @@ async function fetchRows() {
   try {
     const res = await api.get('/admin/cash-outs', { params: { status: status.value, page: page.value, per_page: perPage.value } })
     const p = res.data.cash_outs
+    const back = overflowPage({ page: page.value, lastPage: p.last_page, rowCount: p.data.length })
+    if (back !== null) { page.value = back; return fetchRows() } // X43: never "all caught up" on an emptied later page
     rows.value = p.data
     lastPage.value = p.last_page
     total.value = p.total

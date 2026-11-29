@@ -34,9 +34,9 @@
 
         <p class="label" id="co-amount">{{ $t('cashOut.howMuch') }}</p>
         <div class="chips" role="group" aria-labelledby="co-amount">
-          <button v-for="(c, i) in chips" :key="c.label" type="button" :class="['chip', { on: chipIndex === i }]"
+          <button v-for="(c, i) in chips" :key="c.key" type="button" :class="['chip', { on: chipIndex === i }]"
             :aria-pressed="chipIndex === i" :disabled="c.disabled" @click="chipIndex = i">
-            {{ c.label === 'All' ? $t('cashOut.allAmount', { rm: rm(c.sen) }) : c.label }}
+            {{ c.key === 'all' ? $t('cashOut.allAmount', { rm: rm(c.sen) }) : c.label }}
           </button>
         </div>
         <p v-if="chosen" class="amount" aria-live="polite"><b>RM {{ rm(chosen.sen) }}</b> <span>{{ $t('cashOut.equalsPoints', { points: chosen.points.toLocaleString('en-MY') }) }}</span></p>
@@ -188,7 +188,7 @@ function payload() {
 async function confirm() {
   busy.value = true
   sheetMsg.value = ''
-  const label = chosen.value.label
+  const key = chosen.value.key
   try {
     const res = await api.post('/user/redeem', payload())
     auth.updatePoints(res.data.total_points)
@@ -204,7 +204,7 @@ async function confirm() {
       sheetMsg.value = t('cashOut.errors.network') // same operation_id on retry
     } else if (data?.code === 'settings_changed') {
       config.value = { ...config.value, settings: data.settings }
-      const same = chips.value.findIndex(c => c.label === label)
+      const same = chips.value.findIndex(c => c.key === key)
       chipIndex.value = same >= 0 && !chips.value[same].disabled ? same : null
       if (chipIndex.value === null) { sheetOpen.value = false; return }
       sheetMsg.value = t('cashOut.confirm.rateChanged', { rm: rm(chosen.value.sen) })
