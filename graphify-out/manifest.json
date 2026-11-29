@@ -18,9 +18,9 @@
     "semantic_hash": "883d928c9ddacb4e1841d6cae92c1762"
   },
   "BackEnd/app/Http/Controllers/AdminController.php": {
-    "mtime": 1794822547.4414463,
-    "seen": 1794900751.4198256,
-    "ast_hash": "9e6625f9d02011b01292e27b3de19bf1",
+    "mtime": 1795929604.761763,
+    "seen": 1795930105.0032933,
+    "ast_hash": "9c4c145c889ac1de53c8e7bd4de75ff3",
     "semantic_hash": ""
   },
   "BackEnd/app/Http/Controllers/AuthController.php": {
@@ -546,9 +546,9 @@
     "semantic_hash": "477b725a852c34ce0aaad68e17b7019a"
   },
   "BackEnd/routes/api.php": {
-    "mtime": 1794822547.586576,
-    "seen": 1794900751.4356754,
-    "ast_hash": "a682d57245a4bce74118b194bcdef47a",
+    "mtime": 1795929604.8643367,
+    "seen": 1795930105.0297577,
+    "ast_hash": "3f92f9ca06e6a9d1284f35ab530d682f",
     "semantic_hash": ""
   },
   "BackEnd/routes/channels.php": {
@@ -1308,9 +1308,9 @@
     "semantic_hash": ""
   },
   "BackEnd/app/Services/CashRedeemSettingsService.php": {
-    "mtime": 1789698923.6066425,
-    "seen": 1794278174.8800066,
-    "ast_hash": "48c77150fc5ed808ba860add0cb7fb5a",
+    "mtime": 1795929604.6540284,
+    "seen": 1795930105.0151267,
+    "ast_hash": "0e4ad07ee700387026d718d91e93d9c2",
     "semantic_hash": ""
   },
   "BackEnd/app/Services/CompactorSettingsService.php": {
@@ -3084,9 +3084,9 @@
     "semantic_hash": ""
   },
   "docs/claude-codex/ewallet-cashout/discussion.md": {
-    "mtime": 1795929245.754766,
-    "seen": 1795929342.1848788,
-    "ast_hash": "2f9517b758fd7bb706f0dfee5f364e8a",
+    "mtime": 1795930048.3279707,
+    "seen": 1795930105.0866127,
+    "ast_hash": "312c0527d6b62f473d50593aeef2630e",
     "semantic_hash": ""
   },
   "docs/claude-codex/ewallet-cashout/mockups/admin-queue-v3.html": {
@@ -3114,9 +3114,9 @@
     "semantic_hash": ""
   },
   "docs/claude-codex/ewallet-cashout/plan.md": {
-    "mtime": 1795929245.754766,
-    "seen": 1795929342.1848788,
-    "ast_hash": "7d90698594997fcea8256b16dae0c3c0",
+    "mtime": 1795930048.3269699,
+    "seen": 1795930105.0866127,
+    "ast_hash": "cc693ae20d7d241817b0ce0a3d92ce9e",
     "semantic_hash": ""
   },
   "docs/claude-codex/ewallet-cashout/mockups/boost.svg": {
@@ -3141,6 +3141,18 @@
     "mtime": 1795926046.2832077,
     "seen": 1795929342.188389,
     "ast_hash": "8f96efcb123a372a432875acc84a13ac",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Services/CashOut/CashOutSettings.php": {
+    "mtime": 1795929847.8244898,
+    "seen": 1795930105.0151267,
+    "ast_hash": "f22d73d44fd649e6602b36643b0827e7",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Feature/CashOut/CashOutSettingsTest.php": {
+    "mtime": 1795929831.9965758,
+    "seen": 1795930105.0350795,
+    "ast_hash": "4e8d920d9d5ed8d1ea1fd5c186b659da",
     "semantic_hash": ""
   }
 }
