@@ -157,7 +157,9 @@ class SettingsStoreTest extends TestCase
         }
         $path = Storage::disk('local')->path('handoff.json');
         $this->artisan('settings:export-legacy', ['path' => $path])->assertSuccessful();
-        $this->assertSame(0600, fileperms($path) & 0777);
+        if (PHP_OS_FAMILY !== 'Windows') { // Windows has no POSIX permission bits.
+            $this->assertSame(0600, fileperms($path) & 0777);
+        }
         $snapshot = json_decode(file_get_contents($path), true);
         $this->assertSame(['version' => 1, 'settings' => $expected], $snapshot);
         $this->assertStringNotContainsString((string) config('app.key'), file_get_contents($path));
