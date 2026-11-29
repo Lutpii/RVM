@@ -114,7 +114,8 @@ class PayoutDestinationTest extends TestCase
             'standard_chartered' => 'Standard Chartered', 'agrobank' => 'Agrobank',
             'muamalat' => 'Bank Muamalat', 'mbsb' => 'MBSB Bank', 'gxbank' => 'GXBank',
             'aeon_bank' => 'AEON Bank', 'boost_bank' => 'Boost Bank', 'kaf_digital' => 'KAF Digital Bank',
-            'ryt_bank' => 'Ryt Bank',
+            'ryt_bank' => 'Ryt Bank', 'bank_of_china' => 'Bank of China (Malaysia)', 'icbc' => 'ICBC',
+            'coopbank_pertama' => 'Co-opbank Pertama',
         ];
         foreach ($banks as $key => $name) {
             $destination = PayoutDestination::fromInput('bank', $key, '701234564821');

@@ -65,13 +65,13 @@ class CashOutService
             if ($lockedUser->total_points < $points) {
                 throw new CashOutException('insufficient_points');
             }
-            if ($this->active($lockedUser)) {
+            if ($this->active($lockedUser, lock: true)) {
                 throw new CashOutException('active_exists');
             }
 
             // Convert the configured unit once; every subsequent money calculation uses integer sen.
             $amountSen = intdiv($points, $settings['points_per_unit']) * (int) round($settings['rm_per_unit'] * 100);
-            $remaining = $this->remainingToday($lockedUser, $settings['daily_max_sen']);
+            $remaining = $this->remainingToday($lockedUser, $settings['daily_max_sen'], lock: true);
             if ($amountSen > $remaining) {
                 throw new CashOutException('daily_limit', payload: ['remaining_sen' => $remaining]);
             }
@@ -130,7 +130,7 @@ class CashOutService
     {
         DB::transaction(function () use ($user, $id) {
             User::whereKey($user->id)->lockForUpdate()->firstOrFail();
-            UserPayoutAccount::where('user_id', $user->id)->whereKey($id)->firstOrFail()->delete();
+            UserPayoutAccount::where('user_id', $user->id)->whereKey($id)->lockForUpdate()->firstOrFail()->delete();
         });
     }
 
@@ -180,14 +180,28 @@ class CashOutService
     {
         DB::transaction(function () use ($user, $beforeDelete) {
             $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
-            if ($this->active($locked)) {
+            if ($this->active($locked, lock: true)) {
                 throw new CashOutException('active_exists', messageKey: 'messages.cash_out_delete_active');
             }
+            $this->assertNoHeldClaims($locked);
             if ($beforeDelete) {
                 $beforeDelete($locked);
             }
             $locked->delete();
         });
+    }
+
+    /**
+     * X41: an admin holding an In-transfer claim must not lose the account or admin access, or the request
+     * can never be paid, released or reclaimed. Call with the claimant's row already locked for update.
+     */
+    public function assertNoHeldClaims(User $locked): void
+    {
+        $held = RewardRedemption::cashOut()->where('claimed_by', $locked->id)->where('payout_status', 'processing')
+            ->lockForUpdate()->value('id');
+        if ($held !== null) {
+            throw new CashOutException('holds_claims');
+        }
     }
 
     private function adminAction(RewardRedemption $original, User $admin, string $actionId, string $action, array $payload): array
@@ -196,8 +210,14 @@ class CashOutService
         $hash = hash('sha256', json_encode([$original->id, $admin->id, $action, $payload], JSON_THROW_ON_ERROR));
         try {
             return DB::transaction(function () use ($original, $admin, $actionId, $action, $payload, $hash) {
-                // Owner identity is immutable; deletion is serialised on this same user row.
-                $owner = $original->user_id === null ? null : User::whereKey($original->user_id)->lockForUpdate()->first();
+                // Owner identity is immutable; deletion is serialised on this same user row. The actor row is
+                // locked too (X41) so deletion/demotion of a claimant is serialised with claims. Ascending id
+                // order keeps two admin actions on each other's requests from deadlocking.
+                $ids = array_values(array_unique(array_filter([$original->user_id, $admin->id])));
+                $users = User::whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+                $actor = $users->get($admin->id);
+                abort_unless($actor && $actor->role === 'admin' && $actor->account_status !== 'suspended', 403);
+                $owner = $original->user_id === null ? null : $users->get($original->user_id);
                 $r = RewardRedemption::cashOut()->whereKey($original->id)->lockForUpdate()->firstOrFail();
                 $previous = CashOutAction::where('action_id', $actionId)->lockForUpdate()->first();
                 if ($previous) {
@@ -325,17 +345,23 @@ class CashOutService
             'paid_month_count' => (clone $paid)->count(), 'paid_month_sen' => (int) (clone $paid)->sum('amount_sen'), 'overdue_count' => $overdue];
     }
 
-    private function active(User $user): ?RewardRedemption
+    // X35: inside a write transaction pass lock: true. TiDB plain reads use the snapshot from transaction
+    // start (before the user-lock wait), so invariants must use current (locking) reads.
+    private function active(User $user, bool $lock = false): ?RewardRedemption
     {
-        return RewardRedemption::cashOut()->where('user_id', $user->id)->whereIn('payout_status', ['pending', 'processing'])->first();
+        $query = RewardRedemption::cashOut()->where('user_id', $user->id)->whereIn('payout_status', ['pending', 'processing']);
+
+        return ($lock ? $query->lockForUpdate() : $query)->first();
     }
 
-    private function remainingToday(User $user, int $dailyMaxSen): int
+    private function remainingToday(User $user, int $dailyMaxSen, bool $lock = false): int
     {
         $start = now('Asia/Kuala_Lumpur')->startOfDay();
-        $total = RewardRedemption::cashOut()->where('user_id', $user->id)->where('provenance', 'live')
+        $query = RewardRedemption::cashOut()->where('user_id', $user->id)->where('provenance', 'live')
             ->whereIn('payout_status', ['pending', 'processing', 'paid'])
-            ->where('created_at', '>=', $start)->where('created_at', '<', $start->copy()->addDay())->sum('amount_sen');
+            ->where('created_at', '>=', $start)->where('created_at', '<', $start->copy()->addDay());
+        // Read the current rows first, then sum, so the total never comes from the stale snapshot.
+        $total = ($lock ? $query->lockForUpdate() : $query)->pluck('amount_sen')->sum();
 
         return max(0, $dailyMaxSen - (int) $total);
     }
@@ -387,7 +413,7 @@ class CashOutService
         $sourceId = null;
         if (isset($input['payout_account_id'])) {
             $sourceId = $this->integer($input['payout_account_id']);
-            $saved = $sourceId === null ? null : UserPayoutAccount::where('user_id', $user->id)->whereKey($sourceId)->first();
+            $saved = $sourceId === null ? null : UserPayoutAccount::where('user_id', $user->id)->whereKey($sourceId)->lockForUpdate()->first();
             if (!$saved) {
                 throw new CashOutException('invalid_destination');
             }
@@ -413,10 +439,10 @@ class CashOutService
     {
         $identity = ['user_id' => $user->id, 'destination_type' => $destination->type,
             'provider' => $destination->bankCode ?? $destination->provider, 'account' => $destination->account];
-        $account = UserPayoutAccount::where($identity)->first();
+        $account = UserPayoutAccount::where($identity)->lockForUpdate()->first();
         if ($account) {
             $account->update(['last_used_at' => now()]);
-        } elseif ($save && UserPayoutAccount::where('user_id', $user->id)->count() < 5) {
+        } elseif ($save && UserPayoutAccount::where('user_id', $user->id)->lockForUpdate()->pluck('id')->count() < 5) {
             UserPayoutAccount::create(array_merge($identity, ['bank_code' => $destination->bankCode, 'last_used_at' => now()]));
         }
     }

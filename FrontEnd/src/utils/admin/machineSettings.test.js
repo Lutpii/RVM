@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { toForm, changedFields, isValidForm, buildSettingsSaves, settingsSummary } from './machineSettings'
+import { toForm, changedFields, isValidForm, buildSettingsSaves, settingsSummary, draftAfterSave } from './machineSettings'
 
 const raw = {
   reward: { plastic: 5, aluminum: 8, glass: 5, paper: 3 },
@@ -116,5 +116,47 @@ describe('settingsSummary', () => {
 
   it('has no Composter part when the platform is off', () => {
     expect(settingsSummary(toForm({ ...raw, platform: null })).composter).toBeNull()
+  })
+})
+
+// X42: saving one section must keep the other section's unsaved draft, both directions.
+describe('draftAfterSave', () => {
+  const form = (rvmPlastic, carbonPlastic) => ({
+    rvm: { plastic: rvmPlastic, aluminum: 8, paper: 3, glass: 5 },
+    compactor: { points_plastic: 1, points_aluminum: 2, plastic: 3, aluminum: 4 },
+    composter: null,
+    carbon: { aluminum: 1, plastic: carbonPlastic, paper: 1, glass: 1, food_waste: 1 },
+  })
+
+  it('keeps the Points draft when Carbon is saved', () => {
+    const sent = form(5, 0.2) // only carbon is sent, points from saved
+    const draft = form(9, 0.2) // admin changed Points, then saved Carbon
+    const fresh = form(5, 0.2)
+    const next = draftAfterSave('carbon', fresh, draft, sent)
+    expect(next.rvm.plastic).toBe(9)
+    expect(next.carbon.plastic).toBe(0.2)
+  })
+
+  it('keeps the Carbon draft when Points is saved', () => {
+    const next = draftAfterSave('points', form(9, 0.1), form(9, 0.3), form(9, 0.1))
+    expect(next.rvm.plastic).toBe(9)
+    expect(next.carbon.plastic).toBe(0.3)
+  })
+
+  it('keeps edits made to the saved section while the save was running', () => {
+    const next = draftAfterSave('points', form(9, 0.1), form(12, 0.1), form(9, 0.1))
+    expect(next.rvm.plastic).toBe(12)
+  })
+
+  it('takes the server values for the saved section otherwise', () => {
+    const next = draftAfterSave('carbon', form(5, 0.25), form(5, 0.2), form(5, 0.2))
+    expect(next.carbon.plastic).toBe(0.25)
+  })
+
+  it('returns a copy, not the fresh object', () => {
+    const fresh = form(5, 0.2)
+    const next = draftAfterSave('carbon', fresh, form(5, 0.2), form(5, 0.2))
+    next.carbon.plastic = 4
+    expect(fresh.carbon.plastic).toBe(0.2)
   })
 })

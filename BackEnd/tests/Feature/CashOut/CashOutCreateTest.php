@@ -27,6 +27,7 @@ class CashOutCreateTest extends TestCase
 {
     // Fixtures must be committed for the independent connection in the lock test.
     use DatabaseMigrations;
+    use EmulatesTidbSnapshot;
 
     private User $user;
 
@@ -324,6 +325,83 @@ class CashOutCreateTest extends TestCase
         $this->assertTrue($timedOut, 'Create must wait for the other connection to release the user row.');
         $this->assertSame(10000, (int) $this->user->fresh()->total_points);
         $this->assertDatabaseCount('reward_redemptions', 0);
+    }
+
+    private function peerCashRow(array $overrides = []): array
+    {
+        return array_merge([
+            'user_id' => $this->user->id, 'reward_name' => 'Cash Redemption', 'points_spent' => 500,
+            'ewallet_provider' => 'GrabPay', 'ewallet_account' => '60123456789', 'destination_type' => 'ewallet',
+            'payout_status' => 'pending', 'payout_method' => 'manual', 'amount_sen' => 500, 'cash_amount_rm' => '5.00',
+            'provenance' => 'live', 'user_name_snapshot' => 'x', 'user_email_snapshot' => 'x@test.local',
+            'created_at' => now(), 'updated_at' => now(),
+        ], $overrides);
+    }
+
+    public function test_active_request_committed_during_lock_wait_is_seen(): void
+    {
+        $code = $this->afterStaleSnapshot(
+            fn ($peer) => $peer->table('reward_redemptions')->insert($this->peerCashRow()),
+            fn () => $this->cashOutError(fn () => app(CashOutService::class)->create($this->user, $this->input())),
+        );
+        $this->assertSame('active_exists', $code);
+    }
+
+    public function test_daily_total_committed_during_lock_wait_is_counted(): void
+    {
+        $code = $this->afterStaleSnapshot(
+            fn ($peer) => $peer->table('reward_redemptions')->insert($this->peerCashRow(['payout_status' => 'paid', 'amount_sen' => 5000, 'cash_amount_rm' => '50.00'])),
+            fn () => $this->cashOutError(fn () => app(CashOutService::class)->create($this->user, $this->input())),
+        );
+        $this->assertSame('daily_limit', $code);
+    }
+
+    public function test_saved_cap_counts_accounts_committed_during_lock_wait(): void
+    {
+        $count = $this->afterStaleSnapshot(
+            function ($peer) {
+                foreach (range(1, 5) as $i) {
+                    $peer->table('user_payout_accounts')->insert(['user_id' => $this->user->id, 'destination_type' => 'ewallet',
+                        'provider' => 'Boost', 'account' => '6011111111' . $i, 'created_at' => now(), 'updated_at' => now()]);
+                }
+            },
+            function () {
+                app(CashOutService::class)->create($this->user, $this->input());
+
+                return UserPayoutAccount::where('user_id', $this->user->id)->lockForUpdate()->count();
+            },
+        );
+        $this->assertSame(5, $count);
+    }
+
+    public function test_saved_account_committed_during_lock_wait_is_reused_not_duplicated(): void
+    {
+        $code = $this->afterStaleSnapshot(
+            fn ($peer) => $peer->table('user_payout_accounts')->insert(['user_id' => $this->user->id, 'destination_type' => 'ewallet',
+                'provider' => 'GrabPay', 'account' => '60123456789', 'created_at' => now(), 'updated_at' => now()]),
+            fn () => $this->cashOutError(fn () => app(CashOutService::class)->create($this->user, $this->input())),
+        );
+        $this->assertNull($code);
+    }
+
+    public function test_saved_account_deleted_during_lock_wait_is_invalid(): void
+    {
+        $saved = UserPayoutAccount::create(['user_id' => $this->user->id, 'destination_type' => 'ewallet', 'provider' => 'Boost', 'account' => '60122222222']);
+        $code = $this->afterStaleSnapshot(
+            fn ($peer) => $peer->table('user_payout_accounts')->where('id', $saved->id)->delete(),
+            fn () => $this->cashOutError(fn () => app(CashOutService::class)->create($this->user,
+                $this->input(['payout_account_id' => $saved->id, 'destination_type' => null, 'provider' => null, 'account' => null]))),
+        );
+        $this->assertSame('invalid_destination', $code);
+    }
+
+    public function test_delete_user_sees_request_committed_during_lock_wait(): void
+    {
+        $code = $this->afterStaleSnapshot(
+            fn ($peer) => $peer->table('reward_redemptions')->insert($this->peerCashRow()),
+            fn () => $this->cashOutError(fn () => app(CashOutService::class)->deleteUser($this->user)),
+        );
+        $this->assertSame('active_exists', $code);
     }
 
     public function test_voucher_history_excludes_cash_rows(): void

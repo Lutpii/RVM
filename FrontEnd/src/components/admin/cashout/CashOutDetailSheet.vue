@@ -129,13 +129,15 @@
           <template v-else>
             <p v-if="r.status === 'paid'" class="ok-note">{{ $t('adminUi.cashOut.detail.paidInfo', { date: when(r.paid_at), ref: r.payout_reference }) }}</p>
             <p v-else-if="r.status === 'rejected'" class="hint">{{ $t('adminUi.cashOut.detail.rejectedInfo', { reason: reasonLabel(r.reject_reason) }) }}</p>
-            <div v-if="r.notifications?.telegram || r.notifications?.email" class="notif">
-              <b>{{ $t('adminUi.cashOut.detail.notifications') }}</b>
-              <span>{{ $t('adminUi.cashOut.detail.telegram') }}: {{ notifText(r.notifications.telegram) }}</span>
-              <span>{{ $t('adminUi.cashOut.detail.email') }}: {{ notifText(r.notifications.email) }}</span>
-              <button v-if="hasFailedNotification" type="button" class="secondary small" :disabled="busy" @click="act('resend-notification')">{{ $t('adminUi.cashOut.detail.resend') }}</button>
-            </div>
           </template>
+
+          <!-- Delivery state in every status (X40); retry never changes the payout state -->
+          <div v-if="hasNotifications(r.notifications)" class="notif">
+            <b>{{ $t('adminUi.cashOut.detail.notifications') }}</b>
+            <span>{{ $t('adminUi.cashOut.detail.telegram') }}: {{ notifText(r.notifications.telegram) }}</span>
+            <span>{{ $t('adminUi.cashOut.detail.email') }}: {{ notifText(r.notifications.email) }}</span>
+            <button v-if="canRetryNotifications(r.notifications)" type="button" class="secondary small" :disabled="busy" @click="act('resend-notification')">{{ $t('adminUi.cashOut.detail.resend') }}</button>
+          </div>
         </template>
       </div>
     </div>
@@ -149,6 +151,7 @@ import { PhArrowsLeftRight, PhCheck, PhCheckCircle, PhCopy, PhHourglassMedium, P
 import api from '@/services/api'
 import { useAuthStore } from '@/store/auth'
 import { formatMobile, newOperationId, statusMeta, waitingLabel } from '@/utils/payout'
+import { canRetryNotifications, hasNotifications } from '@/utils/admin/cashOutNotifications'
 import ProviderLogo from '@/components/cashout/ProviderLogo.vue'
 import { EWALLET_SHORT, rm } from '@/components/cashout/providers'
 
@@ -200,7 +203,6 @@ const reasonOptions = computed(() => [
   { value: 'name_mismatch', label: t('adminUi.cashOut.detail.reasonNameMismatch') },
   { value: 'other', label: t('adminUi.cashOut.detail.reasonOther') },
 ])
-const hasFailedNotification = computed(() => r.value?.notifications?.telegram === 'failed' || r.value?.notifications?.email === 'failed')
 
 function when(value) {
   if (!value) return ''
@@ -255,7 +257,7 @@ async function act(path, extra = {}) {
     const res = await api.post(`/admin/cash-outs/${props.id}/${path}`, body)
     delete pendingIds[key]
     if (res.data.claim_token) claimToken.value = res.data.claim_token
-    mode.value = null
+    if (path !== 'resend-notification') mode.value = null // a resend must not discard an open form (X40)
     await load()
     emit('changed')
     toastFor(path, res.data)
@@ -345,13 +347,13 @@ onBeforeUnmount(() => clearTimeout(copyTimer))
 .opt { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 14px; cursor: pointer; }
 .opt.on { border-color: #dc2626; background: rgba(239, 68, 68, 0.06); }
 .opt input { accent-color: #dc2626; width: 18px; height: 18px; }
-.notif { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.notif { display: flex; flex-direction: column; gap: 4px; font-size: 14px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
 .actions { display: flex; gap: 8px; }
 .primary, .secondary, .danger { min-height: 48px; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; padding: 0 14px; }
 .actions > * { flex: 1; }
 .primary { border: none; background: #16a34a; color: #fff; }
 .secondary { border: 1px solid var(--border); background: var(--bg-card); color: var(--text-primary); }
-.secondary.small { min-height: 40px; align-self: flex-start; }
+.secondary.small { min-height: 44px; align-self: flex-start; }
 .danger { border: none; background: var(--danger-button, #dc2626); color: #fff; }
 .link, .link-danger { min-height: 44px; border: none; background: none; font-size: 14px; font-weight: 700; cursor: pointer; }
 .link { color: var(--text-secondary); } .link-danger { color: var(--accent-red); }

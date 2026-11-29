@@ -181,6 +181,34 @@ class CashOutNotificationTest extends TestCase
         Mail::assertSentCount(1);
     }
 
+    // X40: the admin UI now offers Resend on active requests and for stuck pending steps.
+    public function test_resend_while_awaiting_retries_failed_created_send_without_changing_status(): void
+    {
+        $this->httpHandler = fn () => Http::response(['ok' => false], 500);
+        $r = $this->createRequest();
+        $this->assertSame('failed', $this->notification('created', 'send')->status);
+        $this->httpHandler = null;
+        Sanctum::actingAs($this->admin, ['*']);
+        $this->postJson('/api/admin/cash-outs/' . $r->id . '/resend-notification', ['action_id' => (string) Str::uuid()])
+            ->assertOk()->assertJsonPath('status', 'pending');
+        $this->assertSame('sent', $this->notification('created', 'send')->status);
+        $this->assertSame('pending', $r->fresh()->payout_status);
+        $this->assertNotNull($r->fresh()->telegram_message_id);
+    }
+
+    public function test_resend_delivers_a_step_left_pending_after_settlement(): void
+    {
+        $r = $this->createRequest();
+        $this->pay($r);
+        // Simulates a process that died after the Paid commit, before delivery was recorded.
+        $this->notification('paid', 'mail')->update(['status' => 'pending']);
+        Mail::fake();
+        $this->postJson('/api/admin/cash-outs/' . $r->id . '/resend-notification', ['action_id' => (string) Str::uuid()])
+            ->assertOk()->assertJsonPath('status', 'paid');
+        $this->assertSame('sent', $this->notification('paid', 'mail')->status);
+        Mail::assertSent(CashOutPaidMail::class);
+    }
+
     public function test_edit_without_message_id_sends_fresh_message(): void
     {
         $this->httpHandler = fn () => Http::response(['ok' => false], 500);

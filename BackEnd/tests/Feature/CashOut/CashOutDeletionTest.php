@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -122,6 +123,85 @@ class CashOutDeletionTest extends TestCase
             'status' => 'scanned', 'scanned_by' => $user->id, 'expires_at' => now()->addMinutes(5)]);
         $this->withHeader('X-Kiosk-Token', 'delete-kiosk')->deleteJson('/api/user/account')->assertForbidden();
         $this->assertDatabaseHas('users', ['id' => $user->id]);
+    }
+
+    /** X41: an admin's claim must never be stranded by losing the account or admin access. */
+    private function claimedBy(User $admin): RewardRedemption
+    {
+        $r = $this->row($this->user(), 'pending');
+        app(CashOutService::class)->claim($r, $admin, (string) Str::uuid());
+
+        return $r->fresh();
+    }
+
+    public function test_claimant_cannot_delete_own_account_while_holding_claim(): void
+    {
+        $admin = $this->user('admin');
+        $r = $this->claimedBy($admin);
+        Sanctum::actingAs($admin, ['*']);
+        $this->deleteJson('/api/user/account')->assertUnprocessable()->assertJsonPath('code', 'holds_claims');
+        $this->assertDatabaseHas('users', ['id' => $admin->id]);
+        $this->assertSame($admin->id, (int) $r->fresh()->claimed_by);
+    }
+
+    public function test_admin_cannot_delete_another_admin_holding_claim(): void
+    {
+        $claimant = $this->user('admin');
+        $this->claimedBy($claimant);
+        Sanctum::actingAs($this->user('admin'), ['*']);
+        $this->deleteJson('/api/admin/users/' . $claimant->id)->assertUnprocessable()->assertJsonPath('code', 'holds_claims');
+        $this->assertDatabaseHas('users', ['id' => $claimant->id]);
+        $this->assertDatabaseMissing('admin_logs', ['action' => 'delete_user', 'target_id' => $claimant->id]);
+    }
+
+    public function test_claimant_cannot_be_demoted_or_suspended_while_holding_claim(): void
+    {
+        $claimant = $this->user('admin');
+        $this->claimedBy($claimant);
+        Sanctum::actingAs($this->user('admin'), ['*']);
+        foreach ([['role' => 'user'], ['account_status' => 'suspended']] as $change) {
+            $this->putJson('/api/admin/users/' . $claimant->id, $change)->assertUnprocessable()->assertJsonPath('code', 'holds_claims');
+        }
+        $fresh = $claimant->fresh();
+        $this->assertSame('admin', $fresh->role);
+        $this->assertSame('active', $fresh->account_status);
+        // Other edits of the claimant are still allowed.
+        $this->putJson('/api/admin/users/' . $claimant->id, ['name' => 'Renamed'])->assertOk();
+    }
+
+    public function test_claimant_can_be_deleted_after_settling(): void
+    {
+        $claimant = $this->user('admin');
+        $r = $this->claimedBy($claimant);
+        app(CashOutService::class)->markPaid($r, $claimant, (string) Str::uuid(), $r->claim_token, 'REF-1');
+        Sanctum::actingAs($this->user('admin'), ['*']);
+        $this->deleteJson('/api/admin/users/' . $claimant->id)->assertOk();
+        $this->assertSame('paid', $r->fresh()->payout_status);
+    }
+
+    public function test_admin_action_takes_actor_lock_before_redemption_lock(): void
+    {
+        $admin = $this->user('admin');
+        $r = $this->row($this->user(), 'pending');
+        $this->withBlockedUser($admin, fn () => app(CashOutService::class)->claim($r, $admin, (string) Str::uuid()));
+        $this->assertSame('pending', $r->fresh()->payout_status);
+    }
+
+    public function test_admin_action_rechecks_role_and_status_from_locked_row(): void
+    {
+        foreach ([['role' => 'user'], ['account_status' => 'suspended']] as $change) {
+            $admin = $this->user('admin');
+            $r = $this->row($this->user(), 'pending');
+            User::whereKey($admin->id)->update($change);
+            try {
+                // $admin is the stale in-memory model that still says admin/active.
+                app(CashOutService::class)->claim($r, $admin, (string) Str::uuid());
+                $this->fail('A demoted or suspended admin must not claim.');
+            } catch (HttpException $e) {
+                $this->assertSame(403, $e->getStatusCode());
+            }
+            $this->assertSame('pending', $r->fresh()->payout_status);
+        }
     }
 
     private function withBlockedUser(User $user, callable $action): void

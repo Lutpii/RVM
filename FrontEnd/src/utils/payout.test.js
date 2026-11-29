@@ -75,6 +75,25 @@ describe('amountChips', () => {
   it('needs 1,000 points for RM 1 at 100 pts = RM 0.10', () => {
     expect(amountChips(SEN10, 5000, 5000)[0]).toMatchObject({ points: 1000, sen: 100, disabled: false })
   })
+
+  // X36: at a non-divisor rate the chip must show what the backend will record for those points.
+  const SEN30 = { points_per_unit: 100, rm_per_unit: 0.3 }
+
+  it('derives sen from the rounded-up points at 100 pts = RM 0.30', () => {
+    const chips = amountChips(SEN30, 10000, 5000)
+    expect(chips[0]).toMatchObject({ key: 'rm1', label: 'RM 1.20', points: 400, sen: 120 })
+    expect(chips[1]).toMatchObject({ key: 'rm5', label: 'RM 5.10', points: 1700, sen: 510 })
+    expect(chips[2]).toMatchObject({ key: 'rm10', label: 'RM 10.20', points: 3400, sen: 1020 })
+  })
+
+  it('checks the allowance against the actual amount, not the requested one', () => {
+    expect(amountChips(SEN30, 10000, 100)[0].disabled).toBe(true)
+    expect(amountChips(SEN30, 10000, 120)[0].disabled).toBe(false)
+  })
+
+  it('keeps exact labels and stable keys at divisor rates', () => {
+    expect(amountChips(RM1, 10000, 5000).map(c => c.key)).toEqual(['rm1', 'rm5', 'rm10', 'all'])
+  })
 })
 
 describe('pointsForSen', () => {

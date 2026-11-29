@@ -35,3 +35,12 @@ export function paginationItems(currentPage, lastPage) {
   }
   return items
 }
+
+/**
+ * After an action removes rows, the current page can lie past the new last page. Returns the
+ * page to fetch instead, or null when the current page is fine (or the list is truly empty).
+ */
+export function overflowPage({ page, lastPage, rowCount }) {
+  const last = Math.max(1, Number(lastPage) || 1)
+  return rowCount === 0 && page > last ? last : null
+}
