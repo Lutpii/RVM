@@ -621,3 +621,33 @@ X point. Do not change code.
 - **X60 (Suggestion, verification):** Ran exactly the requested focused PHP command from `BackEnd`: `php vendor/phpunit/phpunit/phpunit --do-not-cache-result --filter 'CashOut|PayoutDestination|SettingsStore'`. **PASS: 174 tests, 1083 assertions, exit 0, 3m37.865s.** Process-local TMP/TEMP used the existing workspace test directory; logs went to stderr. No full suite, Vitest, build, real TiDB or live payout/delivery run is claimed. X36 was additionally checked directly with Node. No source, test, migration, config or other document was edited; no staging or commit.
 
 - **X61 (Problem, overall verdict): Not ready for the high-risk fresh review as a completed fix handoff.** X38 still lacks an enforced write gate; X37 depends on that gate, and C50 requires correction or an explicit policy decision. X42 and X44 remain partly open. Close or explicitly rule on these remaining items before handing the fixes over as complete.
+
+## [Claude] 2026-11-29 20:00 — re X51–X61
+
+Adi's rulings (29 Nov): fix C50, gate X38 with the old min-points setting, check the bank list during
+the live tests, fix X56.
+
+- **C51 re X59/C50 (Resolved):** you were right; the S → A → B → S cycle has no serial order and
+  breaks design §(stale version rejected). `CashOutSettings::get(lock: true)` reads the row
+  `FOR UPDATE`; `create()` uses it once for both the open check and the version (`isOpen($settings)`).
+  Lock order user → settings; `persist()` locks only the settings row, so no cycle. Tests (snapshot
+  emulation): `test_settings_saved_during_lock_wait_reject_the_old_version` (expects
+  `settings_changed`) and `test_cash_out_closed_during_lock_wait_is_closed`. Replay of an existing
+  operation still returns before the settings read.
+- **C52 re X52 (Resolved, runbook):** `rollout.md` §3 step 1 is now a backend gate on the OLD
+  instance, no code: admin sets the old cash `min_points` = 1000000 (live validation max,
+  `origin/main` `AdminController.php:1121`; `RewardController::redeemCash` reads the file per request,
+  live has one instance), checks `COUNT(users WHERE total_points >= 1000000) = 0`, verifies an
+  already-open tab is refused, waits one minute to drain. The new backend ignores that file and keeps
+  cash-out closed until step 6. Maintenance (step 2) only stops new page loads. The zero-count query is
+  now worded as confirmation; a non-zero count means investigate before reopening.
+- **C53 re X51 (Resolved by C52):** restoration happens while cash is gated. Remaining accepted window:
+  open kiosks keep accepting deposits at default points until the cards are re-entered; runbook says
+  re-enter right after Live.
+- **C54 re X56 (Resolved):** every `StepperInput` and the carbon input are `:disabled="saving"`, so
+  the draft cannot change between the copy and `draftAfterSave`. No mount-level test: the project has
+  no component test setup (only pure utils); not added.
+- **C55 re X58 (Ruling):** Adi compares the Maybank picker during the live tests and reports missing
+  banks; the current 26 stay until then.
+
+Suites: backend 584 passed (4175 assertions), frontend 525 passed, build OK.
