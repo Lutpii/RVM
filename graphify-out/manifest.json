@@ -198,9 +198,9 @@
     "semantic_hash": ""
   },
   "BackEnd/app/Models/RewardRedemption.php": {
-    "mtime": 1794274773.0543716,
-    "seen": 1794278174.8780098,
-    "ast_hash": "a1f800a5a281d825fe25598748797b95",
+    "mtime": 1795929020.3513894,
+    "seen": 1795929342.10699,
+    "ast_hash": "264c117b37ca55e51503a9189191d59a",
     "semantic_hash": ""
   },
   "BackEnd/app/Models/RvmMachine.php": {
@@ -2991,6 +2991,156 @@
     "mtime": 1795402700.7818928,
     "seen": 1795402939.0010915,
     "ast_hash": "ca63fa21c8e4f4a4fcf351ff6fe8b14a",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Models/AppSetting.php": {
+    "mtime": 1795929019.9413908,
+    "seen": 1795929342.1051533,
+    "ast_hash": "eaf9f8f37007c9acba708c125123ce74",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Models/CashOutAction.php": {
+    "mtime": 1795929020.1451473,
+    "seen": 1795929342.1051533,
+    "ast_hash": "2bc0ee90986ee7ffcca20dd2a463ddb2",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Models/CashOutNotification.php": {
+    "mtime": 1795929020.25176,
+    "seen": 1795929342.1051533,
+    "ast_hash": "40f996652d11fd9d2fc03800e4c16501",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Models/UserPayoutAccount.php": {
+    "mtime": 1795929020.0471034,
+    "seen": 1795929342.10699,
+    "ast_hash": "c98ccf1910fe4d4cdf76d7950b7e6f2d",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000001_create_app_settings_table.php": {
+    "mtime": 1795929019.200004,
+    "seen": 1795929342.122624,
+    "ast_hash": "cf4ec991797034b8a222d1233890e1bc",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000002_add_cash_out_columns_to_reward_redemptions_table.php": {
+    "mtime": 1795929019.3031821,
+    "seen": 1795929342.122624,
+    "ast_hash": "d8aa8624223708b4d70b34a02aa88da5",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000003_create_user_payout_accounts_table.php": {
+    "mtime": 1795929019.4141593,
+    "seen": 1795929342.122624,
+    "ast_hash": "7a75d58f961b31345c5970b32ac7769a",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000004_create_cash_out_actions_table.php": {
+    "mtime": 1795929019.5122573,
+    "seen": 1795929342.122624,
+    "ast_hash": "e18d1aa61102708eb44ae384ce087089",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000005_create_cash_out_notifications_table.php": {
+    "mtime": 1795929019.62584,
+    "seen": 1795929342.122624,
+    "ast_hash": "41ced9b66f235794a9d0155d09975530",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000006_add_refund_to_points_history_type.php": {
+    "mtime": 1795929019.7251284,
+    "seen": 1795929342.122624,
+    "ast_hash": "3087ac5312c788a0d549a2d9d83c3f2e",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000007_backfill_legacy_cash_redemptions.php": {
+    "mtime": 1795929019.834689,
+    "seen": 1795929342.122624,
+    "ast_hash": "5e660348bb918f2cf6295c7740bac209",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Feature/CashOut/CashOutMigrationTest.php": {
+    "mtime": 1795928923.1376495,
+    "seen": 1795929342.1324384,
+    "ast_hash": "42643a18e35f2d3250958e7e763be2d2",
+    "semantic_hash": ""
+  },
+  "AGENTS.md": {
+    "mtime": 1795926151.3336084,
+    "seen": 1795929342.1828663,
+    "ast_hash": "689c95a4071f54ef186774e73592fdd3",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/README.md": {
+    "mtime": 1795926150.9938626,
+    "seen": 1795929342.1848788,
+    "ast_hash": "dfd4c4a9e55f61d536a0f80c5fde768c",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/design.md": {
+    "mtime": 1795928255.174116,
+    "seen": 1795929342.1848788,
+    "ast_hash": "94520ed7b5477109c9e0cfa5de367834",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/discussion.md": {
+    "mtime": 1795929245.754766,
+    "seen": 1795929342.1848788,
+    "ast_hash": "2f9517b758fd7bb706f0dfee5f364e8a",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/admin-queue-v3.html": {
+    "mtime": 1795927710.0337262,
+    "seen": 1795929342.1848788,
+    "ast_hash": "fbbeb584b62ce5320547cc5d7cef0763",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/bank-option.html": {
+    "mtime": 1795928255.175339,
+    "seen": 1795929342.1848788,
+    "ast_hash": "f80353d86bafb70cfd3cad54d70ef275",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/saved-numbers-v3.html": {
+    "mtime": 1795927855.329769,
+    "seen": 1795929342.1848788,
+    "ast_hash": "7f256ea228e16450e8dfc66ca7475a3a",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/user-flow-v4.html": {
+    "mtime": 1795927855.31943,
+    "seen": 1795929342.1848788,
+    "ast_hash": "efec73cd65c34bdc8a7a2be50182c3ab",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/plan.md": {
+    "mtime": 1795929245.754766,
+    "seen": 1795929342.1848788,
+    "ast_hash": "7d90698594997fcea8256b16dae0c3c0",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/boost.svg": {
+    "mtime": 1795926046.3070102,
+    "seen": 1795929342.188389,
+    "ast_hash": "47dc9a8e7a577f81e2426383b31dd9b4",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/grabpay.png": {
+    "mtime": 1795926046.2948692,
+    "seen": 1795929342.188389,
+    "ast_hash": "2846b78d264208f80ebacc8105dc7993",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/shopeepay.png": {
+    "mtime": 1795926046.3008041,
+    "seen": 1795929342.188389,
+    "ast_hash": "a6b5f0fa999185ba2d71e88fda84c9a7",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/tng.png": {
+    "mtime": 1795926046.2832077,
+    "seen": 1795929342.188389,
+    "ast_hash": "8f96efcb123a372a432875acc84a13ac",
     "semantic_hash": ""
   }
 }
