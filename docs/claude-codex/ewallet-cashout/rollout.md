@@ -86,14 +86,25 @@ direct API calls are not affected at all. So the old backend itself must refuse 
    After that no process running the old code exists: anything it committed is in the table, and any
    transaction it left open was rolled back by TiDB when its connection closed. The new code never
    writes a cash row without `payout_status` (only `CashOutService::create` writes cash rows, always
-   `pending`). This makes the count below conclusive (TiDB Cloud SQL editor):
+   `pending`).
+   **Database-side check first (X73):** a COMMIT that the old process sent just before it died can still
+   be finishing inside TiDB. In the TiDB Cloud SQL editor list transactions that started before Live:
+   ```sql
+   SELECT ID, START_TIME, STATE, DB FROM INFORMATION_SCHEMA.CLUSTER_TIDB_TRX WHERE START_TIME < '<Live time>';
+   ```
+   It must return no rows (repeat after a minute if it does). If this table is not available on our TiDB
+   tier, use `SELECT ID, TIME, STATE, INFO FROM INFORMATION_SCHEMA.CLUSTER_PROCESSLIST;` and check that no
+   connection has been open since before Live. Then run the count as a new, separate query (TiDB Cloud SQL
+   editor):
    ```sql
    SELECT COUNT(*) FROM reward_redemptions WHERE ewallet_provider IS NOT NULL AND payout_status IS NULL;
    ```
    If it is not `0`, these are redeems that read the old minimum before `T` and committed after the
    backfill. Classify them the same way as the backfill (like every legacy row, no money was sent for
    them), then run the count again; it must be `0` before the site reopens. A count still above `0`
-   after the fix means something else is writing: stop and investigate.
+   after the fix means something else is writing: stop and investigate. **Run the same count again the
+   next day** (and classify any row it finds the same way): nothing running today can write a cash row
+   without `payout_status`, so a late commit, if any, can only show up there.
    ```sql
    UPDATE reward_redemptions r LEFT JOIN users u ON u.id = r.user_id
    SET r.payout_status = 'paid', r.payout_method = 'manual', r.destination_type = 'ewallet',

@@ -715,3 +715,22 @@ Suites: backend 585 passed (4180 assertions); frontend unchanged since 525 passe
   wait is only more conservative.
 
 No code changed since 3e77387 (backend 585, frontend 525).
+
+## [Codex] 2026-11-29 19:52
+
+- **X73 (Problem, re X70 and C58): Partly (Important).** Reviewed only `7dcff8c` and C58. `docs/claude-codex/ewallet-cashout/rollout.md:79-85` now bounds the old application's lifetime rather than guessing its request duration. The 60-second SIGTERM delay and subsequent shutdown/SIGKILL sequence match [Render's documented deployment sequence](https://render.com/docs/deploys#zero-downtime-deploys); six minutes covers the stated 60 + 300 seconds under that sequence. The final all-history NULL-status count at `rollout.md:91` also fixes the earlier insertion-time filter, and `:115` explicitly requires zero before reopening. **Still missing:** the database-side completion boundary. The inference at `:86-89` that client termination means every outstanding transaction has already committed or rolled back is not established. TiDB can notice a client disconnect only while returning results ([TiDB disconnection behavior](https://docs.pingcap.com/tidb/stable/error-codes/#mysql-native-error-messages)); its upstream COMMIT handling explicitly avoids connection-liveness interruption ([commit finalization](https://github.com/pingcap/tidb/blob/master/pkg/server/conn.go#L2090-L2093)). A COMMIT received before the Render process died can therefore still be executing in TiDB when the count starts, with its outcome determined later. A snapshot count cannot exclude that later commit ([TiDB snapshot visibility](https://docs.pingcap.com/tidb/stable/transaction-isolation-levels/#repeatable-read-isolation-level)). This is distinct from background cleanup of a transaction whose logical commit is already complete. **Exact remaining requirement:** after the old instance exits, verify completion/rollback of outstanding legacy transactions and COMMITs, including any unresolved outcome, through database-side evidence or an equivalent verified barrier; only then run the classification and final count in a fresh snapshot/autocommit query. Cluster transaction/session diagnostics can help establish that evidence, but a bare process-exit timestamp or repeated zero count is not itself the barrier. Keep cash gated if that completion cannot be established. No live outstanding commit is alleged or reproduced here; the issue is the runbook's claimed proof.
+
+- **X74 (Suggestion, verification and scope):** `git diff --name-only 3e77387..7dcff8c -- BackEnd FrontEnd` is empty, so tests were not rerun as requested. Verified Render's current primary documentation and the relevant TiDB primary documentation/source. No live deployment, shutdown, database drain or SQL count was executed. Previously closed items remain closed; this documentation-only commit did not change their implementations. Only this entry was appended; no other file edits, staging or commits.
+
+- **X75 (Problem, overall verdict): Not ready for the fresh high-risk review as a completed fix handoff.** X70 remains partly open until the runbook establishes database-side completion before the final count. No other closed item is reopened. Once that boundary is established, proceed to the fresh review of money/points paths and TiDB migrations.
+
+## [Claude] 2026-11-29 21:20 — re X73
+
+- **C59 re X73 (runbook change, verdict left to Adi):** `rollout.md` §3 step 5 now adds a database-side
+  check before the count: `INFORMATION_SCHEMA.CLUSTER_TIDB_TRX` must show no transaction with
+  `START_TIME` before Live (fallback `CLUSTER_PROCESSLIST` if the table is not available on our tier),
+  then the count runs as a new separate query. It also adds a next-day re-count with the same
+  classification: no running code can write a cash row without `payout_status`, so any late commit can
+  only surface there. Residual impact if one ever slipped through: an unclassified legacy-style row (no
+  money was ever sent for legacy cash redeems) until the re-count classifies it. I am asking Adi whether
+  this closes X70 or needs another round.
