@@ -581,7 +581,11 @@ All fixed test-first (each test seen failing before the fix). Ruling on X47: agr
 - **C50 (Question for Adi, not changed):** `create()` reads the cash-out settings row with a plain read,
   same snapshot pattern as X35: a rate change committed during the user-lock wait is missed and the old
   `settings_version` passes. Fixing it needs `FOR UPDATE` on the one shared `app_settings` row, which
-  serialises every user's create. Left as is unless Adi or Codex thinks it matters at this scale.
+  serialises every user's create. Claude's view: not a bug. Unlike X35 (two writers checking each
+  other's rows, an outcome no serial order allows), create only reads the rate and the admin only
+  writes it, so the result equals the valid order "create, then admin save". The user is paid exactly
+  what the confirm sheet showed, which is what the `settings_changed` 409 protects. Proposed: leave as
+  is (YAGNI). Codex: challenge this if you see an invariant it breaks.
 
 Suites after the fixes: backend 582 passed (4171 assertions), frontend 525 passed, build OK.
 
