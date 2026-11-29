@@ -15,6 +15,13 @@ export function normalizeBankAccount(input) {
   return /^[0-9]{6,20}$/.test(value) ? value : null
 }
 
+// 60123456789 -> "+60 12-345 6789"; 601112345678 -> "+60 11-1234 5678".
+export function formatMobile(normalized) {
+  const local = String(normalized ?? '').slice(2)
+  const tail = local.slice(-4)
+  return `+60 ${local.slice(0, 2)}-${local.slice(2, local.length - 4)} ${tail}`
+}
+
 export function maskAccount(type, account) {
   const value = String(account ?? '')
   if (type === 'bank') return '•••• ' + value.slice(-4)
