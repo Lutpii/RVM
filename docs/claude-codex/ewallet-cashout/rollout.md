@@ -61,15 +61,9 @@ direct API calls are not affected at all. So the old backend itself must refuse 
    - Check no one can pass it (TiDB SQL editor): `SELECT COUNT(*) FROM users WHERE total_points >= 1000000;`
      must be `0`.
    - Check it works: in a tab that was already open and logged in, try a cash redeem; it must be refused.
-   - **Drain (X63).** Write down the time you saved (Malaysia time, `T`). A redeem that read the old
-     minimum just before `T` can still be waiting for its user-row lock; in the old code that is the
-     only wait between the minimum check and the debit (`RewardController::redeemCash`), and it ends
-     after the database lock-wait timeout. In the TiDB SQL editor run
-     `SELECT @@GLOBAL.innodb_lock_wait_timeout;` (TiDB default 50 seconds) and wait that long plus
-     60 seconds after `T`. Then observe what committed after the gate:
-     `SELECT COUNT(*) FROM reward_redemptions WHERE ewallet_provider IS NOT NULL AND created_at >= '<T>';`
-     Any row it shows committed before the deploy, so the backfill will still classify it. Write the
-     number down. After this wait no old redeem can commit any more, so the merge (step 3) may start.
+   - Write down the time you saved (`T`). A redeem that read the old minimum just before `T` may still
+     finish later; this step stops every NEW one. Proving that the earlier ones are gone is done in
+     step 5, after the old process no longer exists (X70).
    The new backend does not use this file, and its cash-out stays closed until the admin saves the new
    cash-out settings (step 6), so the gate holds through the whole deploy.
 2. **Close the site.** On `main`, set `MAINTENANCE_ON = true` in `FrontEnd/src/utils/maintenance.js`,
@@ -81,14 +75,25 @@ direct API calls are not affected at all. So the old backend itself must refuse 
    not touch it, so the merge keeps `main`'s value). Push.
 4. **Watch the Render deploy log:** the 10 migrations `2026_11_23_000001`, `2026_11_24_000001` and
    `2026_11_30_000001 … 000008` must say `DONE`. If one fails, stop, keep maintenance on and restore
-   the backup (section 6). Wait until the deploy shows **Live** (the old instance is gone).
-5. **Check that no cash row was missed** (TiDB Cloud SQL editor):
+   the backup (section 6). Write down the time the deploy shows **Live**.
+5. **Wait until the old process is gone, then check that no cash row was missed.** Render moves traffic
+   to the new instance, sends `SIGTERM` to the old one 60 seconds later, and `SIGKILL` when the shutdown
+   delay ends (default 30 seconds, maximum 300; this service does not set it)
+   ([Render: zero-downtime deploys](https://render.com/docs/deploys)). So wait **6 minutes after Live**.
+   (Render's pages do not say whether the free tier uses zero-downtime deploys; if it does not, the old
+   instance stops before the new one starts, and the 6-minute wait is only more conservative.) Step 6
+   can be done during this wait.
+   After that no process running the old code exists: anything it committed is in the table, and any
+   transaction it left open was rolled back by TiDB when its connection closed. The new code never
+   writes a cash row without `payout_status` (only `CashOutService::create` writes cash rows, always
+   `pending`). This makes the count below conclusive (TiDB Cloud SQL editor):
    ```sql
    SELECT COUNT(*) FROM reward_redemptions WHERE ewallet_provider IS NOT NULL AND payout_status IS NULL;
    ```
-   It must be `0`. This confirms the gate, it does not replace it. If it is not `0`, the gate leaked:
-   find out how before reopening, then classify the late rows the same way as the backfill (like every
-   legacy row, no money was sent for them) and run the count again:
+   If it is not `0`, these are redeems that read the old minimum before `T` and committed after the
+   backfill. Classify them the same way as the backfill (like every legacy row, no money was sent for
+   them), then run the count again; it must be `0` before the site reopens. A count still above `0`
+   after the fix means something else is writing: stop and investigate.
    ```sql
    UPDATE reward_redemptions r LEFT JOIN users u ON u.id = r.user_id
    SET r.payout_status = 'paid', r.payout_method = 'manual', r.destination_type = 'ewallet',
@@ -96,7 +101,7 @@ direct API calls are not affected at all. So the old backend itself must refuse 
        r.amount_sen = ROUND(r.cash_amount_rm * 100), r.user_name_snapshot = u.name, r.user_email_snapshot = u.email
    WHERE r.ewallet_provider IS NOT NULL AND r.payout_status IS NULL;
    ```
-6. **Re-enter the settings while the site is still closed.** The public frontend is in maintenance,
+6. **Re-enter the settings while the site is still closed** (may overlap the step 5 wait). The public frontend is in maintenance,
    so use a local one: in `FrontEnd`, run `npm run dev` with `VITE_API_URL=https://<Render backend
    URL>/api` and open `https://localhost:5173` (local dev ignores the maintenance switch, and the
    backend's CORS allows that origin). Log in as admin. In **Points & machine settings**, enter the
@@ -107,7 +112,7 @@ direct API calls are not affected at all. So the old backend itself must refuse 
    another browser. Plain `http://` does not work: CORS only allows `https://localhost:5173` and
    `:4173`. The in-process scheduler may have stored defaults after the deploy; saving
    from the admin page overwrites them.
-7. **Open the site.** Set `MAINTENANCE_ON = false`, commit, push, wait for Vercel.
+7. **Open the site,** only after the step 5 count is `0` and step 6 is done. Set `MAINTENANCE_ON = false`, commit, push, wait for Vercel.
 
 ## 4. After deploying
 
