@@ -20,9 +20,13 @@ class CashOutSettings
         'confirmed' => false,
     ];
 
-    public function get(): array
+    /**
+     * lock: true inside a write transaction (C50/X59). A plain read on TiDB returns the snapshot from
+     * transaction start, so a rate saved or cash-out closed while the caller waited would be missed.
+     */
+    public function get(bool $lock = false): array
     {
-        $row = AppSetting::find('cash_out');
+        $row = $lock ? AppSetting::whereKey('cash_out')->lockForUpdate()->first() : AppSetting::find('cash_out');
 
         if (!$row && !app()->isProduction()) {
             $path = app(CashRedeemSettingsService::class)->path();
@@ -71,9 +75,9 @@ class CashOutSettings
         $this->persist($values, null);
     }
 
-    public function isOpen(): bool
+    public function isOpen(?array $settings = null): bool
     {
-        return !app()->isProduction() || $this->get()['confirmed'];
+        return !app()->isProduction() || ($settings ?? $this->get())['confirmed'];
     }
 
     public function sensPerPoints(int $points): int
