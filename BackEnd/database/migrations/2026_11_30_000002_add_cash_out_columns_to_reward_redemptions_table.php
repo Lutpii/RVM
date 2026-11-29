@@ -37,6 +37,8 @@ return new class extends Migration {
         Schema::table('reward_redemptions', function (Blueprint $t) {
             $t->dropForeign(['claimed_by']);
             $t->dropForeign(['paid_by']);
+            // MySQL may use the composite unique index to support this foreign key.
+            $t->dropForeign(['user_id']);
             $t->dropUnique(['user_id', 'operation_id']);
             $t->dropUnique(['refund_points_history_id']);
         });
@@ -47,7 +49,6 @@ return new class extends Migration {
                 'refunded_at', 'claimed_by', 'paid_by', 'amount_sen', 'rate_snapshot', 'refund_points_history_id',
                 'needs_reconciliation', 'reconciliation_note', 'telegram_message_id']);
         });
-        Schema::table('reward_redemptions', fn (Blueprint $t) => $t->dropForeign(['user_id']));
         // Keep nullable so a rollback cannot destroy payouts whose user was deleted.
         Schema::table('reward_redemptions', fn (Blueprint $t) => $t->foreign('user_id')->references('id')->on('users')->cascadeOnDelete());
     }

@@ -14,12 +14,12 @@ class RewardRedemption extends Model
         'claimed_by', 'claimed_at', 'claim_token', 'payout_reference', 'paid_at', 'paid_by', 'reject_reason',
         'refunded_at', 'refund_points_history_id', 'operation_id', 'create_payload_hash',
         'needs_reconciliation', 'reconciliation_note', 'user_name_snapshot', 'user_email_snapshot',
-        'telegram_message_id', 'provenance',
+        'telegram_message_id', 'provenance', 'source_payout_account_id',
     ];
 
     protected $casts = ['cash_amount_rm' => 'float', 'used_at' => 'datetime', 'amount_sen' => 'integer',
         'rate_snapshot' => 'array', 'claimed_at' => 'datetime', 'paid_at' => 'datetime',
-        'refunded_at' => 'datetime', 'needs_reconciliation' => 'boolean'];
+        'refunded_at' => 'datetime', 'needs_reconciliation' => 'boolean', 'source_payout_account_id' => 'integer'];
 
     public function scopeCashOut($query) { return $query->whereNotNull('ewallet_provider'); }
     public function isCashOut(): bool { return $this->ewallet_provider !== null; }

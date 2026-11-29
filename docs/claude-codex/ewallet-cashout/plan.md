@@ -1,6 +1,6 @@
 # Cash-out to e-wallet or bank (manual payout) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Replace the fake "cash sent" redeem with a real, honest manual cash-out (Awaiting transfer → In transfer → Paid / Rejected) to an e-wallet or a Malaysian bank account, with an admin queue and Telegram + e-mail notifications.
 
@@ -67,7 +67,7 @@
 - [x] **Step 2: Run** `php artisan test --filter=CashOutMigrationTest` → FAIL (missing columns).
 - [x] **Step 3: Write the migrations and models.** Enum: `ALTER TABLE points_history MODIFY COLUMN type ENUM('earned','deducted','redeemed','refund') NOT NULL`; `down()` maps `refund` rows to `earned` first, then narrows. FK change on `user_id`: drop FK, make nullable, re-add with `nullOnDelete()`, each in its own `Schema::table` call.
 - [x] **Step 4: Run** the test → PASS. Run the whole suite `php artisan test` → no regressions.
-- [ ] **Step 5: Commit** `feat(cash-out): data model for manual cash-out`.
+- [x] **Step 5: Commit** `feat(cash-out): data model for manual cash-out`.
 
 ### Task 2: Cash-out settings in the database
 
@@ -86,7 +86,7 @@
 - [x] **Step 2: Run** `php artisan test --filter=CashOutSettingsTest` → FAIL.
 - [x] **Step 3: Implement** the service, controller methods and routes.
 - [x] **Step 4: Run** the new test and `--filter=AdminCashRedeemSettingsTest` → PASS.
-- [ ] **Step 5: Commit** `feat(cash-out): settings stored in the database with a version`.
+- [x] **Step 5: Commit** `feat(cash-out): settings stored in the database with a version`.
 
 ### Task 3: Destination rules (e-wallets, banks, normalising, masking)
 
@@ -103,7 +103,7 @@
 - [x] **Step 2: Run** `php artisan test --filter=PayoutDestinationTest` → FAIL.
 - [x] **Step 3: Implement** `config/payout.php` and the value object.
 - [x] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(cash-out): e-wallet and bank destination rules`.
+- [x] **Step 5: Commit** `feat(cash-out): e-wallet and bank destination rules`.
 
 ### Task 4: Create a cash-out request (user side API)
 
@@ -127,12 +127,12 @@
 
 Order inside `create` (one transaction, spec §6.2): lock user row → look up `(user_id, operation_id)` (same `create_payload_hash` → return it; different → `operation_conflict`) → `isOpen` → settings version → points rules → active request → daily total → destination (saved id must belong to the user) → debit, redemption row (`payout_status=pending`, `payout_method=manual`, `provenance=live`, snapshots), `PointsHistory` (`redeemed`), save/update `user_payout_accounts` (`last_used_at`; skip saving when 5 exist), notification rows (create `CashOutNotifier` with an empty `queueFor($redemption, $event)` here; Task 6 fills it in).
 
-- [ ] **Step 1: Failing tests** in `CashOutCreateTest`: `test_creates_pending_request_and_debits_points`, `test_response_never_says_sent`, `test_same_operation_id_returns_original_even_after_paid`, `test_same_operation_id_different_payload_is_409`, `test_stale_settings_version_is_409_with_new_settings` (Review Focus 3), `test_second_active_request_rejected`, `test_daily_limit_counts_pending_processing_paid_live_only` (legacy row of RM 40 does not count), `test_daily_limit_resets_at_kl_midnight` (`Carbon::setTestNow`), `test_min_points_and_multiple_rules`, `test_insufficient_points`, `test_unknown_provider_mae_rejected`, `test_bank_destination_saved_and_masked`, `test_odd_mobile_formats_reuse_one_saved_account` (Review Focus 4), `test_sixth_destination_used_without_saving`, `test_saved_account_of_other_user_rejected`, `test_kiosk_token_forbidden_on_all_new_user_routes`, `test_closed_in_production_until_confirmed`, `test_user_row_is_locked_during_create` (second connection `mysql` clone holds `SELECT … FOR UPDATE` on the user with `innodb_lock_wait_timeout=1`; create must throw a lock-wait exception), `test_voucher_history_excludes_cash_rows`, `test_delete_own_payout_account_only`.
+- [x] **Step 1: Failing tests** in `CashOutCreateTest`: `test_creates_pending_request_and_debits_points`, `test_response_never_says_sent`, `test_same_operation_id_returns_original_even_after_paid`, `test_same_operation_id_different_payload_is_409`, `test_stale_settings_version_is_409_with_new_settings` (Review Focus 3), `test_second_active_request_rejected`, `test_daily_limit_counts_pending_processing_paid_live_only` (legacy row of RM 40 does not count), `test_daily_limit_resets_at_kl_midnight` (`Carbon::setTestNow`), `test_min_points_and_multiple_rules`, `test_insufficient_points`, `test_unknown_provider_mae_rejected`, `test_bank_destination_saved_and_masked`, `test_odd_mobile_formats_reuse_one_saved_account` (Review Focus 4), `test_sixth_destination_used_without_saving`, `test_saved_account_of_other_user_rejected`, `test_kiosk_token_forbidden_on_all_new_user_routes`, `test_closed_in_production_until_confirmed`, `test_user_row_is_locked_during_create` (second connection `mysql` clone holds `SELECT … FOR UPDATE` on the user with `innodb_lock_wait_timeout=1`; create must throw a lock-wait exception), `test_voucher_history_excludes_cash_rows`, `test_delete_own_payout_account_only`.
   `DueDateTest`: Mon 10:00 → Tue 10:00; Fri 15:00 → Mon 15:00; Sat 11:00 → Tue 00:00; Sun 23:00 → Tue 00:00.
-- [ ] **Step 2: Run** `php artisan test --filter='CashOutCreateTest|DueDateTest'` → FAIL.
-- [ ] **Step 3: Implement** service, exception, due date, controller, routes, messages. Controller maps `CashOutException` to `{success:false, code, message, ...payload}` with its status.
-- [ ] **Step 4: Run** the filter, then the full suite → PASS (update `CashRedeemTest` to the new contract where it asserted the old fake behaviour).
-- [ ] **Step 5: Commit** `feat(cash-out): honest pending cash-out requests with saved destinations`.
+- [x] **Step 2: Run** `php artisan test --filter='CashOutCreateTest|DueDateTest'` → FAIL.
+- [x] **Step 3: Implement** service, exception, due date, controller, routes, messages. Controller maps `CashOutException` to `{success:false, code, message, ...payload}` with its status.
+- [x] **Step 4: Run** the filter, then the full suite → PASS (update `CashRedeemTest` to the new contract where it asserted the old fake behaviour).
+- [x] **Step 5: Commit** `feat(cash-out): honest pending cash-out requests with saved destinations`.
 
 ### Task 5: Admin actions, queue and account-deletion guard
 
