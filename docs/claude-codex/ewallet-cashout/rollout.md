@@ -94,9 +94,14 @@ direct API calls are not affected at all. So the old backend itself must refuse 
      ```
      Run it, wait two minutes, run it again. Repeat until two readings in a row are identical (a tick
      that was still running shows up as a difference). Then the writers are quiet.
-   - **Take the TiDB Cloud backup now**, write down its time `B`, and run the fingerprint once more right
-     after the backup finishes. It must equal the quiet reading; keep this reading (`F_B`) with the
-     backup notes.
+   - **Take the backup now as a TiDB Cloud branch.** The cluster is on the Starter plan, which keeps only
+     one automatic daily backup and has no manual backup (checked 29 Nov). A branch is a copy-on-write copy
+     of the whole database at one point in time. TiDB Cloud → RVMDSME → Branches → **Create Branch**:
+     parent = RVMDSME, include data up to = **current point in time**, name `pre-cashout-<date>`. Write
+     down the time you click Create (`B`) and wait until the branch is Available. Then run the fingerprint
+     once more on the main database; it must equal the quiet reading; keep it (`F_B`). (Free Starter
+     also allows creating a branch from any time in the last 24 hours, so a branch at `B` can still be made
+     later if needed. Limits: 5 branches per organisation, 10 GiB per branch.)
 4. **Merge** `feat/cash-out` into `main` (Adi does this; commits have no co-author lines). Before
    pushing, check that `FrontEnd/src/utils/maintenance.js` on `main` still says `true` (the branch does
    not touch it, so the merge keeps `main`'s value). Push.
@@ -177,11 +182,14 @@ direct API calls are not affected at all. So the old backend itself must refuse 
 
 ## 6. Rolling back
 
-- Before any real cash-out exists: restore the TiDB backup and redeploy the previous `main`
-  commit. (`php artisan migrate:rollback --step=10` also works, see dry run 8, but restoring the
-  backup is safer on TiDB.)
+- Before any real cash-out exists: restore from the `pre-cashout-<date>` branch and redeploy the
+  previous `main` commit. Restoring means pointing the backend at the branch: on the branch, Connect →
+  Generate Password, then on Render set `DB_HOST`, `DB_USERNAME`, `DB_PASSWORD` (and `DB_DATABASE` if
+  it differs) to the branch's values and redeploy the previous `main` commit. The branch then serves as
+  the live database. (`php artisan migrate:rollback --step=10` also works, see dry run 8, but needs a
+  shell, which the free Render plan does not have.)
   **Before restoring, check that nothing changed after the backup (X78, X84):** run the section 3
-  step 3 fingerprint again and compare it with `F_B`. Identical: restore. Any difference blocks the
+  step 3 fingerprint again on the main database and compare it with `F_B`. Identical: restore. Any difference blocks the
   restore until the changes are saved: download `points_history`, `reward_redemptions` and
   `users (id, total_points)` from the SQL editor, restore, then compare with the restored tables (rows
   whose `id` is missing, and users whose balance differs) and re-apply each difference (admin points
