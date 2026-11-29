@@ -76,16 +76,18 @@
                 <span v-if="summary.active_vouchers > 0" class="menu-badge">{{ $t('settings.activeVouchers', { n: summary.active_vouchers }) }}</span>
                 <PhCaretRight class="menu-chevron" :size="18" aria-hidden="true" />
               </RouterLink>
-              <button type="button" class="menu-row" @click="openView('redeem')">
+              <RouterLink to="/cash-out" class="menu-row">
                 <PhWallet class="menu-icon icon-green" :size="22" aria-hidden="true" />
                 <span class="menu-label">{{ $t('settings.redeemEwallet') }}</span>
+                <span v-if="hasUnseenCashOut" class="cash-out-dot" :aria-label="$t('cashOut.notice.unseen')"></span>
                 <PhCaretRight class="menu-chevron" :size="18" aria-hidden="true" />
-              </button>
-              <button type="button" class="menu-row" @click="openView('history')">
+              </RouterLink>
+              <RouterLink to="/cash-out" class="menu-row">
                 <PhReceipt class="menu-icon icon-orange" :size="22" aria-hidden="true" />
                 <span class="menu-label">{{ $t('settings.redemptionHistory') }}</span>
+                <span v-if="hasUnseenCashOut" class="cash-out-dot" :aria-label="$t('cashOut.notice.unseen')"></span>
                 <PhCaretRight class="menu-chevron" :size="18" aria-hidden="true" />
-              </button>
+              </RouterLink>
             </div>
           </nav>
 
@@ -230,16 +232,6 @@
           </div>
         </template>
 
-        <!-- Cash out to e-wallet or bank (Pending -> Paid, see docs/claude-codex/ewallet-cashout) -->
-        <template v-else-if="view === 'redeem'">
-          <CashOutForm @changed="onCashOutChanged" />
-        </template>
-
-        <!-- Cash-out history -->
-        <template v-else-if="view === 'history'">
-          <CashOutHistoryList :items="redemptionHistory" :loading="loadingHistory" />
-        </template>
-
         <!-- Account info + danger zone -->
         <template v-else-if="view === 'info'">
           <div class="menu-card">
@@ -334,13 +326,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, inject } from 'vue'
+import { ref, reactive, computed, onMounted, inject, watch } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/store/auth'
-import api from '@/services/api'
-import CashOutForm from '@/components/cashout/CashOutForm.vue'
-import CashOutHistoryList from '@/components/cashout/CashOutHistoryList.vue'
+import api, { isKioskMode } from '@/services/api'
+import { resolveLegacyAccountView } from '@/utils/accountViews'
+import { latestUnseenResult, loadSeen } from '@/utils/cashOutNotice'
 import UserAvatar from '@/components/UserAvatar.vue'
 import CarbonSourcesNote from '@/components/platform/CarbonSourcesNote.vue'
 import { platformMode } from '@/utils/featureFlags'
@@ -363,12 +355,14 @@ const showToast   = inject('showToast')
 const { t } = useI18n()
 
 // ── Sub-pages live in ?view= so the phone's Back button returns to the menu ──
-const SUB_VIEWS = ['profile', 'redeem', 'history', 'info']
+watch(() => route.query.view, value => {
+  const target = resolveLegacyAccountView(value)
+  if (target) router.replace(target)
+}, { immediate: true })
+const SUB_VIEWS = ['profile', 'info']
 const view = computed(() => (SUB_VIEWS.includes(route.query.view) ? route.query.view : 'main'))
 const subTitle = computed(() => ({
   profile: t('settings.editProfile'),
-  redeem: t('settings.redeemEwallet'),
-  history: t('settings.redemptionHistory'),
   info: t('settings.accountInfo'),
 }[view.value] || ''))
 
@@ -538,7 +532,7 @@ async function changePassword() {
 // ── Rewards ───────────────────────────────────────────────────────────────────
 const conversionRate    = ref({ points: 100, rm: 0.10 })
 const redemptionHistory = ref([])
-const loadingHistory    = ref(true)
+const hasUnseenCashOut = computed(() => !!latestUnseenResult(redemptionHistory.value, loadSeen(auth.user?.id)))
 
 // Header summary "≈ RM" only; the cash-out form reads its own config.
 function pointsToMoney(pts) {
@@ -546,18 +540,13 @@ function pointsToMoney(pts) {
   return (((Number(pts) || 0) / rate.points) * rate.rm).toFixed(2)
 }
 
-async function onCashOutChanged() {
-  await Promise.all([loadRedemptionHistory(), loadSummary()])
-}
-
 async function loadRedemptionHistory() {
+  if (isKioskMode()) return
   try {
     const res = await api.get('/user/redemptions')
     redemptionHistory.value = res.data.redemptions || []
   } catch {
     redemptionHistory.value = []
-  } finally {
-    loadingHistory.value = false
   }
 }
 
@@ -625,6 +614,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.cash-out-dot { width: 8px; height: 8px; border-radius: 50%; background: #dc2626; flex: none; }
 /* Corner radius follows the DANA reference: 10px cards and buttons, pills
    and avatars fully round. */
 .acct-page { background: var(--bg-primary); min-height: 100%; }

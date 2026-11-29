@@ -2,6 +2,7 @@
 // Bahasa Indonesia. Mirrors messages.en key for key (locales/idParity.test.js).
 // Terms: poin, sesi, daur ulang, barang, mesin, hadiah, kode koneksi, wadah, pemadat.
 export default {
+  common: { close: 'Tutup' },
   app: { name: 'Ultra RVM', tagline: 'Daur Ulang Pintar' },
   nav: { dashboard: 'Dasbor', logout: 'Keluar', login: 'Masuk', register: 'Daftar', admin: 'Panel Admin' },
   machineOrder: { saveError: 'Urutan mesin tidak dapat disimpan.', moveUp: 'Pindahkan {card} ke atas', moveDown: 'Pindahkan {card} ke bawah', reset: 'Atur ulang urutan', save: 'Simpan urutan', saving: 'Menyimpan…', saved: 'Urutan mesin disimpan.' },
@@ -21,6 +22,8 @@ export default {
     },
   },
   rewards: {
+    cashOutTitle: 'Tukar poin menjadi uang',
+    cashOutValue: 'Poin Anda = RM {rm}',
     comingSoon: 'Hadiah segera hadir, cek lagi nanti!',
     title: 'Hadiah',
     empty: 'Belum ada hadiah yang tersedia saat ini.',
@@ -210,6 +213,7 @@ export default {
     phonePlaceholder: 'mis. 081234567890',
   },
   dashboard: {
+    cashOut: 'Cairkan ke e-wallet',
     title: 'Dasbor Saya',
     platform: { totalPoints: 'Total poin' },
     totalPoints: 'Total Poin',

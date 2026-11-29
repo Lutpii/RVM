@@ -2,6 +2,11 @@
 <template>
   <div class="rewards-page">
     <h1 class="page-title">{{ $t('rewards.title') }}</h1>
+    <RouterLink v-if="!isKioskMode()" to="/cash-out" class="cash-out-card">
+      <PhWallet :size="26" aria-hidden="true" />
+      <span><strong>{{ $t('rewards.cashOutTitle') }}</strong><small v-if="cashValue !== null">{{ $t('rewards.cashOutValue', { rm: cashValue }) }}</small></span>
+      <PhCaretRight :size="20" aria-hidden="true" />
+    </RouterLink>
 
     <p v-if="!loading && loadError" class="load-error-notice">{{ $t('rewards.loadError') }}</p>
 
@@ -91,9 +96,11 @@
 
 <script setup>
 import { ref, computed, onMounted, inject } from 'vue'
-import { PhGift, PhTicket } from '@phosphor-icons/vue'
+import { PhGift, PhTicket, PhWallet, PhCaretRight } from '@phosphor-icons/vue'
 import { useI18n } from 'vue-i18n'
-import api from '@/services/api'
+import api, { isKioskMode } from '@/services/api'
+import { RouterLink } from 'vue-router'
+import { rm } from '@/components/cashout/providers'
 import { useAuthStore } from '@/store/auth'
 import VoucherModal from '@/components/VoucherModal.vue'
 import { rewardItemCategoryLabel } from '@/utils/rewardCategory'
@@ -112,6 +119,20 @@ const redeemError = ref('')
 const vouchers = ref([])
 const activeVoucher = ref(null)
 const voucherFresh = ref(false)
+
+const cashSettings = ref(null)
+const cashValue = computed(() => {
+  const settings = cashSettings.value
+  if (!settings) return null
+  return rm(Math.floor(Number(auth.user?.total_points || 0) / settings.points_per_unit) * Math.round(settings.rm_per_unit * 100))
+})
+async function loadCashSettings() {
+  if (isKioskMode()) return
+  try {
+    const { data } = await api.get('/user/cash-out/config')
+    cashSettings.value = data.settings
+  } catch { /* The entry remains usable when the balance preview is unavailable. */ }
+}
 
 const categories = computed(() => {
   const set = new Set(items.value.map(i => i.category).filter(Boolean))
@@ -166,7 +187,7 @@ async function redeem(item) {
       voucherFresh.value = true
       activeVoucher.value = res.data.redemption
     }
-    await Promise.all([fetchItems(), fetchVouchers()])
+    await Promise.all([fetchItems(), fetchVouchers(), loadCashSettings()])
   } catch (err) {
     redeemError.value = err.response?.data?.message || t('rewards.redeemFailed')
   } finally {
@@ -174,10 +195,16 @@ async function redeem(item) {
   }
 }
 
-onMounted(() => Promise.all([fetchItems(), fetchVouchers()]))
+onMounted(() => Promise.all([fetchItems(), fetchVouchers(), loadCashSettings()]))
 </script>
 
 <style scoped>
+.cash-out-card { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 16px; margin-bottom: 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card); color: #166534; text-decoration: none; }
+.cash-out-card span { display: flex; flex: 1; flex-direction: column; gap: 4px; }
+.cash-out-card small { color: var(--text-secondary); font-size: 14px; }
+.cash-out-card:focus-visible { outline: 2px solid #15803d; outline-offset: 3px; }
+[data-theme="dark"] .cash-out-card { color: #86efac; }
+
 .rewards-page { padding: 20px 16px 32px; max-width: 720px; margin: 0 auto; }
 .page-title { font-size: 20px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px; }
 
