@@ -44,22 +44,38 @@ function rmLabel(sen) {
   return 'RM ' + (sen % 100 === 0 ? String(sen / 100) : (sen / 100).toFixed(2))
 }
 
-// RM 1 / 5 / 10 / All. "All" is the largest multiple of points_per_unit that both
-// the balance and today's remaining allowance can cover. A fixed chip rounds its points
-// up to whole units, so its amount is derived back from those points (X36): at
-// 100 pts = RM 0.30 the "RM 1" chip is 400 pts = RM 1.20, exactly what the backend records.
-// `key` stays stable when a rate change alters the label.
+// Parse decimal currency without floating-point rounding or partial matches.
+export function parseRmInput(text) {
+  const match = String(text ?? '').trim().match(/^(?:RM\s*)?(\d+)(?:[.,](\d{1,2}))?$/i)
+  if (!match) return null
+  const sen = Number(match[1]) * 100 + Number((match[2] || '').padEnd(2, '0'))
+  return Number.isSafeInteger(sen) ? sen : null
+}
+
+export function validateAmount(settings, balancePoints, remainingSen, sen) {
+  const unit = senPerUnit(settings)
+  const points = sen === null ? 0 : sen / unit * settings.points_per_unit
+  let error = null
+  if (sen === null || !Number.isSafeInteger(sen) || sen < 0) error = 'empty'
+  else if (sen % unit !== 0) error = 'not_unit'
+  else if (points < settings.min_points) error = 'below_min'
+  else if (points > balancePoints) error = 'above_balance'
+  else if (sen > remainingSen) error = 'above_daily'
+  return { sen, points, error }
+}
+
+export async function refreshCashOutAmount(loadConfig, balancePoints, text) {
+  const config = await loadConfig()
+  return { config, amount: validateAmount(config.settings, balancePoints, config.remaining_today_sen, parseRmInput(text)) }
+}
+
+// Only valid shortcuts; All always represents the largest whole-unit amount.
 export function amountChips(settings, balancePoints, remainingSen) {
-  const fixed = [100, 500, 1000].map(requested => {
-    const points = pointsForSen(settings, requested)
-    const sen = senForPoints(settings, points)
-    return { key: `rm${requested / 100}`, label: rmLabel(sen), points, sen, disabled: points > balancePoints || sen > remainingSen }
-  })
-  const unitsByBalance = Math.floor(balancePoints / settings.points_per_unit)
-  const unitsByAllowance = Math.floor(remainingSen / senPerUnit(settings))
-  const allPoints = Math.min(unitsByBalance, unitsByAllowance) * settings.points_per_unit
-  const all = { key: 'all', label: 'All', points: allPoints, sen: senForPoints(settings, allPoints), disabled: allPoints <= 0 }
-  return [...fixed, all]
+  const allSen = Math.min(senForPoints(settings, balancePoints), Math.floor(remainingSen / senPerUnit(settings)) * senPerUnit(settings))
+  const fixed = [500, 1000].filter(sen => sen !== allSen).map(sen => ({ key: `rm${sen / 100}`, label: rmLabel(sen), ...validateAmount(settings, balancePoints, remainingSen, sen) }))
+  return [...fixed, { key: 'all', label: 'All', ...validateAmount(settings, balancePoints, remainingSen, allSen) }]
+    .filter(c => c.error === null)
+    .map(({ error, ...chip }) => chip)
 }
 
 const STATUS = {

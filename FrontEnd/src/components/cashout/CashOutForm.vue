@@ -25,22 +25,29 @@
       <p v-else-if="config.active" class="block" role="status">
         <PhHourglassMedium :size="18" aria-hidden="true" /> {{ $t('cashOut.activeExists') }}
       </p>
-      <button v-if="config.open && config.active" type="button" class="secondary" @click="router.push({ query: { ...route.query, view: 'history' } })">
+      <button v-if="config.open && config.active" type="button" class="secondary" @click="router.push('/cash-out#cash-out-history')">
         {{ $t('cashOut.seeStatus') }}
       </button>
 
       <template v-else>
         <p class="limit">{{ $t('cashOut.dailyLimit', { max: rm(settings.daily_max_sen), left: rm(config.remaining_today_sen) }) }}</p>
 
-        <p class="label" id="co-amount">{{ $t('cashOut.howMuch') }}</p>
+        <label class="label" for="co-amount">{{ $t('cashOut.amountLabel') }}</label>
+        <div class="amount-input">
+          <span aria-hidden="true">RM</span>
+          <input id="co-amount" v-model="amountText" type="text" inputmode="decimal"
+            :disabled="balance < settings.min_points || !config.open" :aria-invalid="touched && !!amount.error"
+            :aria-describedby="touched && amount.error ? 'co-amount-help co-amount-error' : 'co-amount-help'"
+            @blur="touched = true" />
+        </div>
+        <p id="co-amount-help" class="help">{{ $t('cashOut.amountHelp', { min: rm(minSen), max: rm(maxSen) }) }}<template v-if="!amount.error"> · {{ $t('cashOut.amountPoints', { points: amount.points.toLocaleString('en-MY') }) }}</template></p>
+        <p v-if="touched && amount.error" id="co-amount-error" class="amount-error" role="alert">{{ $t(`cashOut.amountErrors.${amount.error}`, { unit: rm(Math.round(settings.rm_per_unit * 100)) }) }}</p>
         <div class="chips" role="group" aria-labelledby="co-amount">
-          <button v-for="(c, i) in chips" :key="c.key" type="button" :class="['chip', { on: chipIndex === i }]"
-            :aria-pressed="chipIndex === i" :disabled="c.disabled" @click="chipIndex = i">
+          <button v-for="c in chips" :key="c.key" type="button" :class="['chip', { on: amount.sen === c.sen }]"
+            :aria-pressed="amount.sen === c.sen" @click="amountText = rm(c.sen); touched = true">
             {{ c.key === 'all' ? $t('cashOut.allAmount', { rm: rm(c.sen) }) : c.label }}
           </button>
         </div>
-        <p v-if="chosen" class="amount" aria-live="polite"><b>RM {{ rm(chosen.sen) }}</b> <span>{{ $t('cashOut.equalsPoints', { points: chosen.points.toLocaleString('en-MY') }) }}</span></p>
-        <p class="help">{{ $t('cashOut.minimum', { points: settings.min_points.toLocaleString('en-MY') }) }}</p>
 
         <div class="label-row">
           <p class="label" id="co-dest">{{ $t('cashOut.sendTo') }}</p>
@@ -76,11 +83,11 @@
 <script setup>
 import { ref, computed, watch, onMounted, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { PhHourglassMedium, PhInfo, PhLock, PhPlus } from '@phosphor-icons/vue'
 import api from '@/services/api'
 import { useAuthStore } from '@/store/auth'
-import { amountChips, formatMobile, newOperationId } from '@/utils/payout'
+import { refreshCashOutAmount, parseRmInput, validateAmount, amountChips, formatMobile, newOperationId } from '@/utils/payout'
 import { EWALLET_SHORT, rm } from './providers'
 import ProviderLogo from './ProviderLogo.vue'
 import DestinationPicker from './DestinationPicker.vue'
@@ -91,7 +98,6 @@ import ManageDestinations from './ManageDestinations.vue'
 const emit = defineEmits(['changed', 'back'])
 const { t } = useI18n()
 const auth = useAuthStore()
-const route = useRoute()
 const router = useRouter()
 const showToast = inject('showToast', null)
 
@@ -100,7 +106,8 @@ const loadError = ref('')
 const config = ref(null)
 const accounts = ref([])
 const mode = ref('form')
-const chipIndex = ref(null)
+const amountText = ref('')
+const touched = ref(false)
 const dest = ref(null)
 const sheetOpen = ref(false)
 const busy = ref(false)
@@ -113,9 +120,13 @@ const operationId = ref(newOperationId())
 const settings = computed(() => config.value?.settings ?? { points_per_unit: 100, rm_per_unit: 0.1, min_points: 0, daily_max_sen: 0 })
 const balance = computed(() => Number(auth.user?.total_points || 0))
 const balanceSen = computed(() => Math.floor(balance.value / settings.value.points_per_unit) * Math.round(settings.value.rm_per_unit * 100))
-const chips = computed(() => amountChips(settings.value, balance.value, config.value?.remaining_today_sen ?? 0)
-  .map(c => ({ ...c, disabled: c.disabled || c.points < settings.value.min_points })))
-const chosen = computed(() => (chipIndex.value === null ? null : chips.value[chipIndex.value]) || null)
+const remaining = computed(() => config.value?.remaining_today_sen ?? 0)
+const unitSen = computed(() => Math.round(settings.value.rm_per_unit * 100))
+const minSen = computed(() => Math.ceil(settings.value.min_points / settings.value.points_per_unit) * unitSen.value)
+const maxSen = computed(() => Math.min(balanceSen.value, Math.floor(remaining.value / unitSen.value) * unitSen.value))
+const chips = computed(() => amountChips(settings.value, balance.value, remaining.value))
+const amount = computed(() => validateAmount(settings.value, balance.value, remaining.value, parseRmInput(amountText.value)))
+const chosen = computed(() => amount.value.error === null ? amount.value : null)
 
 const bankName = (key) => config.value?.banks.find(b => b.key === key)?.name || key
 const destLabel = computed(() => {
@@ -131,13 +142,14 @@ const sheetDestination = computed(() => {
 })
 
 const blockReason = computed(() => {
+  if (!config.value?.open) return t('cashOut.closed')
   if (balance.value < settings.value.min_points) return t('cashOut.reason.notEnough', { points: settings.value.min_points.toLocaleString('en-MY') })
-  if (!chosen.value || chosen.value.disabled) return t('cashOut.reason.noAmount')
+  if (amount.value.error !== null) return t('cashOut.reason.noAmount')
   if (!dest.value) return t('cashOut.reason.noDestination')
   return ''
 })
 
-watch([chipIndex, dest], () => { operationId.value = newOperationId() })
+watch([amountText, dest], () => { operationId.value = newOperationId() })
 
 async function load() {
   loading.value = true
@@ -170,6 +182,8 @@ function useNew(d) {
 }
 
 function openSheet() {
+  touched.value = true
+  if (blockReason.value) return
   sheetMsg.value = ''
   sheetOpen.value = true
 }
@@ -186,9 +200,9 @@ function payload() {
 }
 
 async function confirm() {
+  if (blockReason.value || busy.value) return
   busy.value = true
   sheetMsg.value = ''
-  const key = chosen.value.key
   try {
     const res = await api.post('/user/redeem', payload())
     auth.updatePoints(res.data.total_points)
@@ -203,11 +217,19 @@ async function confirm() {
     if (!e.response) {
       sheetMsg.value = t('cashOut.errors.network') // same operation_id on retry
     } else if (data?.code === 'settings_changed') {
-      config.value = { ...config.value, settings: data.settings }
-      const same = chips.value.findIndex(c => c.key === key)
-      chipIndex.value = same >= 0 && !chips.value[same].disabled ? same : null
-      if (chipIndex.value === null) { sheetOpen.value = false; return }
-      sheetMsg.value = t('cashOut.confirm.rateChanged', { rm: rm(chosen.value.sen) })
+      try {
+        const fresh = await refreshCashOutAmount(async () => (await api.get('/user/cash-out/config')).data, balance.value, amountText.value)
+        config.value = fresh.config
+        if (fresh.amount.error || !config.value.open || config.value.active) {
+          touched.value = true
+          sheetOpen.value = false
+          return
+        }
+        sheetMsg.value = t('cashOut.confirm.rateChanged', { rm: rm(chosen.value.sen) })
+      } catch (refreshError) {
+        sheetOpen.value = false
+        loadError.value = refreshError.response?.data?.message || t('cashOut.errors.generic')
+      }
     } else if (['active_exists', 'daily_limit', 'closed'].includes(data?.code)) {
       sheetOpen.value = false
       showToast?.(data.message, 'error')
@@ -222,10 +244,10 @@ async function confirm() {
 
 function finish() {
   result.value = null
-  chipIndex.value = null
+  amountText.value = ''
+  touched.value = false
   mode.value = 'form'
   emit('back')
-  load()
 }
 
 onMounted(load)
@@ -238,37 +260,43 @@ onMounted(load)
 .spinner { width: 22px; height: 22px; border: 2px solid var(--border); border-top-color: #16a34a; border-radius: 50%; animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .stepper { display: flex; gap: 6px; } .stepper i { flex: 1; height: 4px; border-radius: 9px; background: var(--border); } .stepper i.on { background: #16a34a; }
-.step { margin: -2px 0 0; font-size: 13px; color: var(--text-muted); }
-.balance { display: flex; flex-direction: column; padding: 14px 16px; border-radius: 12px; color: #fff; background: linear-gradient(135deg, #16a34a, #15803d); }
-.balance b { font-size: 22px; } .balance small { font-size: 13px; opacity: 0.9; }
+.step { margin: -2px 0 0; font-size: 13px; color: var(--text-secondary); }
+.balance { display: flex; flex-direction: column; padding: 14px 16px; border-radius: 12px; color: #fff; background: linear-gradient(135deg, #15803d, #166534); }
+.balance b { font-size: 22px; } .balance small { font-size: 13px; opacity: 1; }
 .block { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px; border-radius: 10px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: var(--text-primary); font-size: 14px; }
-.limit { margin: 0; font-size: 13px; color: var(--text-muted); }
+.limit { margin: 0; font-size: 13px; color: var(--text-secondary); }
 .label { margin: 4px 0 0; font-size: 14px; font-weight: 600; color: var(--text-primary); }
 .label-row { display: flex; align-items: center; justify-content: space-between; }
-.link { min-height: 44px; padding: 0 4px; border: none; background: none; color: #16a34a; font-size: 14px; font-weight: 700; cursor: pointer; }
+.link { min-height: 44px; padding: 0 4px; border: none; background: none; color: #15803d; font-size: 14px; font-weight: 700; cursor: pointer; }
+.amount-input { display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); color: var(--text-secondary); }
+.amount-input:focus-within { outline: 2px solid #15803d; outline-offset: 2px; }
+.amount-input input { width: 100%; min-width: 0; min-height: 48px; border: 0; background: transparent; color: var(--text-primary); font: inherit; font-size: 20px; outline: none; }
+.amount-error { margin: 0; color: #b91c1c; font-size: 14px; }
+[data-theme="dark"] .amount-error { color: #fca5a5; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { min-height: 44px; padding: 0 16px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--bg-card); color: var(--text-primary); font-size: 15px; font-weight: 600; cursor: pointer; }
 .chip.on { border-color: #16a34a; background: rgba(22, 163, 74, 0.1); color: #15803d; }
 .chip:disabled { opacity: 0.45; cursor: not-allowed; }
 .amount { margin: 2px 0 0; display: flex; align-items: baseline; gap: 8px; }
-.amount b { font-size: 26px; color: var(--text-primary); } .amount span { font-size: 14px; color: var(--text-muted); }
-.help { margin: 0; font-size: 13px; color: var(--text-muted); display: flex; align-items: center; gap: 4px; }
+.amount b { font-size: 26px; color: var(--text-primary); } .amount span { font-size: 14px; color: var(--text-secondary); }
+.help { margin: 0; font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 4px; }
 .reason { color: var(--text-secondary); }
 .dests { display: flex; flex-direction: column; gap: 8px; }
 .dest { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 0 12px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg-card); color: var(--text-primary); text-align: left; cursor: pointer; }
 .dest.on { border-color: #16a34a; background: rgba(22, 163, 74, 0.08); }
 .logo { width: 38px; height: 26px; object-fit: contain; flex: none; }
 .logo.bank { display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--bg-hover); color: var(--text-secondary); }
-.dest-text { flex: 1; display: flex; flex-direction: column; font-size: 15px; } .dest-text small { font-size: 13px; color: var(--text-muted); }
+.dest-text { flex: 1; display: flex; flex-direction: column; font-size: 15px; } .dest-text small { font-size: 13px; color: var(--text-secondary); }
 .radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--text-muted); flex: none; }
 .dest.on .radio { border: 6px solid #16a34a; }
 .add { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 12px; border: 1.5px dashed var(--text-muted); border-radius: 12px; background: var(--bg-card); color: #15803d; font-size: 15px; font-weight: 700; cursor: pointer; }
 .plus { width: 26px; height: 26px; border-radius: 50%; background: rgba(22, 163, 74, 0.15); display: inline-flex; align-items: center; justify-content: center; }
-.primary { min-height: 48px; border: none; border-radius: 10px; background: #16a34a; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+.primary { min-height: 48px; border: none; border-radius: 10px; background: #15803d; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
 .primary:disabled { opacity: 0.5; cursor: not-allowed; }
 .secondary { min-height: 48px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); color: var(--text-primary); font-size: 15px; font-weight: 700; cursor: pointer; }
 .secondary:focus-visible { outline: 2px solid #16a34a; outline-offset: 2px; }
 .chip:focus-visible, .dest:focus-visible, .add:focus-visible, .primary:focus-visible, .link:focus-visible { outline: 2px solid #16a34a; outline-offset: 2px; }
 .msg { margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(239, 68, 68, 0.1); color: var(--accent-red); font-size: 14px; }
-[data-theme="dark"] .chip.on, [data-theme="dark"] .add { color: #4ade80; }
+[data-theme="dark"] .link, [data-theme="dark"] .chip.on, [data-theme="dark"] .add { color: #4ade80; }
 </style>

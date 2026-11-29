@@ -19,6 +19,7 @@ const ScanView           = () => import('@/views/ScanView.vue')
 const RvmSessionView     = () => import('@/views/RvmSessionView.vue')
 const SessionSummaryView = () => import('@/views/SessionSummaryView.vue')
 const AdminView          = () => import('@/views/AdminView.vue')
+const CashOutView = () => import('@/views/CashOutView.vue')
 const UserSettingsView   = () => import('@/views/UserSettingsView.vue')
 const ActivityView       = () => import('@/views/ActivityView.vue')
 const SessionConnectedView = () => import('@/views/SessionConnectedView.vue')
@@ -172,6 +173,12 @@ const routes = [
     meta: { title: 'Rewards - Ultra RVM', requiresAuth: true, showAppNav: true },
   },
   {
+    path: '/cash-out',
+    name: 'cash-out',
+    component: CashOutView,
+    meta: { title: 'Cash out - Ultra RVM', requiresAuth: true, showAppNav: true },
+  },
+  {
     path: '/account',
     name: 'account',
     component: UserSettingsView,
@@ -207,7 +214,13 @@ const routes = [
 const router = createRouter({
   history: createWebHashHistory(),
   routes,
-  scrollBehavior: () => ({ top: 0 }),
+  scrollBehavior: to => {
+    if (to.path === '/cash-out' && to.hash === '#cash-out-history') {
+      if (typeof document !== 'undefined') document.getElementById('cash-out-history-title')?.focus({ preventScroll: true })
+      return { el: '#cash-out-history' }
+    }
+    return { top: 0 }
+  },
 })
 
 // Navigation guards

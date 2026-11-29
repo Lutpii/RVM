@@ -3,6 +3,11 @@
 // admin looks means the post-commit delivery never finished, so it is retryable like 'failed'.
 const RETRYABLE = ['pending', 'failed']
 
+export function notificationLabelKey(state, channel, emailEnabled) {
+  if (channel === 'email' && emailEnabled === false) return 'notifInactive'
+  return { sent: 'notifSent', pending: 'notifPending', failed: 'notifFailed' }[state] || 'notifNone'
+}
+
 export function hasNotifications(n) {
   return Boolean(n?.telegram || n?.email)
 }

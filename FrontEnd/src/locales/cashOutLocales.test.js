@@ -17,6 +17,21 @@ const placeholders = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1
 describe('cashOut messages', () => {
   const en = Object.fromEntries(leaves(messages.en.cashOut))
 
+  for (const lang of ['en', 'my', 'id']) {
+    it(`defines typed amount guidance and errors in ${lang}`, () => {
+      const entries = Object.fromEntries(leaves(messages[lang].cashOut))
+      for (const key of ['amountLabel', 'amountHelp', 'amountPoints', 'amountErrors.empty', 'amountErrors.not_unit', 'amountErrors.below_min', 'amountErrors.above_balance', 'amountErrors.above_daily', 'notice.paidTitle', 'notice.returnedTitle']) {
+        expect(entries[key], key).toBeTruthy()
+      }
+      // Points are shown separately, only for a valid amount (no "= 0 pts" on an empty field).
+      expect(placeholders(entries.amountHelp)).toEqual(['max', 'min'])
+      expect(placeholders(entries.amountPoints)).toEqual(['points'])
+      // The step error names the unit instead of the jargon "conversion unit".
+      expect(placeholders(entries['amountErrors.not_unit'])).toEqual(['unit'])
+      expect(entries['amountErrors.not_unit']).not.toMatch(/conversion|penukaran|konversi/i)
+    })
+  }
+
   it('exist in English', () => {
     expect(Object.keys(en).length).toBeGreaterThan(20)
   })
