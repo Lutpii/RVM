@@ -46,10 +46,12 @@ class CashOutService
                 return $existing->setRelation('user', $lockedUser);
             }
 
-            if (!$this->settings->isOpen()) {
+            // C50/X59: current read of the settings row (lock order: user, then settings; admin saves
+            // lock only the settings row), so a rate saved while waiting makes settings_version stale.
+            $settings = $this->settings->get(lock: true);
+            if (!$this->settings->isOpen($settings)) {
                 throw new CashOutException('closed');
             }
-            $settings = $this->settings->get();
             if ($this->integer($input['settings_version'] ?? null) !== $settings['version']) {
                 throw new CashOutException('settings_changed', 409, ['settings' => $settings]);
             }

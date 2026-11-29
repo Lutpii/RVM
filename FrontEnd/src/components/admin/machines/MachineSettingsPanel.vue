@@ -41,7 +41,7 @@
               <span class="type-tile type-rvm">RVM</span>
               <div><h3>Ultra RVM</h3><p>{{ t('adminUi.machineSettings.rvmSubtitle') }}</p></div>
             </div>
-            <StepperInput v-for="m in rvmFields" :id="ids.field + 'rvm-' + m.key" :key="m.key" v-model="edited.rvm[m.key]"
+            <StepperInput :disabled="saving" v-for="m in rvmFields" :id="ids.field + 'rvm-' + m.key" :key="m.key" v-model="edited.rvm[m.key]"
               :label="m.label" unit="pts" :min="0" :max="9999" :was="wasValue('rvm', m.key)" />
           </div>
 
@@ -50,15 +50,15 @@
               <span class="type-tile type-cmp">CMP</span>
               <div><h3>Compactor</h3><p>{{ t('adminUi.machineSettings.compactorSubtitle') }}</p></div>
             </div>
-            <StepperInput :id="ids.field + 'cmp-pl'" v-model="edited.compactor.points_plastic" :label="t('adminUi.rewardPlastic')"
+            <StepperInput :disabled="saving" :id="ids.field + 'cmp-pl'" v-model="edited.compactor.points_plastic" :label="t('adminUi.rewardPlastic')"
               unit="pts" :min="0" :max="9999" :was="wasValue('compactor', 'points_plastic')" />
-            <StepperInput :id="ids.field + 'cmp-al'" v-model="edited.compactor.points_aluminum" :label="t('adminUi.rewardAluminium')"
+            <StepperInput :disabled="saving" :id="ids.field + 'cmp-al'" v-model="edited.compactor.points_aluminum" :label="t('adminUi.rewardAluminium')"
               unit="pts" :min="0" :max="9999" :was="wasValue('compactor', 'points_aluminum')" />
             <h4 class="settings-subhead">{{ t('adminUi.compactorSettings') }}</h4>
             <p class="settings-note">{{ t('adminUi.compactorHint') }}</p>
-            <StepperInput :id="ids.field + 'cmp-max-pl'" v-model="edited.compactor.plastic" :label="t('adminUi.maxPlastic')"
+            <StepperInput :disabled="saving" :id="ids.field + 'cmp-max-pl'" v-model="edited.compactor.plastic" :label="t('adminUi.maxPlastic')"
               hint="1–10" :min="1" :max="10" :was="wasValue('compactor', 'plastic')" />
-            <StepperInput :id="ids.field + 'cmp-max-al'" v-model="edited.compactor.aluminum" :label="t('adminUi.maxAluminum')"
+            <StepperInput :disabled="saving" :id="ids.field + 'cmp-max-al'" v-model="edited.compactor.aluminum" :label="t('adminUi.maxAluminum')"
               hint="1–10" :min="1" :max="10" :was="wasValue('compactor', 'aluminum')" />
           </div>
 
@@ -67,7 +67,7 @@
               <span class="type-tile type-cps">CPS</span>
               <div><h3>Composter</h3><p>{{ t('adminUi.machineSettings.composterSubtitle') }}</p></div>
             </div>
-            <StepperInput :id="ids.field + 'cps-kg'" v-model="edited.composter.points_per_kg" :label="t('adminUi.platform.pointsPerKg')"
+            <StepperInput :disabled="saving" :id="ids.field + 'cps-kg'" v-model="edited.composter.points_per_kg" :label="t('adminUi.platform.pointsPerKg')"
               hint="1–1000" unit="pts/kg" :min="1" :max="1000" :was="wasValue('composter', 'points_per_kg')" />
             <p class="settings-note">{{ t('adminUi.machineSettings.composterCarbonNote') }}</p>
           </div>
@@ -121,7 +121,7 @@
                   <label v-else class="carbon-field">
                     <span class="sr-only">{{ t('adminUi.machineSettings.colFactor') }} · {{ row.label }}</span>
                     <input type="number" inputmode="decimal" :class="{ changed: wasValue('carbon', row.key) !== null }"
-                      :min="row.min" max="5" step="0.001" v-model="edited.carbon[row.key]" />
+                      :min="row.min" max="5" step="0.001" v-model="edited.carbon[row.key]" :disabled="saving" />
                     {{ row.unit }}
                   </label>
                   <span v-if="unlocked && wasValue('carbon', row.key) !== null" class="stepper-was">{{ t('adminUi.machineSettings.was', { value: wasValue('carbon', row.key) }) }}</span>
@@ -246,7 +246,8 @@ async function save(part) {
     const draft = clone(edited.value)
     showToast(t('adminUi.machineSettings.saved'))
     await load()
-    // X42: keep the other section's unsaved draft (and any edits made during the save).
+    // X42: keep the other section's unsaved draft. Inputs are disabled while saving (X56), so the
+    // draft cannot change between the copy above and this reconciliation.
     edited.value = draftAfterSave(part, saved.value, draft, target)
     if (part === 'carbon') unlocked.value = false
     emit('saved')

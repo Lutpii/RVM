@@ -395,6 +395,28 @@ class CashOutCreateTest extends TestCase
         $this->assertSame('invalid_destination', $code);
     }
 
+    // C50/X59: a rate saved while create waits must be seen; the old settings_version is then stale.
+    public function test_settings_saved_during_lock_wait_reject_the_old_version(): void
+    {
+        $code = $this->afterStaleSnapshot(
+            fn ($peer) => $peer->table('app_settings')->where('key', 'cash_out')->update(['version' => 2]),
+            fn () => $this->cashOutError(fn () => app(CashOutService::class)->create($this->user, $this->input())),
+        );
+        $this->assertSame('settings_changed', $code);
+    }
+
+    public function test_cash_out_closed_during_lock_wait_is_closed(): void
+    {
+        $this->app->detectEnvironment(fn () => 'production');
+        $closed = AppSetting::findOrFail('cash_out')->value;
+        $closed['confirmed'] = false;
+        $code = $this->afterStaleSnapshot(
+            fn ($peer) => $peer->table('app_settings')->where('key', 'cash_out')->update(['value' => json_encode($closed), 'version' => 2]),
+            fn () => $this->cashOutError(fn () => app(CashOutService::class)->create($this->user, $this->input())),
+        );
+        $this->assertSame('closed', $code);
+    }
+
     public function test_delete_user_sees_request_committed_during_lock_wait(): void
     {
         $code = $this->afterStaleSnapshot(
