@@ -734,3 +734,10 @@ No code changed since 3e77387 (backend 585, frontend 525).
   only surface there. Residual impact if one ever slipped through: an unclassified legacy-style row (no
   money was ever sent for legacy cash redeems) until the re-count classifies it. I am asking Adi whether
   this closes X70 or needs another round.
+
+## [Adi] 2026-11-29 21:25 (recorded by Claude)
+
+- **Ruling on X70/X73: closed.** The runbook drain in `rollout.md` §3 step 5 (6 minutes after Live,
+  `CLUSTER_TIDB_TRX` check, count = 0 before reopening, next-day re-count) is enough. Residual risk
+  accepted: a legacy-style cash row (no money ever sent) left unclassified until the next-day count.
+- Next: one fresh Codex session reviews only the high-risk parts before any real-money deploy.
