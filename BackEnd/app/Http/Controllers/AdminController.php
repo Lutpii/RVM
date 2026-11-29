@@ -20,6 +20,9 @@ use App\Mail\BinCollectionRequested;
 use App\Mail\FormalReportGenerated;
 use App\Services\FormalReportService;
 use App\Services\CashOut\CashOutSettings;
+use App\Services\CashOut\CashOutService;
+use App\Services\CashOut\CashOutException;
+use App\Services\CashOut\PayoutDestination;
 use App\Services\CompactorSettingsService;
 use App\Services\DetectionCaptureStorage;
 use App\Services\PlatformSettingsService;
@@ -277,8 +280,13 @@ class AdminController extends Controller
     {
         $user = User::find($id);
         if (!$user) return response()->json(['success' => false, 'message' => __('messages.user_not_found')], 404);
-        $this->log($request->user(), 'delete_user', 'user', $id, "Deleted user: {$user->name}", [], ['deleteUser', ['name' => $user->name]]);
-        $user->delete();
+        try {
+            app(CashOutService::class)->deleteUser($user, function (User $locked) use ($request, $id) {
+                $this->log($request->user(), 'delete_user', 'user', $id, "Deleted user: {$locked->name}", [], ['deleteUser', ['name' => $locked->name]]);
+            });
+        } catch (CashOutException $e) {
+            return response()->json(array_merge(['success' => false, 'code' => $e->errorCode, 'message' => $e->getMessage()], $e->payload), $e->httpStatus);
+        }
         return response()->json(['success' => true, 'message' => __('messages.user_deleted')]);
     }
 
@@ -1265,9 +1273,9 @@ class AdminController extends Controller
         return $export->download('Redemption history', 'rvm_redemptions', [],
             ['Date', 'User', 'User ID', 'Reward', 'Points spent', 'Cash (RM)', 'E-wallet', 'E-wallet account', 'Voucher code', 'Voucher used'],
             $redemptions->map(fn ($r) => [
-                $r->created_at?->format('Y-m-d H:i'), $r->user?->name, $this->displayUserId($r->user),
+                $r->created_at?->format('Y-m-d H:i'), $r->user?->name ?? $r->user_name_snapshot, $this->displayUserId($r->user),
                 $r->reward_name, (int) $r->points_spent, $r->cash_amount_rm,
-                $r->ewallet_provider, $r->ewallet_account, $r->voucher_code,
+                $r->ewallet_provider, $this->maskedCashAccount($r), $r->voucher_code,
                 $r->used_at?->format('Y-m-d H:i') ?? 'Not yet',
             ]));
     }
@@ -1275,10 +1283,21 @@ class AdminController extends Controller
     public function redemptions(Request $request): JsonResponse
     {
         $redemptions = RewardRedemption::with('user')
+            ->whereNull('ewallet_provider')
             ->orderByDesc('created_at')
             ->paginate($this->resolvePerPage($request));
 
         return response()->json(['success' => true, 'redemptions' => $redemptions]);
+    }
+
+    private function maskedCashAccount(RewardRedemption $r): ?string
+    {
+        if (!$r->isCashOut()) return $r->ewallet_account;
+        try {
+            return PayoutDestination::fromInput($r->destination_type ?? 'ewallet', $r->bank_code ?? $r->ewallet_provider, (string) $r->ewallet_account)->masked();
+        } catch (\InvalidArgumentException) {
+            return '•••• ' . mb_substr((string) $r->ewallet_account, -4);
+        }
     }
 
     // Marks a voucher as handed over, so the same QR can't be used twice.

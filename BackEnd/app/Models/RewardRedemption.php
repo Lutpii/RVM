@@ -26,4 +26,6 @@ class RewardRedemption extends Model
 
     public function user()      { return $this->belongsTo(User::class); }
     public function rewardItem(){ return $this->belongsTo(RewardItem::class); }
+    public function claimedBy() { return $this->belongsTo(User::class, 'claimed_by'); }
+    public function notifications() { return $this->hasMany(CashOutNotification::class, 'redemption_id'); }
 }

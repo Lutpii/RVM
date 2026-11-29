@@ -3,16 +3,31 @@
 namespace App\Services\CashOut;
 
 use App\Models\PointsHistory;
+use App\Models\AdminLog;
+use App\Models\CashOutAction;
 use App\Models\RewardRedemption;
 use App\Models\User;
 use App\Models\UserPayoutAccount;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 class CashOutService
 {
+    // All entries are manual-only. Flagged processing requests can only use resolve (X19).
+    private const ADMIN_TRANSITIONS = [
+        'claim' => ['pending', false],
+        'release' => ['processing', false],
+        'needs_check' => ['processing', false],
+        'paid' => ['processing', false],
+        'reject' => ['pending', false],
+        'resolve' => ['processing', true],
+    ];
+
     public function __construct(private CashOutSettings $settings, private CashOutNotifier $notifier) {}
 
     public function create(User $user, array $input): RewardRedemption
@@ -121,6 +136,182 @@ class CashOutService
     public function history(User $user): Collection
     {
         return RewardRedemption::cashOut()->where('user_id', $user->id)->orderByDesc('created_at')->orderByDesc('id')->get();
+    }
+
+    public function claim(RewardRedemption $r, User $admin, string $actionId): array
+    {
+        return $this->adminAction($r, $admin, $actionId, 'claim', []);
+    }
+
+    public function release(RewardRedemption $r, User $admin, string $actionId, string $claimToken): array
+    {
+        return $this->adminAction($r, $admin, $actionId, 'release', ['claim_token' => $claimToken]);
+    }
+
+    public function markNeedsCheck(RewardRedemption $r, User $admin, string $actionId, string $claimToken, ?string $note): array
+    {
+        return $this->adminAction($r, $admin, $actionId, 'needs_check', ['claim_token' => $claimToken, 'note' => $note === null ? null : trim($note)]);
+    }
+
+    public function markPaid(RewardRedemption $r, User $admin, string $actionId, string $claimToken, string $reference): array
+    {
+        return $this->adminAction($r, $admin, $actionId, 'paid', ['claim_token' => $claimToken, 'reference' => trim($reference)]);
+    }
+
+    public function reject(RewardRedemption $r, User $admin, string $actionId, string $reasonCode, ?string $reasonText): array
+    {
+        return $this->adminAction($r, $admin, $actionId, 'reject', ['reason_code' => $reasonCode,
+            'reason_text' => $reasonText === null ? null : trim($reasonText)]);
+    }
+
+    public function resolve(RewardRedemption $r, User $admin, string $actionId, string $claimToken, string $resolution, ?string $reference): array
+    {
+        return $this->adminAction($r, $admin, $actionId, 'resolve', ['claim_token' => $claimToken,
+            'resolution' => $resolution, 'reference' => $reference === null ? null : trim($reference)]);
+    }
+
+    public function deleteUser(User $user, ?callable $beforeDelete = null): void
+    {
+        DB::transaction(function () use ($user, $beforeDelete) {
+            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ($this->active($locked)) {
+                throw new CashOutException('active_exists', messageKey: 'messages.cash_out_delete_active');
+            }
+            if ($beforeDelete) {
+                $beforeDelete($locked);
+            }
+            $locked->delete();
+        });
+    }
+
+    private function adminAction(RewardRedemption $original, User $admin, string $actionId, string $action, array $payload): array
+    {
+        abort_unless($admin->role === 'admin', 403);
+        $hash = hash('sha256', json_encode([$original->id, $admin->id, $action, $payload], JSON_THROW_ON_ERROR));
+        try {
+            return DB::transaction(function () use ($original, $admin, $actionId, $action, $payload, $hash) {
+                // Owner identity is immutable; deletion is serialised on this same user row.
+                $owner = $original->user_id === null ? null : User::whereKey($original->user_id)->lockForUpdate()->first();
+                $r = RewardRedemption::cashOut()->whereKey($original->id)->lockForUpdate()->firstOrFail();
+                $previous = CashOutAction::where('action_id', $actionId)->lockForUpdate()->first();
+                if ($previous) {
+                    if (!hash_equals($previous->payload_hash, $hash)) {
+                        throw new CashOutException('operation_conflict', 409);
+                    }
+
+                    return $previous->result;
+                }
+                Validator::make(['action_id' => $actionId], ['action_id' => 'required|uuid'])->validate();
+                [$from, $flag] = self::ADMIN_TRANSITIONS[$action];
+                if ($r->payout_method !== 'manual' || $r->payout_status !== $from || $r->needs_reconciliation !== $flag) {
+                    $this->invalidState($r);
+                }
+                if (in_array($action, ['release', 'needs_check', 'paid', 'resolve'], true)) {
+                    $token = $payload['claim_token'];
+                    if (!$token || !$r->claim_token || !hash_equals($r->claim_token, $token) || (int) $r->claimed_by !== $admin->id) {
+                        throw new CashOutException('stale_claim', 409);
+                    }
+                }
+                if ($action === 'resolve') {
+                    Validator::make($payload, ['resolution' => 'required|in:paid,release'])->validate();
+                }
+                $event = null;
+                if ($action === 'claim') {
+                    $r->fill(['payout_status' => 'processing', 'claimed_by' => $admin->id,
+                        'claimed_at' => now(), 'claim_token' => (string) Str::uuid()]);
+                } elseif ($action === 'needs_check') {
+                    Validator::make($payload, ['note' => 'nullable|string|max:2000'])->validate();
+                    $r->fill(['needs_reconciliation' => true, 'reconciliation_note' => $payload['note']]);
+                } elseif ($action === 'release' || ($action === 'resolve' && $payload['resolution'] === 'release')) {
+                    $r->fill(['payout_status' => 'pending', 'claimed_by' => null, 'claimed_at' => null,
+                        'claim_token' => null, 'needs_reconciliation' => false, 'reconciliation_note' => null]);
+                } elseif ($action === 'paid' || ($action === 'resolve' && $payload['resolution'] === 'paid')) {
+                    Validator::make($payload, ['reference' => 'required|string|max:255'])->validate();
+                    $r->fill(['payout_status' => 'paid', 'payout_reference' => $payload['reference'], 'paid_at' => now(),
+                        'paid_by' => $admin->id, 'needs_reconciliation' => false]);
+                    $event = 'paid';
+                } elseif ($action === 'reject') {
+                    Validator::make($payload, ['reason_code' => 'required|in:not_registered,name_mismatch,other',
+                        'reason_text' => 'nullable|required_if:reason_code,other|string|max:255'])->validate();
+                    if (!$owner || (int) $r->user_id !== $owner->id || $r->refunded_at || $r->refund_points_history_id) {
+                        $this->invalidState($r);
+                    }
+                    $owner->increment('total_points', $r->points_spent);
+                    $history = PointsHistory::create(['user_id' => $owner->id, 'type' => 'refund',
+                        'points_change' => $r->points_spent, 'balance_after' => $owner->total_points,
+                        'description' => __('messages.cash_out_refund', ['points' => $r->points_spent])]);
+                    $r->fill(['payout_status' => 'rejected', 'reject_reason' => $payload['reason_code'] === 'other' ? $payload['reason_text'] : $payload['reason_code'],
+                        'refunded_at' => now(), 'refund_points_history_id' => $history->id]);
+                    $event = 'rejected';
+                }
+                $r->save();
+                $result = ['id' => $r->id, 'status' => $r->payout_status,
+                    'claim_token' => $r->payout_status === 'processing' ? $r->claim_token : null,
+                    'needs_reconciliation' => $r->needs_reconciliation, 'payout_reference' => $r->payout_reference,
+                    'reject_reason' => $r->reject_reason, 'paid_at' => $r->paid_at?->toIso8601String(),
+                    'refunded_points' => $event === 'rejected' ? (int) $r->points_spent : 0];
+                $record = CashOutAction::create(['redemption_id' => $r->id, 'action' => $action, 'action_id' => $actionId,
+                    'payload_hash' => $hash, 'claim_token' => $payload['claim_token'] ?? $r->claim_token,
+                    'actor_id' => $admin->id, 'result' => $result]);
+                $auditPayload = $payload;
+                unset($auditPayload['claim_token']);
+                AdminLog::create(['admin_id' => $admin->id, 'action' => 'cash_out_' . $action,
+                    'target_type' => 'reward_redemption', 'target_id' => $r->id,
+                    'details' => json_encode(['message' => 'Cash-out ' . $action, 'action_id' => $actionId,
+                        'payload' => $auditPayload, 'status' => $r->payout_status], JSON_THROW_ON_ERROR)]);
+                if ($event) {
+                    $this->notifier->queueFor($r, $event);
+                }
+
+                return $record->fresh()->result;
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            // A globally reused action ID racing on another request must roll back its mutation.
+            if (CashOutAction::where('action_id', $actionId)->exists()) {
+                throw new CashOutException('operation_conflict', 409);
+            }
+            throw $e;
+        }
+    }
+
+    private function invalidState(RewardRedemption $r): never
+    {
+        throw new CashOutException('invalid_state', 409, ['current_status' => $r->payout_status]);
+    }
+
+    public function adminQueue(string $status, int $perPage = 20): LengthAwarePaginator
+    {
+        $query = RewardRedemption::cashOut()->where('provenance', 'live')->with(['user:id,name', 'claimedBy:id,name', 'notifications']);
+        match ($status) {
+            'awaiting' => $query->where('payout_status', 'pending'),
+            'in_transfer' => $query->where('payout_status', 'processing')->where('needs_reconciliation', false),
+            'needs_check' => $query->where('payout_status', 'processing')->where('needs_reconciliation', true),
+            default => $query->where('payout_status', $status),
+        };
+        $query->orderBy('created_at', $status === 'awaiting' ? 'asc' : 'desc')->orderBy('id', $status === 'awaiting' ? 'asc' : 'desc');
+
+        return $query->paginate($perPage);
+    }
+
+    public function adminSummary(): array
+    {
+        $live = RewardRedemption::cashOut()->where('provenance', 'live');
+        $waiting = (clone $live)->where('payout_status', 'pending');
+        $month = now('Asia/Kuala_Lumpur')->startOfMonth();
+        $paid = (clone $live)->where('payout_status', 'paid')->where('paid_at', '>=', $month)->where('paid_at', '<', $month->copy()->addMonth());
+        $overdue = 0;
+        $now = now('Asia/Kuala_Lumpur');
+        (clone $live)->whereIn('payout_status', ['pending', 'processing'])->select('id', 'created_at')
+            ->chunkById(200, function ($rows) use (&$overdue, $now) {
+                foreach ($rows as $row) {
+                    if ($now->gt(DueDate::for($row->created_at))) {
+                        $overdue++;
+                    }
+                }
+            });
+
+        return ['waiting_count' => (clone $waiting)->count(), 'waiting_sen' => (int) (clone $waiting)->sum('amount_sen'),
+            'paid_month_count' => (clone $paid)->count(), 'paid_month_sen' => (int) (clone $paid)->sum('amount_sen'), 'overdue_count' => $overdue];
     }
 
     private function active(User $user): ?RewardRedemption

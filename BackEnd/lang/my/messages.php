@@ -116,4 +116,9 @@ return [
     'cash_out_invalid_bank_account' => 'Masukkan nombor akaun bank dengan 6 hingga 20 digit.',
     'cash_out_unknown_provider' => 'Pilih e-dompet atau bank yang disokong.',
     'cash_out_invalid_destination' => 'Pilih destinasi pembayaran yang sah daripada akaun anda sendiri.',
+    'cash_out_stale_claim' => 'Tuntutan pindahan ini tidak lagi sah. Muat semula permintaan.',
+    'cash_out_invalid_state' => 'Tindakan ini tidak tersedia untuk status pengeluaran tunai semasa.',
+    'cash_out_delete_active' => 'Akaun ini mempunyai pengeluaran tunai aktif dan belum boleh dipadamkan.',
+    'cash_out_refund' => ':points mata dikembalikan selepas permintaan pengeluaran tunai ditolak.',
+    'account_delete_own_account_only' => 'Pemadaman akaun hanya boleh dibuat dari akaun anda sendiri, bukan kiosk yang dikongsi.',
 ];

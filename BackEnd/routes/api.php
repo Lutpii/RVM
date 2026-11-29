@@ -10,6 +10,7 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\QrController;
 use App\Http\Controllers\RewardController;
 use App\Http\Controllers\CashOutController;
+use App\Http\Controllers\Admin\CashOutAdminController;
 
 /*
 |--------------------------------------------------------------------------
@@ -183,6 +184,14 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
         Route::put('/cash-redeem-settings', [AdminController::class, 'updateCashRedeemSettings']);
         Route::get('/cash-out-settings', [AdminController::class, 'getCashOutSettings']);
         Route::put('/cash-out-settings', [AdminController::class, 'updateCashOutSettings']);
+        Route::get('/cash-outs', [CashOutAdminController::class, 'index']);
+        Route::get('/cash-outs/{id}', [CashOutAdminController::class, 'show'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/claim', [CashOutAdminController::class, 'claim'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/release', [CashOutAdminController::class, 'release'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/needs-check', [CashOutAdminController::class, 'needsCheck'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/resolve', [CashOutAdminController::class, 'resolve'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/paid', [CashOutAdminController::class, 'paid'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/reject', [CashOutAdminController::class, 'reject'])->whereNumber('id');
         Route::get('/compactor-settings', [AdminController::class, 'getCompactorSettings']);
         Route::put('/compactor-settings', [AdminController::class, 'updateCompactorSettings']);
         Route::get('/reward-items', [AdminController::class, 'rewardItems']);
