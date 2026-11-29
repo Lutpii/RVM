@@ -823,3 +823,89 @@ Suites: backend 590 passed (4204 assertions); frontend unchanged (525).
 - **X90 (Suggestion, verification):** Executed the exact fingerprint SELECT extracted from `rollout.md` in an in-memory SQLite fixture: before = `(ledger_rows=1, ledger_sum=0, balance_sum=1000, user_rows=1, redemption_rows=0)`; after inserting an older-dated +15 ledger entry and crediting its user = `(2,15,1015,1,0)`. The comparison differed, as required to block restore. This verifies the reported credit's arithmetic/query behavior, not TiDB execution or a live backup/restore. No PHP tests were rerun, as requested; no application code changed since fb0888f. Only this entry was appended, preserving all earlier discussion bytes. No other file edits, staging, commits, production writes or deployment; the pre-existing untracked `BackEnd/storage/cacert.pem` is untouched.
 
 - **X91 (Suggestion, verdict): Ready for a real-money deploy following Adi's approved rollout runbook.** X84/X78 is closed; X77 and X79 remain closed. No outstanding blocker remains from this high-risk review. This verdict authorizes no tool action here and does not claim that production migration checks, fingerprint capture/comparison or the scheduled live RM 1 checks have already passed.
+
+
+## [Codex] 2026-11-29 23:03 Task 1
+
+- **X92 (Suggestion, Task 1):** Changed `FrontEnd/src/utils/payout.js` and `payout.test.js`: exact RM parsing, ordered validation and valid-only RM5/RM10/All shortcuts. Standard `cd FrontEnd; npx vitest run src/utils/payout.test.js` is blocked by esbuild spawn EPERM. Scratch runner (native config, threads, esbuild disabled, optional net-use probe unavailable) observed RED 23 failures, then GREEN 45/45. Full frontend scratch suite: see task1-suite.log. Ruling: retain exact fixed amounts and hide non-unit chips per plan; the displayed value always equals the server amount. Bash helpers also fail CreateFileMapping Win32 error 5; equivalent Python briefs/ledger retained in ignored .superpowers/sdd/ui-polish-plan. Current branch preserved; no stage/commit; review gates will be recorded without stopping per Adi.
+
+
+## [Codex] 2026-11-29 23:05 Task 2
+
+- **X93 (Suggestion, Task 2 / gate A recorded):** Changed `FrontEnd/src/components/cashout/CashOutForm.vue`, `FrontEnd/src/locales/cashOut.js`, `FrontEnd/src/locales/cashOutLocales.test.js`. Locale tests RED 3 missing-language failures, then scratch full frontend GREEN 544/544 (83 files); Task 1 full suite was 541/541. Added labelled decimal input, inline translated validation, valid shortcuts, below-min disabled state, and revalidation after settings_changed. Operation IDs still renew on amount/destination edits. Active status now targets /cash-out#cash-out-history for Task 5. Standard `cd FrontEnd; npx vitest run` and `npm run build` both fail before compilation: spawn EPERM. Gate A recorded without pausing; Claude review/commit remains pending. No .git writes.
+
+
+## [Codex] 2026-11-29 23:06 Task 3
+
+- **X94 (Suggestion, Task 3):** Changed `FrontEnd/src/components/cashout/ProviderLogo.vue`; added `ProviderLogo.test.js`. All providers now render a square size (default 40), white tile with border/radius, centred 78% logo; Boost remains red and banks use PhBank. No callers changed: existing numeric sizes remain valid square sizes within their flex rows. Ruling: use server-render tests (no DOM mounting, no new dependency) to prove the requested TDD for this visual task; cost is no browser layout measurement. RED 3/3, scratch full frontend GREEN 547/547 (84 files). `cd FrontEnd; npm run build` blocked before compilation by spawn EPERM. Browserslist also reports outdated bundled browser data; dependencies left untouched.
+
+
+## [Codex] 2026-11-29 23:07 Task 4
+
+- **X95 (Suggestion, Task 4):** Added `FrontEnd/src/utils/cashOutNotice.js` and `cashOutNotice.test.js`: per-user seen map, newest settled live result, status-change detection, merge on markSeen and storage-failure handling. RED missing module observed before implementation; scratch full frontend GREEN 554/554 (85 files). Standard Vitest remains blocked by the already reproduced spawn EPERM. Ruling: resolve the default localStorage property inside try rather than in a default parameter; otherwise a throwing property getter escapes before the function can catch it. Cost: none to callers; both injected storage and ordinary calls retain the specified behavior.
+
+
+## [Codex] 2026-11-29 23:10 Task 5
+
+- **X96 (Suggestion, Task 5 / gate B recorded):** Added `CashOutView.vue`, `CashOutHomeCard.vue`, `utils/accountViews.js` and route/account-view/kiosk tests. Changed `router/index.js`, `services/api.js`, `DashboardView.vue`, `RewardsView.vue`, `UserSettingsView.vue`, `locales/cashOut.js`, `locales/index.js`, `locales/id.js` (under FrontEnd/src). /cash-out is authenticated, owns form/status/history, and marks loaded settled history seen. Home and Account show unseen results/dots; Rewards previews value from cash-out config. Both old account query links replace to /cash-out; removed embedded cash-out views. Kiosk guards skip cash-out reads and the page explains own-account-only. RED: missing route/helper/kiosk accessor, then scratch full frontend GREEN 561/561 (88 files). `cd FrontEnd; npm run build` remains blocked before compilation by spawn EPERM. Gate B recorded; localhost visual review and commits remain for Claude. Ruling: new Rewards value uses config.settings and whole conversion units, with no numeric fallback while loading; cost is no value preview if config cannot load. Fixed non-ASCII punctuation corrupted by PowerShell stdin encoding in the new helper copy; existing discussion bytes preserved.
+
+
+## [Codex] 2026-11-29 23:12 Task 6
+
+- **X97 (Suggestion, Task 6):** Changed `FrontEnd/src/App.vue`, `locales/index.js`, `locales/id.js`; added `components/ToastNotice.vue`, `ToastNotice.test.js`, `utils/toast.js`, `toast.test.js` under FrontEnd/src. SVG success/error icons, status/alert roles, 44px dismiss, translated close, readable themed tints, 12px radius, safe-area/nav clearance, desktop max-width and reduced motion are implemented. Auto-hide is 4000ms with timer replacement and cancellation on dismiss/unmount. RED missing units before implementation; scratch full frontend GREEN 569/569 (90 files). `cd FrontEnd; npm run build` still fails before compilation: spawn EPERM. Ruling: extract the toast state and template for direct fake-timer/server-render tests while keeping styles in App.vue; cost is two small production files beyond the plan file list, with no component-mount dependency. Task 5 fallback programmatic build also reaches vite:define and fails spawn EPERM; no successful build is claimed.
+
+
+## [Codex] 2026-11-29 23:17 Task 7
+
+- **X98 (Suggestion, Task 7 / gate C recorded):** Changed `BackEnd/app/Services/CashOut/CashOutNotifier.php`, `BackEnd/app/Http/Controllers/Admin/CashOutAdminController.php`, `BackEnd/tests/Feature/CashOut/CashOutNotificationTest.php`, and FrontEnd `components/admin/cashout/CashOutDetailSheet.vue`, `locales/adminCashOut.js`, `locales/adminCashOutLocales.test.js`, `utils/admin/cashOutNotifications.js`, `cashOutNotifications.test.js`. Log mailer now queues no email step; queue/detail expose email_enabled; detail and paid toast show not-active for disabled email, including old sent rows. Backend specified focused tests RED 2 failures then GREEN 2 tests/21 assertions; frontend locale RED 3 and label-helper RED 1, then scratch full frontend GREEN 573/573 (90 files). Standard npx vitest run still fails spawn EPERM. `php vendor/phpunit/phpunit/phpunit --do-not-cache-result --filter CashOut` is running; final note will record its terminal result. Gate C recorded without stopping; Claude full backend suite, visual audit and commit remain pending. PHP lint passes; all ten changed Vue files compile with compiler-sfc. Ruling: add a label selector to the existing notification utility so the flag behavior is directly testable, including the paid-toast email label; cost is one small utility export. No money paths or migrations changed.
+
+
+## [Codex] 2026-11-29 23:26 Final implementation note
+
+- **X99 (Suggestion, final verification):** Tasks 1-7 implemented in order on `feat/cashout-ui-polish`; gates A/B/C recorded, not paused. Final fresh-context review found six Important issues; all fixed in one RED/GREEN pass: dismiss only the visible result, scroll/focus history, return status to Account, refresh the full allowance after settings changes, delegate ordinary Admin toasts to the App provider, and fix local contrast. Reduced-motion history loading and the 768px toast/nav overlap were regraded Important under the explicit UI constraints and fixed with failing CSS-evaluation tests. No money-path edits, migrations, design/plan edits, staging or commits. The pre-existing `BackEnd/storage/cacert.pem` is untouched.
+- **X100 (Suggestion, last results):** Standard `cd FrontEnd; npx vitest run`: **exit 1, spawn EPERM before test collection**. Standard `npm run build`: **exit 1, spawn EPERM loading Vite config**. Scratch fallback command from FrontEnd: `node --import ../.superpowers/sdd/ui-polish-plan/sandbox-preload.mjs node_modules/vitest/vitest.mjs run --config ../.superpowers/sdd/ui-polish-plan/vitest.config.mjs --configLoader native`: **PASS, 585 tests / 93 files, 23.91s, exit 0**. It uses Vue plugin/native config/threads, disables esbuild, and reports Vite's optional `net use` drive probe unavailable; it does not bypass assertions. Browserslist warns that its browser database is old. `node .superpowers/sdd/ui-polish-plan/compile-vue.mjs`: all **12 changed Vue scripts/templates/styles compile**; this is not a production build. Both changed backend production files pass PHP lint. `git diff --check`: clean.
+- **X101 (Suggestion, backend/environment):** The requested `cd BackEnd; php vendor/phpunit/phpunit/phpunit --do-not-cache-result --filter CashOut` initially ran 159 tests / 1055 assertions with one environment error, `CashOutAdminTest::test_export_masks_cash_accounts` (`tempnam()` fell back outside writable temp). With process-local TMP/TEMP set to the existing `BackEnd/storage/framework/testing`, that export test passed 1 test / 7 assertions; the full identical CashOut command then **PASS: 159 tests / 1059 assertions, 3m56.838s, exit 0**. Focused new Task 7 tests had already passed 2 / 21. No persistent environment or test configuration changed.
+- **X102 (Suggestion, rulings and limits):** Rulings: current checkout/no commits/no gate stops follow Adi; Python/PowerShell bookkeeping replaces bash helpers denied Win32 error 5; exact RM5/RM10 chips hide non-unit values; storage default resolves inside try; SSR tests add no DOM-mount dependency; Rewards preview uses config whole units with no rate fallback; toast state/markup extraction and an existing notification utility selector make behavior testable; full settings refresh adds a read and blocks stale reconfirmation on read failure; Home dismiss affects only its visible result; ordinary Admin messages share the App toast while actionable Undo retains its contract; desktop toast starts at769 to match existing nav. Historical email retries and app-wide auth/localStorage hardening stay outside this task. Browser layouts, screen-reader output and successful production bundling remain UNVERIFIED; Claude still owns those gate checks and any commit. Two minor review findings are deferred: nested main landmark in CashOutView, and shortcut group naming via the input rather than its label. The ignored execution workspace is retained because no commits can preserve its evidence.
+- **X103 (Suggestion, complete changed-file inventory):** 41 deliverable files below (including this append-only discussion). Logs, task briefs, runner and review evidence are retained under `.superpowers/sdd/ui-polish-plan/`; `scratch-files.txt` there lists every retained scratch file, plus `.superpowers/sdd/.gitignore`.
+
+- `BackEnd/app/Http/Controllers/Admin/CashOutAdminController.php`
+- `BackEnd/app/Services/CashOut/CashOutNotifier.php`
+- `BackEnd/tests/Feature/CashOut/CashOutNotificationTest.php`
+- `FrontEnd/src/App.vue`
+- `FrontEnd/src/components/ToastNotice.test.js`
+- `FrontEnd/src/components/ToastNotice.vue`
+- `FrontEnd/src/components/admin/cashout/CashOutDetailSheet.vue`
+- `FrontEnd/src/components/cashout/CashOutForm.vue`
+- `FrontEnd/src/components/cashout/CashOutHistoryList.vue`
+- `FrontEnd/src/components/cashout/CashOutHomeCard.vue`
+- `FrontEnd/src/components/cashout/ProviderLogo.test.js`
+- `FrontEnd/src/components/cashout/ProviderLogo.vue`
+- `FrontEnd/src/components/cashout/cashOutAccessibility.test.js`
+- `FrontEnd/src/locales/adminCashOut.js`
+- `FrontEnd/src/locales/adminCashOutLocales.test.js`
+- `FrontEnd/src/locales/cashOut.js`
+- `FrontEnd/src/locales/cashOutLocales.test.js`
+- `FrontEnd/src/locales/id.js`
+- `FrontEnd/src/locales/index.js`
+- `FrontEnd/src/router/cashOutRoute.test.js`
+- `FrontEnd/src/router/index.js`
+- `FrontEnd/src/services/api.js`
+- `FrontEnd/src/services/cashOutKiosk.test.js`
+- `FrontEnd/src/utils/accountViews.js`
+- `FrontEnd/src/utils/accountViews.test.js`
+- `FrontEnd/src/utils/admin/cashOutNotifications.js`
+- `FrontEnd/src/utils/admin/cashOutNotifications.test.js`
+- `FrontEnd/src/utils/cashOutNotice.js`
+- `FrontEnd/src/utils/cashOutNotice.test.js`
+- `FrontEnd/src/utils/payout.js`
+- `FrontEnd/src/utils/payout.test.js`
+- `FrontEnd/src/utils/toast.js`
+- `FrontEnd/src/utils/toast.test.js`
+- `FrontEnd/src/views/AdminToast.test.js`
+- `FrontEnd/src/views/AdminView.vue`
+- `FrontEnd/src/views/CashOutNavigation.test.js`
+- `FrontEnd/src/views/CashOutView.vue`
+- `FrontEnd/src/views/DashboardView.vue`
+- `FrontEnd/src/views/RewardsView.vue`
+- `FrontEnd/src/views/UserSettingsView.vue`
+- `docs/claude-codex/ewallet-cashout/discussion.md`
