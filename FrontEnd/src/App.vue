@@ -13,22 +13,21 @@
     <SessionFloat />
 
     <Transition name="toast-fade">
-      <div v-if="toastState.show" :class="['toast', toastState.type]" role="status">
-        <span class="toast-icon">{{ toastState.type === 'error' ? '⚠️' : '✅' }}</span>
-        {{ toastState.message }}
-      </div>
+      <ToastNotice v-if="toastState.show" :message="toastState.message" :type="toastState.type" @close="hideToast" />
     </Transition>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, provide, onMounted, watch } from 'vue'
+import { ref, computed, provide, onMounted, onUnmounted, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import api from '@/services/api'
 import AppNav from '@/components/AppNav.vue'
 import KioskDemoBanner from '@/components/KioskDemoBanner.vue'
 import SessionFloat from '@/components/SessionFloat.vue'
+import ToastNotice from '@/components/ToastNotice.vue'
+import { createToast } from '@/utils/toast'
 import { useLenisScroll } from '@/composables/useLenisScroll'
 import { useIdleLogout } from '@/composables/useIdleLogout'
 
@@ -41,13 +40,8 @@ useLenisScroll()
 const showAppNav = computed(() => route.meta.showAppNav === true)
 const showKioskDemo = computed(() => route.path.startsWith('/demo-kiosk/'))
 
-const toastState = ref({ show: false, message: '', type: 'success' })
-let toastTimer = null
-function showToast(message, type = 'success') {
-  toastState.value = { show: true, message, type }
-  clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => { toastState.value.show = false }, 3500)
-}
+const { toastState, showToast, hideToast } = createToast()
+onUnmounted(hideToast)
 
 useIdleLogout(showToast)
 
@@ -211,16 +205,22 @@ svg[data-material-icon="glass"] { color: #14b8a6; }
 
 /* Toast (app-wide — theme sync failures etc.) */
 .toast {
-  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 8px;
-  background: var(--bg-card); border: 1px solid var(--border);
-  border-left: 4px solid var(--accent-green);
-  color: var(--text-primary); padding: 12px 18px;
-  border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.35);
-  font-size: 13.5px; z-index: 1100; max-width: 90vw;
+  position: fixed; bottom: calc(84px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px;
+  background: linear-gradient(rgba(22,163,74,.10), rgba(22,163,74,.10)), var(--bg-card);
+  border: 1px solid #15803d;
+  color: #14532d; padding: 8px 8px 8px 16px;
+  border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,.12);
+  font-size: 14px; z-index: 1100; width: max-content; max-width: min(92vw, 440px);
 }
-.toast.error { border-left-color: var(--accent-red); }
-.toast-icon { font-size: 14px; flex-shrink: 0; }
+.toast.error { background: linear-gradient(rgba(220,38,38,.10), rgba(220,38,38,.10)), var(--bg-card); border-color: #b91c1c; color: #7f1d1d; }
+.toast-icon { flex-shrink: 0; }
+.toast-message { overflow-wrap: anywhere; min-width: 0; }
+.toast-close { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.toast-close:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+[data-theme="dark"] .toast { color: #bbf7d0; border-color: #4ade80; }
+[data-theme="dark"] .toast.error { color: #fecaca; border-color: #f87171; }
+@media (min-width: 769px) { .toast { bottom: 24px; } }
 .toast-fade-enter-active, .toast-fade-leave-active { transition: opacity 0.2s, transform 0.2s; }
 .toast-fade-enter-from, .toast-fade-leave-to { opacity: 0; transform: translate(-50%, 8px); }
 @media (prefers-reduced-motion: reduce) {
