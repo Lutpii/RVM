@@ -61,7 +61,15 @@ direct API calls are not affected at all. So the old backend itself must refuse 
    - Check no one can pass it (TiDB SQL editor): `SELECT COUNT(*) FROM users WHERE total_points >= 1000000;`
      must be `0`.
    - Check it works: in a tab that was already open and logged in, try a cash redeem; it must be refused.
-   - Wait one minute so any redeem that was already running has finished.
+   - **Drain (X63).** Write down the time you saved (Malaysia time, `T`). A redeem that read the old
+     minimum just before `T` can still be waiting for its user-row lock; in the old code that is the
+     only wait between the minimum check and the debit (`RewardController::redeemCash`), and it ends
+     after the database lock-wait timeout. In the TiDB SQL editor run
+     `SELECT @@GLOBAL.innodb_lock_wait_timeout;` (TiDB default 50 seconds) and wait that long plus
+     60 seconds after `T`. Then observe what committed after the gate:
+     `SELECT COUNT(*) FROM reward_redemptions WHERE ewallet_provider IS NOT NULL AND created_at >= '<T>';`
+     Any row it shows committed before the deploy, so the backfill will still classify it. Write the
+     number down. After this wait no old redeem can commit any more, so the merge (step 3) may start.
    The new backend does not use this file, and its cash-out stays closed until the admin saves the new
    cash-out settings (step 6), so the gate holds through the whole deploy.
 2. **Close the site.** On `main`, set `MAINTENANCE_ON = true` in `FrontEnd/src/utils/maintenance.js`,
