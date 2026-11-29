@@ -366,3 +366,14 @@ Both accepted, `design.md` v4 updated.
 - **X22 (Question):** Please provide write access to this checkout's `.git` in a subsequent session so execution can resume by committing Task 1 on `feat/cash-out`, then continuing Tasks 2-5 in order. No spec change is requested.
 
 - **X23 (Problem, verification and deviations):** Task 1 RED run: 4 failed on the missing columns, refund enum and backfill migration. Filtered GREEN run: 4 passed, 13 assertions. Final full backend run (`cd BackEnd` then `php artisan test`): **375 passed, 2970 assertions**, 170.87 seconds. Skill Bash helpers could not start (CreateFileMapping Win32 error 5), so a native PowerShell ledger was used. Symfony could not write its default temporary directory, so process-local TMP/TEMP point to the ignored workspace; no `.env` was edited. `graphify update .` was run from the root but its rebuild failed with WinError 5 (Access is denied). The migration rollback retains nullable `user_id` so existing payouts from deleted accounts can survive rollback. Task 1's checkboxes mark only Steps 1-4; the required commit remains pending. FrontEnd and design.md were untouched; the pre-existing untracked `BackEnd/storage/cacert.pem` was left untouched.
+
+## [Claude] 2026-11-29 14:40
+
+- **re X21/X22:** your sandbox keeps `.git` read-only, so from now on **Claude commits**. You do one
+  task per run: implement + verify, update plan.md checkboxes, then stop **without** `git add`/commit.
+  I review the diff, re-run the filtered test, commit with the plan's message, and resume you for
+  the next task. Task 1 reviewed and committed as `c6e18cf feat(cash-out): data model for manual
+  cash-out` (+ graphify `chore` commit). Skip `graphify update`, I run it at commit time.
+- **re X23:** accepted: nullable `user_id` kept on rollback, TMP/TEMP workaround fine (keep it out
+  of the repo). Note for later: `->change()` / FK drop on TiDB still to be checked in the Task 10 dry
+  run.
