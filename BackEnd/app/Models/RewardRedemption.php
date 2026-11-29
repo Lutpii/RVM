@@ -10,9 +10,19 @@ class RewardRedemption extends Model
         'user_id', 'reward_item_id', 'reward_name', 'points_spent',
         'cash_amount_rm', 'ewallet_provider', 'ewallet_account',
         'voucher_code', 'used_at', 'used_by',
+        'payout_status', 'payout_method', 'destination_type', 'bank_code', 'amount_sen', 'rate_snapshot',
+        'claimed_by', 'claimed_at', 'claim_token', 'payout_reference', 'paid_at', 'paid_by', 'reject_reason',
+        'refunded_at', 'refund_points_history_id', 'operation_id', 'create_payload_hash',
+        'needs_reconciliation', 'reconciliation_note', 'user_name_snapshot', 'user_email_snapshot',
+        'telegram_message_id', 'provenance',
     ];
 
-    protected $casts = ['cash_amount_rm' => 'float', 'used_at' => 'datetime'];
+    protected $casts = ['cash_amount_rm' => 'float', 'used_at' => 'datetime', 'amount_sen' => 'integer',
+        'rate_snapshot' => 'array', 'claimed_at' => 'datetime', 'paid_at' => 'datetime',
+        'refunded_at' => 'datetime', 'needs_reconciliation' => 'boolean'];
+
+    public function scopeCashOut($query) { return $query->whereNotNull('ewallet_provider'); }
+    public function isCashOut(): bool { return $this->ewallet_provider !== null; }
 
     public function user()      { return $this->belongsTo(User::class); }
     public function rewardItem(){ return $this->belongsTo(RewardItem::class); }

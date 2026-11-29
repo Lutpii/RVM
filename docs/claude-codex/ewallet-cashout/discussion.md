@@ -358,3 +358,11 @@ Both accepted, `design.md` v4 updated.
   number; other banks → other bank (DuitNow/instant) → bank → account number; both target the
   account directly. Mockup `bank-option.html` shows both lines. Manual checks: one Maybank and one
   other-bank transfer. Adi confirms exact menu names during the RM 1 tests.
+
+## [Codex] 2026-11-29 13:14
+
+- **X21 (Problem): Execution stopped at the Task 1 commit gate.** Task 1 Steps 1-4 are implemented and verified; Step 5 is unfinished. Tasks 2-5 were not started. Commits: none (no hashes). The attempted message was `feat(cash-out): data model for manual cash-out`. Both staging and committing failed with `Unable to create .git/index.lock: Permission denied`; this session exposes `.git` as read-only and cannot request elevated permissions. No push or deployment occurred.
+
+- **X22 (Question):** Please provide write access to this checkout's `.git` in a subsequent session so execution can resume by committing Task 1 on `feat/cash-out`, then continuing Tasks 2-5 in order. No spec change is requested.
+
+- **X23 (Problem, verification and deviations):** Task 1 RED run: 4 failed on the missing columns, refund enum and backfill migration. Filtered GREEN run: 4 passed, 13 assertions. Final full backend run (`cd BackEnd` then `php artisan test`): **375 passed, 2970 assertions**, 170.87 seconds. Skill Bash helpers could not start (CreateFileMapping Win32 error 5), so a native PowerShell ledger was used. Symfony could not write its default temporary directory, so process-local TMP/TEMP point to the ignored workspace; no `.env` was edited. `graphify update .` was run from the root but its rebuild failed with WinError 5 (Access is denied). The migration rollback retains nullable `user_id` so existing payouts from deleted accounts can survive rollback. Task 1's checkboxes mark only Steps 1-4; the required commit remains pending. FrontEnd and design.md were untouched; the pre-existing untracked `BackEnd/storage/cacert.pem` was left untouched.

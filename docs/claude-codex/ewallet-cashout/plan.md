@@ -62,11 +62,11 @@
 - `cash_out_notifications(id, redemption_id FK, channel telegram|email, step send|edit|reply|mail, event created|paid|rejected|failed, status pending|sent|failed, attempts int, last_error text null, sent_at null, timestamps)`.
 - Model scope `RewardRedemption::scopeCashOut($q)` = `whereNotNull('ewallet_provider')`.
 
-- [ ] **Step 1: Write the failing test** `CashOutMigrationTest`:
+- [x] **Step 1: Write the failing test** `CashOutMigrationTest`:
   `test_cash_out_columns_exist` (Schema::hasColumns on all names above), `test_points_history_accepts_refund_type` (insert a `refund` row), `test_legacy_backfill_marks_old_cash_rows_paid` (seed a cash row before running the backfill migration's `up()` via `require`, assert `payout_status=paid`, `payout_reference='LEGACY'`, `provenance='legacy'`, `amount_sen = cash_amount_rm*100`, `paid_at = created_at`), `test_voucher_rows_untouched_by_backfill`.
-- [ ] **Step 2: Run** `php artisan test --filter=CashOutMigrationTest` → FAIL (missing columns).
-- [ ] **Step 3: Write the migrations and models.** Enum: `ALTER TABLE points_history MODIFY COLUMN type ENUM('earned','deducted','redeemed','refund') NOT NULL`; `down()` maps `refund` rows to `earned` first, then narrows. FK change on `user_id`: drop FK, make nullable, re-add with `nullOnDelete()`, each in its own `Schema::table` call.
-- [ ] **Step 4: Run** the test → PASS. Run the whole suite `php artisan test` → no regressions.
+- [x] **Step 2: Run** `php artisan test --filter=CashOutMigrationTest` → FAIL (missing columns).
+- [x] **Step 3: Write the migrations and models.** Enum: `ALTER TABLE points_history MODIFY COLUMN type ENUM('earned','deducted','redeemed','refund') NOT NULL`; `down()` maps `refund` rows to `earned` first, then narrows. FK change on `user_id`: drop FK, make nullable, re-add with `nullOnDelete()`, each in its own `Schema::table` call.
+- [x] **Step 4: Run** the test → PASS. Run the whole suite `php artisan test` → no regressions.
 - [ ] **Step 5: Commit** `feat(cash-out): data model for manual cash-out`.
 
 ### Task 2: Cash-out settings in the database
