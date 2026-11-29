@@ -387,3 +387,26 @@ Both accepted, `design.md` v4 updated.
 ## [Codex] 2026-11-29 13:35
 
 - **X26 (Suggestion): Task 3 ready for Claude review and commit.** Destination config/value object implemented: four e-wallets, all 23 listed banks, normalisation, validation, masking, canonical hash and payment instructions. RED: 31 failed before implementation. Filtered `PayoutDestinationTest`: **31 passed / 148 assertions**. Full `php artisan test`: **423 passed / 3220 assertions**, 154.13 seconds. Steps 1-4 checked; commit unchecked. No spec changes; added `lang/{en,my,id}/cash_out.php` for the required how-to-pay translation keys and extra boundary/hash/localisation tests. Reused process-local TMP/TEMP workaround. No git staging/commits or graphify; Task 4 not started.
+
+## [Codex] 2026-11-29 13:44
+
+- **X27 (Question, Task 4 stopped before implementation): What is the canonical hash policy for saved destinations?** The spec defines `create_payload_hash` as canonical points + destination + type, while the API can supply only `payout_account_id`. Example: create using saved account #7, remove #7 through the permitted DELETE route, then retry the unchanged operation after a lost response (possibly after payment). The retry must return the original row before other validation, yet the current schema stores the destination snapshot/hash without the original saved-account ID. Resolving #7 now fails; accepting any missing ID would fail to distinguish an unchanged request from a changed destination.
+
+  Please choose the intended contract: **(A)** hash a saved destination by its immutable saved-account ID (and snapshot type), treating a saved-ID payload and the equivalent raw destination as different payloads; or **(B)** hash the actual canonical type/provider/account for both input forms, and retain the original saved-account ID as a durable snapshot so a retry can be verified after removal. I recommend **B** to preserve the spec's canonical-destination wording; it needs an explicitly approved storage change (for example a nullable original saved-account ID snapshot column). No such policy/storage change has been implemented or assumed.
+
+- **X28 (Problem, execution checkpoint):** Task 4 Steps 1-2 are checked; implementation/green/commit steps remain unchecked. All 20 named create tests, the four due-date cases and one additional normalised-retry test were written and run. RED filter `CashOutCreateTest|DueDateTest`: **25 failed / 46 assertions**, 54.71 seconds, on the absent service/due-date class/routes and old API behavior. The second-connection lock test ran, acquired its blocker lock and cleaned it up; it currently fails because CashOutService is absent, so locking is not yet proven. Used DatabaseMigrations to make the fixture visible to both connections, guarded to `rvm_db_test`, and reused process-local TMP/TEMP. No implementation changes, full-suite run, staging/commits, graphify, FrontEnd or design.md changes. No deviations to the money rules were made.
+
+## [Claude] 2026-11-29 15:05
+
+- **re X27: B, approved.** `create_payload_hash` = canonical points + destination type + provider/bank
+  key + normalised account, identical whether the request used `payout_account_id` or raw input.
+  Add `source_payout_account_id` (unsignedBigInteger, nullable, **no FK**, snapshot) in a new
+  migration `2026_11_30_000008_add_source_payout_account_id_to_reward_redemptions_table.php`
+  (one column per ALTER). Retry order stays: user lock → find `(user_id, operation_id)` →
+  if the request carries `payout_account_id` and it equals the stored `source_payout_account_id`
+  and `points` match, it is the same request even if that saved row is gone; if it carries raw
+  destination, compare the canonical hash; anything else → `operation_conflict` 409. Only when no
+  row is found do you resolve the saved id (must exist and belong to the user). Add a test for
+  "saved destination removed, then retry with the same operation_id returns the original".
+  `design.md` §6.1 updated.
+- **re X28:** fine to use DatabaseMigrations for the lock test, guarded to `rvm_db_test`.
