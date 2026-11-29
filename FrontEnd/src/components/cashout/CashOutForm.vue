@@ -1,0 +1,274 @@
+<template>
+  <div class="cashout">
+    <div v-if="loading" class="loading" aria-busy="true"><span class="spinner" aria-hidden="true"></span></div>
+
+    <p v-else-if="loadError" class="msg" role="alert">{{ loadError }}</p>
+
+    <CashOutStatus v-else-if="mode === 'status' && result" :redemption="result" @back="finish" />
+
+    <DestinationPicker v-else-if="mode === 'add'" :ewallets="config.ewallets" :banks="config.banks"
+      :saved-count="accounts.length" @back="mode = 'form'" @use="useNew" />
+
+    <ManageDestinations v-else-if="mode === 'manage'" :accounts="accounts" @back="mode = 'form'" @changed="reloadAccounts" />
+
+    <template v-else>
+      <div class="stepper" aria-hidden="true"><i class="on"></i><i></i></div>
+      <p class="step">{{ $t('cashOut.stepOf', { n: 1 }) }}</p>
+
+      <div class="balance">
+        <small>{{ $t('cashOut.balance') }}</small>
+        <b>{{ balance.toLocaleString('en-MY') }} pts</b>
+        <small>{{ $t('cashOut.balanceRm', { rm: rm(balanceSen) }) }} · {{ $t('cashOut.rate', { points: settings.points_per_unit, rm: Number(settings.rm_per_unit).toFixed(2) }) }}</small>
+      </div>
+
+      <p v-if="!config.open" class="block" role="status"><PhLock :size="18" aria-hidden="true" /> {{ $t('cashOut.closed') }}</p>
+      <p v-else-if="config.active" class="block" role="status">
+        <PhHourglassMedium :size="18" aria-hidden="true" /> {{ $t('cashOut.activeExists') }}
+      </p>
+      <button v-if="config.open && config.active" type="button" class="secondary" @click="router.push({ query: { ...route.query, view: 'history' } })">
+        {{ $t('cashOut.seeStatus') }}
+      </button>
+
+      <template v-else>
+        <p class="limit">{{ $t('cashOut.dailyLimit', { max: rm(settings.daily_max_sen), left: rm(config.remaining_today_sen) }) }}</p>
+
+        <p class="label" id="co-amount">{{ $t('cashOut.howMuch') }}</p>
+        <div class="chips" role="group" aria-labelledby="co-amount">
+          <button v-for="(c, i) in chips" :key="c.key" type="button" :class="['chip', { on: chipIndex === i }]"
+            :aria-pressed="chipIndex === i" :disabled="c.disabled" @click="chipIndex = i">
+            {{ c.key === 'all' ? $t('cashOut.allAmount', { rm: rm(c.sen) }) : c.label }}
+          </button>
+        </div>
+        <p v-if="chosen" class="amount" aria-live="polite"><b>RM {{ rm(chosen.sen) }}</b> <span>{{ $t('cashOut.equalsPoints', { points: chosen.points.toLocaleString('en-MY') }) }}</span></p>
+        <p class="help">{{ $t('cashOut.minimum', { points: settings.min_points.toLocaleString('en-MY') }) }}</p>
+
+        <div class="label-row">
+          <p class="label" id="co-dest">{{ $t('cashOut.sendTo') }}</p>
+          <button v-if="accounts.length" type="button" class="link" @click="mode = 'manage'">{{ $t('cashOut.manageLink') }}</button>
+        </div>
+        <div class="dests" role="radiogroup" aria-labelledby="co-dest">
+          <button v-for="(a, i) in accounts" :key="a.id" type="button" role="radio" :aria-checked="dest?.id === a.id"
+            :class="['dest', { on: dest?.id === a.id }]" @click="dest = { kind: 'saved', ...a }">
+            <ProviderLogo :type="a.destination_type" :provider="a.provider" />
+            <span class="dest-text"><b>{{ EWALLET_SHORT[a.provider] || a.provider }}</b><small>{{ a.masked }}<template v-if="i === 0"> · {{ $t('cashOut.lastUsed') }}</template></small></span>
+            <span class="radio" aria-hidden="true"></span>
+          </button>
+          <button v-if="dest?.kind === 'new'" type="button" role="radio" aria-checked="true" class="dest on">
+            <ProviderLogo :type="dest.type" :provider="dest.provider" />
+            <span class="dest-text"><b>{{ destLabel }}</b><small>{{ dest.type === 'bank' ? dest.account : formatMobile(dest.account) }}</small></span>
+            <span class="radio" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="add" @click="mode = 'add'">
+            <span class="plus" aria-hidden="true"><PhPlus :size="16" weight="bold" /></span>{{ $t('cashOut.addAnother') }}
+          </button>
+        </div>
+
+        <p v-if="blockReason" class="help reason"><PhInfo :size="14" weight="bold" aria-hidden="true" /> {{ blockReason }}</p>
+        <button type="button" class="primary" :disabled="!!blockReason" @click="openSheet">{{ $t('cashOut.continue') }}</button>
+      </template>
+    </template>
+
+    <CashOutConfirmSheet v-if="chosen && dest" :open="sheetOpen" :destination="sheetDestination" :amount-sen="chosen.sen"
+      :points="chosen.points" :balance="balance" :busy="busy" :message="sheetMsg" @edit="closeSheet" @confirm="confirm" />
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, watch, onMounted, inject } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
+import { PhHourglassMedium, PhInfo, PhLock, PhPlus } from '@phosphor-icons/vue'
+import api from '@/services/api'
+import { useAuthStore } from '@/store/auth'
+import { amountChips, formatMobile, newOperationId } from '@/utils/payout'
+import { EWALLET_SHORT, rm } from './providers'
+import ProviderLogo from './ProviderLogo.vue'
+import DestinationPicker from './DestinationPicker.vue'
+import CashOutConfirmSheet from './CashOutConfirmSheet.vue'
+import CashOutStatus from './CashOutStatus.vue'
+import ManageDestinations from './ManageDestinations.vue'
+
+const emit = defineEmits(['changed', 'back'])
+const { t } = useI18n()
+const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+const showToast = inject('showToast', null)
+
+const loading = ref(true)
+const loadError = ref('')
+const config = ref(null)
+const accounts = ref([])
+const mode = ref('form')
+const chipIndex = ref(null)
+const dest = ref(null)
+const sheetOpen = ref(false)
+const busy = ref(false)
+const sheetMsg = ref('')
+const result = ref(null)
+// One id per intended request: kept across retries (network loss), renewed when
+// the amount or destination changes, so a retry is never paid twice.
+const operationId = ref(newOperationId())
+
+const settings = computed(() => config.value?.settings ?? { points_per_unit: 100, rm_per_unit: 0.1, min_points: 0, daily_max_sen: 0 })
+const balance = computed(() => Number(auth.user?.total_points || 0))
+const balanceSen = computed(() => Math.floor(balance.value / settings.value.points_per_unit) * Math.round(settings.value.rm_per_unit * 100))
+const chips = computed(() => amountChips(settings.value, balance.value, config.value?.remaining_today_sen ?? 0)
+  .map(c => ({ ...c, disabled: c.disabled || c.points < settings.value.min_points })))
+const chosen = computed(() => (chipIndex.value === null ? null : chips.value[chipIndex.value]) || null)
+
+const bankName = (key) => config.value?.banks.find(b => b.key === key)?.name || key
+const destLabel = computed(() => {
+  if (!dest.value) return ''
+  if (dest.value.kind === 'saved') return EWALLET_SHORT[dest.value.provider] || dest.value.provider
+  return dest.value.type === 'bank' ? bankName(dest.value.provider) : (EWALLET_SHORT[dest.value.provider] || dest.value.provider)
+})
+const sheetDestination = computed(() => {
+  const d = dest.value
+  const type = d.kind === 'saved' ? d.destination_type : d.type
+  const account = d.kind === 'saved' ? d.masked : (type === 'bank' ? d.account : formatMobile(d.account))
+  return { type, label: destLabel.value, account, provider: d.provider }
+})
+
+const blockReason = computed(() => {
+  if (balance.value < settings.value.min_points) return t('cashOut.reason.notEnough', { points: settings.value.min_points.toLocaleString('en-MY') })
+  if (!chosen.value || chosen.value.disabled) return t('cashOut.reason.noAmount')
+  if (!dest.value) return t('cashOut.reason.noDestination')
+  return ''
+})
+
+watch([chipIndex, dest], () => { operationId.value = newOperationId() })
+
+async function load() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const [c, a] = await Promise.all([api.get('/user/cash-out/config'), api.get('/user/payout-accounts')])
+    config.value = c.data
+    accounts.value = a.data.accounts || []
+    if (!dest.value && accounts.value.length) dest.value = { kind: 'saved', ...accounts.value[0] }
+  } catch (e) {
+    loadError.value = e.response?.data?.message || t('cashOut.errors.generic')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function reloadAccounts() {
+  const a = await api.get('/user/payout-accounts')
+  accounts.value = a.data.accounts || []
+  if (dest.value?.kind === 'saved' && !accounts.value.some(x => x.id === dest.value.id)) {
+    dest.value = accounts.value.length ? { kind: 'saved', ...accounts.value[0] } : null
+  }
+}
+
+// Always sent as raw input: the backend matches it to an existing saved entry
+// (no duplicate). Matching here on the masked text could pick another number.
+function useNew(d) {
+  dest.value = { kind: 'new', ...d }
+  mode.value = 'form'
+}
+
+function openSheet() {
+  sheetMsg.value = ''
+  sheetOpen.value = true
+}
+
+function closeSheet() {
+  if (busy.value) return
+  sheetOpen.value = false
+}
+
+function payload() {
+  const base = { operation_id: operationId.value, settings_version: settings.value.version, points: chosen.value.points }
+  if (dest.value.kind === 'saved') return { ...base, payout_account_id: dest.value.id }
+  return { ...base, destination_type: dest.value.type, provider: dest.value.provider, account: dest.value.account, save: dest.value.save }
+}
+
+async function confirm() {
+  busy.value = true
+  sheetMsg.value = ''
+  const key = chosen.value.key
+  try {
+    const res = await api.post('/user/redeem', payload())
+    auth.updatePoints(res.data.total_points)
+    result.value = res.data.redemption
+    sheetOpen.value = false
+    mode.value = 'status'
+    operationId.value = newOperationId()
+    showToast?.(res.data.message)
+    emit('changed')
+  } catch (e) {
+    const data = e.response?.data
+    if (!e.response) {
+      sheetMsg.value = t('cashOut.errors.network') // same operation_id on retry
+    } else if (data?.code === 'settings_changed') {
+      config.value = { ...config.value, settings: data.settings }
+      const same = chips.value.findIndex(c => c.key === key)
+      chipIndex.value = same >= 0 && !chips.value[same].disabled ? same : null
+      if (chipIndex.value === null) { sheetOpen.value = false; return }
+      sheetMsg.value = t('cashOut.confirm.rateChanged', { rm: rm(chosen.value.sen) })
+    } else if (['active_exists', 'daily_limit', 'closed'].includes(data?.code)) {
+      sheetOpen.value = false
+      showToast?.(data.message, 'error')
+      await load()
+    } else {
+      sheetMsg.value = data?.message || t('cashOut.errors.generic')
+    }
+  } finally {
+    busy.value = false
+  }
+}
+
+function finish() {
+  result.value = null
+  chipIndex.value = null
+  mode.value = 'form'
+  emit('back')
+  load()
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.cashout { display: flex; flex-direction: column; gap: 10px; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+@media (min-width: 900px) { .cashout { padding-bottom: 24px; } }
+.loading { display: flex; justify-content: center; padding: 24px; }
+.spinner { width: 22px; height: 22px; border: 2px solid var(--border); border-top-color: #16a34a; border-radius: 50%; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.stepper { display: flex; gap: 6px; } .stepper i { flex: 1; height: 4px; border-radius: 9px; background: var(--border); } .stepper i.on { background: #16a34a; }
+.step { margin: -2px 0 0; font-size: 13px; color: var(--text-muted); }
+.balance { display: flex; flex-direction: column; padding: 14px 16px; border-radius: 12px; color: #fff; background: linear-gradient(135deg, #16a34a, #15803d); }
+.balance b { font-size: 22px; } .balance small { font-size: 13px; opacity: 0.9; }
+.block { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px; border-radius: 10px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: var(--text-primary); font-size: 14px; }
+.limit { margin: 0; font-size: 13px; color: var(--text-muted); }
+.label { margin: 4px 0 0; font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.label-row { display: flex; align-items: center; justify-content: space-between; }
+.link { min-height: 44px; padding: 0 4px; border: none; background: none; color: #16a34a; font-size: 14px; font-weight: 700; cursor: pointer; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-height: 44px; padding: 0 16px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--bg-card); color: var(--text-primary); font-size: 15px; font-weight: 600; cursor: pointer; }
+.chip.on { border-color: #16a34a; background: rgba(22, 163, 74, 0.1); color: #15803d; }
+.chip:disabled { opacity: 0.45; cursor: not-allowed; }
+.amount { margin: 2px 0 0; display: flex; align-items: baseline; gap: 8px; }
+.amount b { font-size: 26px; color: var(--text-primary); } .amount span { font-size: 14px; color: var(--text-muted); }
+.help { margin: 0; font-size: 13px; color: var(--text-muted); display: flex; align-items: center; gap: 4px; }
+.reason { color: var(--text-secondary); }
+.dests { display: flex; flex-direction: column; gap: 8px; }
+.dest { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 0 12px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg-card); color: var(--text-primary); text-align: left; cursor: pointer; }
+.dest.on { border-color: #16a34a; background: rgba(22, 163, 74, 0.08); }
+.logo { width: 38px; height: 26px; object-fit: contain; flex: none; }
+.logo.bank { display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--bg-hover); color: var(--text-secondary); }
+.dest-text { flex: 1; display: flex; flex-direction: column; font-size: 15px; } .dest-text small { font-size: 13px; color: var(--text-muted); }
+.radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--text-muted); flex: none; }
+.dest.on .radio { border: 6px solid #16a34a; }
+.add { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 12px; border: 1.5px dashed var(--text-muted); border-radius: 12px; background: var(--bg-card); color: #15803d; font-size: 15px; font-weight: 700; cursor: pointer; }
+.plus { width: 26px; height: 26px; border-radius: 50%; background: rgba(22, 163, 74, 0.15); display: inline-flex; align-items: center; justify-content: center; }
+.primary { min-height: 48px; border: none; border-radius: 10px; background: #16a34a; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.secondary { min-height: 48px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); color: var(--text-primary); font-size: 15px; font-weight: 700; cursor: pointer; }
+.secondary:focus-visible { outline: 2px solid #16a34a; outline-offset: 2px; }
+.chip:focus-visible, .dest:focus-visible, .add:focus-visible, .primary:focus-visible, .link:focus-visible { outline: 2px solid #16a34a; outline-offset: 2px; }
+.msg { margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(239, 68, 68, 0.1); color: var(--accent-red); font-size: 14px; }
+[data-theme="dark"] .chip.on, [data-theme="dark"] .add { color: #4ade80; }
+</style>

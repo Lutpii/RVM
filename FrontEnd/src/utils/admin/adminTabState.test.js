@@ -57,3 +57,28 @@ describe('buildAdminQuery', () => {
     expect(parseAdminQuery(buildAdminQuery(state), TABS)).toEqual(state)
   })
 })
+
+describe('cash-out deep link', () => {
+  const WITH_CASHOUT = [...TABS, 'cashout']
+
+  it('reads ?tab=cashout&id=42', () => {
+    expect(parseAdminQuery({ tab: 'cashout', id: '42' }, WITH_CASHOUT))
+      .toEqual({ tab: 'cashout', detectionView: 'pending', cashOutId: 42 })
+  })
+
+  it('ignores a non-numeric id', () => {
+    expect(parseAdminQuery({ tab: 'cashout', id: 'abc' }, WITH_CASHOUT).cashOutId).toBeNull()
+    expect(parseAdminQuery({ tab: 'cashout', id: '0' }, WITH_CASHOUT).cashOutId).toBeNull()
+  })
+
+  it('round-trips the id', () => {
+    const query = buildAdminQuery({ tab: 'cashout', detectionView: 'pending', cashOutId: 42 })
+    expect(query).toEqual({ tab: 'cashout', id: '42' })
+    expect(parseAdminQuery(query, WITH_CASHOUT).cashOutId).toBe(42)
+  })
+
+  it('leaves out the id when there is none or on another tab', () => {
+    expect(buildAdminQuery({ tab: 'cashout', detectionView: 'pending', cashOutId: null })).toEqual({ tab: 'cashout' })
+    expect(buildAdminQuery({ tab: 'machines', detectionView: 'pending', cashOutId: 42 })).toEqual({ tab: 'machines' })
+  })
+})

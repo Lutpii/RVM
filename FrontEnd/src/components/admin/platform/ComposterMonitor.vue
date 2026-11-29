@@ -1,12 +1,9 @@
 <template>
-  <PlatformMachineDashboard type="composter" :fields="fields">
-    <PlatformSettingsCard />
-  </PlatformMachineDashboard>
+  <PlatformMachineDashboard type="composter" :fields="fields" />
 </template>
 
 <script setup>
 import PlatformMachineDashboard from './PlatformMachineDashboard.vue'
-import PlatformSettingsCard from './PlatformSettingsCard.vue'
 
 const fields = [
   { key: 'fill_level', unit: '%' },

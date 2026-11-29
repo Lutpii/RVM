@@ -21,6 +21,13 @@ return new class extends Migration
 
     public function down(): void
     {
+        // MySQL can replace its implicit FK index with the composite unique index.
+        // Retain a supporting index before removing the idempotency constraint.
+        if (!Schema::hasIndex('transactions', 'transactions_session_id_rollback_index')) {
+            Schema::table('transactions', function (Blueprint $table) {
+                $table->index('session_id', 'transactions_session_id_rollback_index');
+            });
+        }
         Schema::table('transactions', function (Blueprint $table) {
             $table->dropUnique('transactions_session_idempotency_unique');
         });

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Models\AppSetting;
 use App\Models\CompactorBatch;
 use App\Models\ComposterDeposit;
 use App\Models\Location;
@@ -19,7 +20,12 @@ use App\Models\MaintenanceRecord;
 use App\Mail\BinCollectionRequested;
 use App\Mail\FormalReportGenerated;
 use App\Services\FormalReportService;
-use App\Services\CashRedeemSettingsService;
+use App\Services\CashOut\CashOutSettings;
+use App\Services\CashOut\CashOutService;
+use App\Services\CashOut\CashOutException;
+use App\Services\CashOut\PayoutDestination;
+use App\Services\CarbonFactorService;
+use App\Services\CarbonService;
 use App\Services\CompactorSettingsService;
 use App\Services\DetectionCaptureStorage;
 use App\Services\PlatformSettingsService;
@@ -242,32 +248,41 @@ class AdminController extends Controller
         }
         $changes = [];
         $user = null;
-        DB::transaction(function () use ($id, $data, $admin, &$changes, &$user) {
-            $user = User::lockForUpdate()->findOrFail($id);
-            $user->fill($data);
-            foreach ($user->getDirty() as $field => $new) {
-                $changes[$field] = [$user->getOriginal($field), $new];
-            }
-            $user->save();
+        try {
+            DB::transaction(function () use ($id, $data, $admin, &$changes, &$user) {
+                $user = User::lockForUpdate()->findOrFail($id);
+                // X41: demoting or suspending an admin who holds an In-transfer claim would strand it.
+                $losesAdmin = $user->role === 'admin' && ($data['role'] ?? 'admin') !== 'admin';
+                if ($losesAdmin || ($user->account_status !== 'suspended' && ($data['account_status'] ?? null) === 'suspended')) {
+                    app(CashOutService::class)->assertNoHeldClaims($user);
+                }
+                $user->fill($data);
+                foreach ($user->getDirty() as $field => $new) {
+                    $changes[$field] = [$user->getOriginal($field), $new];
+                }
+                $user->save();
 
-            // Suspending ends every session the user has, right away.
-            if (($changes['account_status'][1] ?? null) === 'suspended') {
-                $user->tokens()->delete();
-            }
+                // Suspending ends every session the user has, right away.
+                if (($changes['account_status'][1] ?? null) === 'suspended') {
+                    $user->tokens()->delete();
+                }
 
-            if (isset($changes['total_points'])) {
-                [$old, $new] = $changes['total_points'];
-                $delta = (int) $new - (int) $old;
-                PointsHistory::create([
-                    'user_id'        => $user->id,
-                    'transaction_id' => null,
-                    'points_change'  => $delta,
-                    'balance_after'  => (int) $new,
-                    'type'           => $delta > 0 ? 'earned' : 'deducted',
-                    'description'    => "Admin adjustment by {$admin->name}",
-                ]);
-            }
-        });
+                if (isset($changes['total_points'])) {
+                    [$old, $new] = $changes['total_points'];
+                    $delta = (int) $new - (int) $old;
+                    PointsHistory::create([
+                        'user_id'        => $user->id,
+                        'transaction_id' => null,
+                        'points_change'  => $delta,
+                        'balance_after'  => (int) $new,
+                        'type'           => $delta > 0 ? 'earned' : 'deducted',
+                        'description'    => "Admin adjustment by {$admin->name}",
+                    ]);
+                }
+            });
+        } catch (CashOutException $e) {
+            return response()->json(array_merge(['success' => false, 'code' => $e->errorCode, 'message' => $e->getMessage()], $e->payload), $e->httpStatus);
+        }
         $this->log($admin, 'update_user', 'user', $id, "Updated user: {$user->name}", ['changes' => $changes], ['updateUser', ['name' => $user->name]]);
 
         return response()->json(['success' => true, 'user' => $user]);
@@ -277,8 +292,13 @@ class AdminController extends Controller
     {
         $user = User::find($id);
         if (!$user) return response()->json(['success' => false, 'message' => __('messages.user_not_found')], 404);
-        $this->log($request->user(), 'delete_user', 'user', $id, "Deleted user: {$user->name}", [], ['deleteUser', ['name' => $user->name]]);
-        $user->delete();
+        try {
+            app(CashOutService::class)->deleteUser($user, function (User $locked) use ($request, $id) {
+                $this->log($request->user(), 'delete_user', 'user', $id, "Deleted user: {$locked->name}", [], ['deleteUser', ['name' => $locked->name]]);
+            }, $request->user());
+        } catch (CashOutException $e) {
+            return response()->json(array_merge(['success' => false, 'code' => $e->errorCode, 'message' => $e->getMessage()], $e->payload), $e->httpStatus);
+        }
         return response()->json(['success' => true, 'message' => __('messages.user_deleted')]);
     }
 
@@ -1102,29 +1122,38 @@ class AdminController extends Controller
         ]);
 
         $config = $request->only(['plastic', 'aluminum', 'glass', 'paper']);
-        $rewardConfig->save($config);
-        $this->log($request->user(), 'update_reward_config', 'system', 0, 'Updated reward points configuration', [], ['rewardConfig', []]);
+        $config = $this->saveSettings($request, $rewardConfig, ['reward_config'], $config,
+            'update_reward_config', 'Updated reward points configuration', 'rewardConfigChanges');
 
         return response()->json(['success' => true, 'config' => $config]);
     }
 
-    public function getCashRedeemSettings(CashRedeemSettingsService $settings): JsonResponse
+    public function getCashOutSettings(CashOutSettings $settings): JsonResponse
     {
-        return response()->json(['success' => true, 'settings' => $settings->load()]);
+        return response()->json(['success' => true, 'settings' => $settings->get()]);
     }
 
-    public function updateCashRedeemSettings(Request $request, CashRedeemSettingsService $settings): JsonResponse
+    public function updateCashOutSettings(Request $request, CashOutSettings $settings): JsonResponse
     {
-        $validated = $request->validate([
-            'points_per_unit' => 'required|integer|min:1|max:100000',
-            'rm_per_unit'     => 'required|numeric|min:0.01|max:100000',
-            'min_points'      => 'required|integer|min:1|max:1000000',
-        ]);
+        $saved = $settings->save($request->all(), $request->user());
 
-        $settings->save($validated);
-        $this->log($request->user(), 'update_cash_redeem_settings', 'system', 0, 'Updated cash redeem settings', [], ['cashSettings', []]);
+        return response()->json(['success' => true, 'settings' => $saved]);
+    }
 
-        return response()->json(['success' => true, 'settings' => $validated]);
+    public function getCashRedeemSettings(CashOutSettings $settings): JsonResponse
+    {
+        return $this->getCashOutSettings($settings);
+    }
+
+    public function updateCashRedeemSettings(Request $request, CashOutSettings $settings): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $settings) {
+            $response = $this->updateCashOutSettings($request, $settings);
+            // Preserve the legacy audit action for existing consumers of the alias.
+            $this->log($request->user(), 'update_cash_redeem_settings', 'system', 0, 'Updated cash redeem settings', [], ['cashSettings', []]);
+
+            return $response;
+        });
     }
 
     public function platformSettings(PlatformSettingsService $settings): JsonResponse
@@ -1136,11 +1165,11 @@ class AdminController extends Controller
     {
         $validated = $request->validate([
             'composter_points_per_kg' => 'required|integer|between:1,1000',
-            'composter_kg_co2_per_kg' => 'required|numeric|between:0.01,5',
+            'composter_kg_co2_per_kg' => 'sometimes|numeric|between:0.01,5',
         ]);
 
-        $settings->save($validated);
-        $this->log($request->user(), 'update_platform_settings', 'system', 0, 'Updated composter settings', $validated, ['platformSettings', []]);
+        $this->saveSettings($request, $settings, ['carbon_factors', 'platform_settings'], $validated,
+            'update_platform_settings', 'Updated composter settings', 'platformSettingsChanges');
 
         return $this->platformSettings($settings);
     }
@@ -1153,14 +1182,86 @@ class AdminController extends Controller
     public function updateCompactorSettings(Request $request, CompactorSettingsService $settings): JsonResponse
     {
         $rule = 'required|integer|min:' . CompactorSettingsService::MIN . '|max:' . CompactorSettingsService::MAX;
-        $validated = $request->validate(['plastic' => $rule, 'aluminum' => $rule]);
+        $pointsRule = 'sometimes|integer|min:' . CompactorSettingsService::POINTS_MIN . '|max:' . CompactorSettingsService::POINTS_MAX;
+        $validated = $request->validate([
+            'plastic' => $rule, 'aluminum' => $rule,
+            'points_plastic' => $pointsRule, 'points_aluminum' => $pointsRule,
+        ]);
 
-        $settings->save($validated);
-        $this->log($request->user(), 'update_compactor_settings', 'system', 0,
-            "Updated compactor settings: max {$validated['plastic']} plastic, {$validated['aluminum']} aluminum per session", [],
-            ['compactorSettings', ['plastic' => $validated['plastic'], 'aluminum' => $validated['aluminum']]]);
+        $saved = $this->saveSettings($request, $settings, ['compactor_settings'], $validated,
+            'update_compactor_settings', 'Updated compactor settings', 'compactorSettingsChanges');
 
-        return response()->json(['success' => true, 'settings' => $settings->load()]);
+        return response()->json(['success' => true, 'settings' => $saved]);
+    }
+
+    public function getCarbonFactors(CarbonFactorService $factors): JsonResponse
+    {
+        return response()->json(['success' => true, 'factors' => $factors->load(), 'sources' => CarbonService::sources()]);
+    }
+
+    public function updateCarbonFactors(Request $request, CarbonFactorService $factors): JsonResponse
+    {
+        $validated = $request->validate([
+            'aluminum' => 'required|numeric|min:0|max:5',
+            'plastic' => 'required|numeric|min:0|max:5',
+            'paper' => 'required|numeric|min:0|max:5',
+            'glass' => 'required|numeric|min:0|max:5',
+            'food_waste' => 'required|numeric|min:0.01|max:5',
+        ]);
+        $this->saveSettings($request, $factors, ['carbon_factors'], $validated,
+            'update_carbon_factors', 'Updated carbon factors', 'carbonFactors');
+
+        return $this->getCarbonFactors($factors);
+    }
+
+    /** Persist a changed setting and its before/after audit in one transaction. */
+    private function saveSettings(Request $request, object $settings, array $keys, array $values,
+        string $action, string $message, string $messageKey): array
+    {
+        $carbon = app(CarbonFactorService::class);
+        try {
+            return DB::transaction(function () use ($request, $settings, $keys, $values, $action, $message, $messageKey, $carbon) {
+                // Initialize missing rows, then lock in a consistent order before
+                // reading the values that will appear in the audit.
+                $settings->load();
+                AppSetting::query()->whereIn('key', $keys)->orderBy('key')->lockForUpdate()->get();
+                $carbon->forget();
+                $old = $settings->load();
+                $candidate = array_replace($old, $values);
+                // Laravel accepts numeric strings. Equivalent scalar values are a no-op.
+                $changed = array_filter($candidate, fn ($value, $key) => !array_key_exists($key, $old)
+                    || !$this->sameSettingValue($old[$key], $value), ARRAY_FILTER_USE_BOTH);
+                if ($changed === []) {
+                    return $old;
+                }
+                $settings->save($candidate);
+                $saved = $settings->load();
+                $changes = [];
+                foreach ($saved as $key => $value) {
+                    if (!array_key_exists($key, $old) || !$this->sameSettingValue($old[$key], $value)) {
+                        $previous = array_key_exists($key, $old) ? $old[$key] : 'unset';
+                        if ($previous === null || is_bool($previous)) {
+                            $previous = json_encode($previous);
+                        }
+                        $changes[] = "$key: $previous → $value";
+                    }
+                }
+                $params = array_merge($saved, ['old' => $old, 'new' => $saved, 'changes' => implode('; ', $changes)]);
+                $this->log($request->user(), $action, 'system', 0, $message . ': ' . $params['changes'],
+                    ['old' => $old, 'new' => $saved], [$messageKey, $params]);
+                return $saved;
+            }, 3);
+        } finally {
+            // Also discard values read inside a transaction that was rolled back.
+            $carbon->forget();
+        }
+    }
+
+    private function sameSettingValue(mixed $old, mixed $new): bool
+    {
+        return is_numeric($old) && is_numeric($new)
+            ? (float) $old === (float) $new
+            : $old === $new;
     }
 
     public function rewardItems(Request $request): JsonResponse
@@ -1269,9 +1370,9 @@ class AdminController extends Controller
         return $export->download('Redemption history', 'rvm_redemptions', [],
             ['Date', 'User', 'User ID', 'Reward', 'Points spent', 'Cash (RM)', 'E-wallet', 'E-wallet account', 'Voucher code', 'Voucher used'],
             $redemptions->map(fn ($r) => [
-                $r->created_at?->format('Y-m-d H:i'), $r->user?->name, $this->displayUserId($r->user),
+                $r->created_at?->format('Y-m-d H:i'), $r->user?->name ?? $r->user_name_snapshot, $this->displayUserId($r->user),
                 $r->reward_name, (int) $r->points_spent, $r->cash_amount_rm,
-                $r->ewallet_provider, $r->ewallet_account, $r->voucher_code,
+                $r->ewallet_provider, $this->maskedCashAccount($r), $r->voucher_code,
                 $r->used_at?->format('Y-m-d H:i') ?? 'Not yet',
             ]));
     }
@@ -1279,10 +1380,21 @@ class AdminController extends Controller
     public function redemptions(Request $request): JsonResponse
     {
         $redemptions = RewardRedemption::with('user')
+            ->whereNull('ewallet_provider')
             ->orderByDesc('created_at')
             ->paginate($this->resolvePerPage($request));
 
         return response()->json(['success' => true, 'redemptions' => $redemptions]);
+    }
+
+    private function maskedCashAccount(RewardRedemption $r): ?string
+    {
+        if (!$r->isCashOut()) return $r->ewallet_account;
+        try {
+            return PayoutDestination::fromInput($r->destination_type ?? 'ewallet', $r->bank_code ?? $r->ewallet_provider, (string) $r->ewallet_account)->masked();
+        } catch (\InvalidArgumentException) {
+            return '•••• ' . mb_substr((string) $r->ewallet_account, -4);
+        }
     }
 
     // Marks a voucher as handed over, so the same QR can't be used twice.

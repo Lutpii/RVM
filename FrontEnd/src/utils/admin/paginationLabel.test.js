@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { paginationBounds, paginationItems, paginationLabel } from './paginationLabel.js'
+import { overflowPage, paginationBounds, paginationItems, paginationLabel } from './paginationLabel.js'
 
 describe('paginationLabel', () => {
   it('describes a full page in the middle of the range', () => {
@@ -31,5 +31,18 @@ describe('paginationLabel', () => {
 
   it('shows every page when the result has seven pages or fewer', () => {
     expect(paginationItems(3, 5)).toEqual([1, 2, 3, 4, 5])
+  })
+})
+
+// X43: settling the last row on a later page must not show "all caught up" while page 1 has rows.
+describe('overflowPage', () => {
+  it('returns the last real page when a later page came back empty', () => {
+    expect(overflowPage({ page: 2, lastPage: 1, rowCount: 0 })).toBe(1)
+    expect(overflowPage({ page: 5, lastPage: 3, rowCount: 0 })).toBe(3)
+  })
+
+  it('returns null when the page is fine or the queue is truly empty', () => {
+    expect(overflowPage({ page: 2, lastPage: 2, rowCount: 4 })).toBeNull()
+    expect(overflowPage({ page: 1, lastPage: 1, rowCount: 0 })).toBeNull()
   })
 })
