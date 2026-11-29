@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  amountChips, formatMobile, waitingLabel, maskAccount, newOperationId, normalizeBankAccount, normalizeMobile, pointsForSen, statusMeta,
+  refreshCashOutAmount, parseRmInput, validateAmount, amountChips, formatMobile, waitingLabel, maskAccount, newOperationId, normalizeBankAccount, normalizeMobile, pointsForSen, statusMeta,
 } from './payout.js'
 
-const RM1 = { points_per_unit: 100, rm_per_unit: 1 }
+const RM1 = { points_per_unit: 100, rm_per_unit: 1, min_points: 500 }
 const SEN10 = { points_per_unit: 100, rm_per_unit: 0.1 }
 
 describe('normalizeMobile', () => {
@@ -51,48 +51,43 @@ describe('maskAccount', () => {
   })
 })
 
+describe('parseRmInput', () => {
+  it.each([['12', 1200], ['12.00', 1200], ['RM 12', 1200], ['12.5', 1250], ['12,50', 1250], [' RM 12.00 ', 1200], ['', null], ['abc', null], ['-5', null], ['1.234', null], ['1e2', null], ['12foo', null]])('parses %s safely', (text, sen) => {
+    expect(parseRmInput(text)).toBe(sen)
+  })
+})
+
+describe('validateAmount', () => {
+  it('refreshes the allowance before revalidating a typed amount after settings change', async () => {
+    const fresh = { open: true, settings: { ...RM1, version: 2, daily_max_sen: 700 }, remaining_today_sen: 700 }
+    const result = await refreshCashOutAmount(async () => fresh, 1250, 'RM 8')
+    expect(result.config).toEqual(fresh)
+    expect(result.amount).toEqual({ sen: 800, points: 800, error: 'above_daily' })
+  })
+  it('does not approve stale config when a refresh fails', async () => {
+    await expect(refreshCashOutAmount(async () => { throw Error('offline') }, 1250, '8')).rejects.toThrow('offline')
+  })
+  it('returns the exact valid amount and points', () => {
+    expect(validateAmount(RM1, 1250, 5000, 1200)).toEqual({ sen: 1200, points: 1200, error: null })
+  })
+  it.each([[1250, 5000, null, 'empty'], [1250, 5000, 1250, 'not_unit'], [1250, 5000, 400, 'below_min'], [1250, 5000, 1300, 'above_balance'], [10000, 300, 500, 'above_daily']])('checks balance %s allowance %s amount %s', (balance, remaining, sen, error) => {
+    expect(validateAmount(RM1, balance, remaining, sen).error).toBe(error)
+  })
+})
+
 describe('amountChips', () => {
-  it('bounds All by balance at 100 pts = RM 1', () => {
-    const chips = amountChips(RM1, 1250, 5000)
-    expect(chips.map(c => c.label)).toEqual(['RM 1', 'RM 5', 'RM 10', 'All'])
-    const all = chips[3]
-    expect(all.points).toBe(1200)
-    expect(all.sen).toBe(1200)
-    expect(all.disabled).toBe(false)
-    expect(chips[2]).toMatchObject({ points: 1000, sen: 1000, disabled: false })
+  it.each([[1250, 5000, ['rm5', 'rm10', 'all'], 1200], [10000, 700, ['rm5', 'all'], 700], [1000, 5000, ['rm5', 'all'], 1000]])('offers valid shortcuts for balance %s allowance %s', (balance, remaining, keys, allSen) => {
+    const chips = amountChips(RM1, balance, remaining)
+    expect(chips.map(c => c.key)).toEqual(keys)
+    expect(chips.at(-1).sen).toBe(allSen)
+    expect(chips.every(c => !('disabled' in c))).toBe(true)
   })
-
-  it('disables every chip with only 80 points', () => {
-    expect(amountChips(RM1, 80, 5000).every(c => c.disabled)).toBe(true)
+  it('hides all shortcuts below the minimum', () => {
+    expect(amountChips(RM1, 300, 5000)).toEqual([])
+    expect(amountChips(RM1, 10000, 300)).toEqual([])
   })
-
-  it('bounds All by the remaining daily allowance', () => {
-    const all = amountChips(RM1, 10000, 300).at(-1)
-    expect(all).toMatchObject({ points: 300, sen: 300, disabled: false })
-    expect(amountChips(RM1, 10000, 300)[2].disabled).toBe(true)
-  })
-
-  it('needs 1,000 points for RM 1 at 100 pts = RM 0.10', () => {
-    expect(amountChips(SEN10, 5000, 5000)[0]).toMatchObject({ points: 1000, sen: 100, disabled: false })
-  })
-
-  // X36: at a non-divisor rate the chip must show what the backend will record for those points.
-  const SEN30 = { points_per_unit: 100, rm_per_unit: 0.3 }
-
-  it('derives sen from the rounded-up points at 100 pts = RM 0.30', () => {
-    const chips = amountChips(SEN30, 10000, 5000)
-    expect(chips[0]).toMatchObject({ key: 'rm1', label: 'RM 1.20', points: 400, sen: 120 })
-    expect(chips[1]).toMatchObject({ key: 'rm5', label: 'RM 5.10', points: 1700, sen: 510 })
-    expect(chips[2]).toMatchObject({ key: 'rm10', label: 'RM 10.20', points: 3400, sen: 1020 })
-  })
-
-  it('checks the allowance against the actual amount, not the requested one', () => {
-    expect(amountChips(SEN30, 10000, 100)[0].disabled).toBe(true)
-    expect(amountChips(SEN30, 10000, 120)[0].disabled).toBe(false)
-  })
-
-  it('keeps exact labels and stable keys at divisor rates', () => {
-    expect(amountChips(RM1, 10000, 5000).map(c => c.key)).toEqual(['rm1', 'rm5', 'rm10', 'all'])
+  it('drops fixed amounts that are not whole units at a non-divisor rate', () => {
+    expect(amountChips({ ...RM1, rm_per_unit: 0.3 }, 10000, 1000)).toEqual([{ key: 'all', label: 'All', points: 3300, sen: 990 }])
   })
 })
 
