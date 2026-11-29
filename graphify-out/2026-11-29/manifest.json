@@ -384,9 +384,9 @@
     "semantic_hash": "e944eb1da4bc41aa3baaa2c91e28d2b3"
   },
   "BackEnd/config/services.php": {
-    "mtime": 1794274773.056502,
-    "seen": 1794278174.8821325,
-    "ast_hash": "8b69d1e7826e7239ec11b02f550235ff",
+    "mtime": 1795937077.5425406,
+    "seen": 1795937574.0250807,
+    "ast_hash": "96c702300abbf844ec39d483f4a5ae39",
     "semantic_hash": ""
   },
   "BackEnd/config/session.php": {
@@ -546,9 +546,9 @@
     "semantic_hash": "477b725a852c34ce0aaad68e17b7019a"
   },
   "BackEnd/routes/api.php": {
-    "mtime": 1795935345.4376678,
-    "seen": 1795936029.2634711,
-    "ast_hash": "76122cc7e4a7f5001ff903af5f790d9d",
+    "mtime": 1795936910.216651,
+    "seen": 1795937574.0267534,
+    "ast_hash": "81b888d255fad24cd0a439fbeac89bcf",
     "semantic_hash": ""
   },
   "BackEnd/routes/channels.php": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/CashRedeemTest.php": {
-    "mtime": 1795931591.042636,
-    "seen": 1795934517.4251432,
-    "ast_hash": "895c8af5bd66b127dd21a06e478c6ab5",
+    "mtime": 1795936910.216651,
+    "seen": 1795937574.037947,
+    "ast_hash": "095455950f8591e3e37c60c65383fbca",
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/DemoDataGeneratorTest.php": {
@@ -3084,9 +3084,9 @@
     "semantic_hash": ""
   },
   "docs/claude-codex/ewallet-cashout/discussion.md": {
-    "mtime": 1795936013.31067,
-    "seen": 1795936029.322279,
-    "ast_hash": "05c7a5ee8ec9e73ae680c4721ee437e7",
+    "mtime": 1795937556.8060665,
+    "seen": 1795937574.08487,
+    "ast_hash": "7ba3f5b2b6dec163fa770cc02eabe563",
     "semantic_hash": ""
   },
   "docs/claude-codex/ewallet-cashout/mockups/admin-queue-v3.html": {
@@ -3114,9 +3114,9 @@
     "semantic_hash": ""
   },
   "docs/claude-codex/ewallet-cashout/plan.md": {
-    "mtime": 1795936013.2949,
-    "seen": 1795936029.322279,
-    "ast_hash": "cbc259f17f678ac6ea47cc2542fdd8c0",
+    "mtime": 1795937556.775761,
+    "seen": 1795937574.08487,
+    "ast_hash": "e1b80c027e8748c76619e30cf74a5624",
     "semantic_hash": ""
   },
   "docs/claude-codex/ewallet-cashout/mockups/boost.svg": {
@@ -3168,21 +3168,21 @@
     "semantic_hash": ""
   },
   "BackEnd/lang/en/cash_out.php": {
-    "mtime": 1795930334.9417973,
-    "seen": 1795930591.6288168,
-    "ast_hash": "f01d37bd5bd6ff6ca3f58b92a61f0e00",
+    "mtime": 1795936928.7003548,
+    "seen": 1795937574.0267534,
+    "ast_hash": "6e8ab0470cfa572dad4ec9c1b195da92",
     "semantic_hash": ""
   },
   "BackEnd/lang/id/cash_out.php": {
-    "mtime": 1795930335.1558416,
-    "seen": 1795930591.6303298,
-    "ast_hash": "384cab1292aa9bd1a039561c10721a97",
+    "mtime": 1795936928.7003548,
+    "seen": 1795937574.0267534,
+    "ast_hash": "cf75bc2de84952a9f60a97c14110a44e",
     "semantic_hash": ""
   },
   "BackEnd/lang/my/cash_out.php": {
-    "mtime": 1795930335.0423152,
-    "seen": 1795930591.6308353,
-    "ast_hash": "a0da1fd83bcf4e39e9fd4094a57b7d30",
+    "mtime": 1795936928.7003548,
+    "seen": 1795937574.0267534,
+    "ast_hash": "a0642d0151644195b9700b3ffdd27d9d",
     "semantic_hash": ""
   },
   "BackEnd/tests/Unit/CashOut/PayoutDestinationTest.php": {
@@ -3204,15 +3204,15 @@
     "semantic_hash": ""
   },
   "BackEnd/app/Services/CashOut/CashOutNotifier.php": {
-    "mtime": 1795931408.1155553,
-    "seen": 1795934517.3968966,
-    "ast_hash": "5389d48fb9a5bed5ee89b82be1937a71",
+    "mtime": 1795937077.654711,
+    "seen": 1795937574.0179882,
+    "ast_hash": "57a2651825583802bbcbcfeedc929743",
     "semantic_hash": ""
   },
   "BackEnd/app/Services/CashOut/CashOutService.php": {
-    "mtime": 1795935433.7951796,
-    "seen": 1795936029.2477758,
-    "ast_hash": "083d06a7a7efb3895da077521374e391",
+    "mtime": 1795936910.216651,
+    "seen": 1795937574.0179882,
+    "ast_hash": "98032928989949463971b1a32a298477",
     "semantic_hash": ""
   },
   "BackEnd/app/Services/CashOut/DueDate.php": {
@@ -3228,9 +3228,9 @@
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/CashOut/CashOutCreateTest.php": {
-    "mtime": 1795932286.139822,
-    "seen": 1795934517.4251432,
-    "ast_hash": "f694223d694a374b50f6483d6b85febf",
+    "mtime": 1795936910.216651,
+    "seen": 1795937574.037947,
+    "ast_hash": "e149d242be0c304f35a6c0c33574ce16",
     "semantic_hash": ""
   },
   "BackEnd/tests/Unit/CashOut/DueDateTest.php": {
@@ -3240,21 +3240,57 @@
     "semantic_hash": ""
   },
   "BackEnd/app/Http/Controllers/Admin/CashOutAdminController.php": {
-    "mtime": 1795935345.3167117,
-    "seen": 1795936029.234129,
-    "ast_hash": "6647975c89f8d01895a22bf939bde814",
+    "mtime": 1795936910.216651,
+    "seen": 1795937574.00675,
+    "ast_hash": "c9204007dbf382d5c91b14da82a1320a",
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/CashOut/CashOutAdminTest.php": {
-    "mtime": 1795935433.8993556,
-    "seen": 1795936029.267208,
-    "ast_hash": "0b70c0adf3b47ebcf93e2724e4001c5c",
+    "mtime": 1795936910.216651,
+    "seen": 1795937574.037947,
+    "ast_hash": "799c60e956b73f81ec864df6573d6fcd",
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/CashOut/CashOutDeletionTest.php": {
-    "mtime": 1795935137.4340997,
-    "seen": 1795936029.267208,
-    "ast_hash": "a4111fbf4df2d9d8f858e338affd9421",
+    "mtime": 1795936910.216651,
+    "seen": 1795937574.037947,
+    "ast_hash": "5a9254f755a72230bb14e7d03ac66949",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Mail/CashOutPaidMail.php": {
+    "mtime": 1795936910.3466988,
+    "seen": 1795937574.010857,
+    "ast_hash": "7452f59518c0ff7cc3e4652a4e7a6aa4",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Mail/CashOutRejectedMail.php": {
+    "mtime": 1795936910.4530275,
+    "seen": 1795937574.010857,
+    "ast_hash": "6f2f7ee0573ed8cf4c687648b82a3840",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Services/CashOut/TelegramClient.php": {
+    "mtime": 1795936856.5757616,
+    "seen": 1795937574.0189958,
+    "ast_hash": "c813b96d1d1dd803538d9f3cec36a051",
+    "semantic_hash": ""
+  },
+  "BackEnd/resources/views/emails/cash-out-paid.blade.php": {
+    "mtime": 1795936910.5781393,
+    "seen": 1795937574.0267534,
+    "ast_hash": "d85c95704ecd131ee1e7656420d88357",
+    "semantic_hash": ""
+  },
+  "BackEnd/resources/views/emails/cash-out-rejected.blade.php": {
+    "mtime": 1795936910.6906385,
+    "seen": 1795937574.0267534,
+    "ast_hash": "86d8e4b5d490504143f462cb54d467ea",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Feature/CashOut/CashOutNotificationTest.php": {
+    "mtime": 1795937038.9890945,
+    "seen": 1795937574.037947,
+    "ast_hash": "33396ac7a9c0e45274499b85bfee1387",
     "semantic_hash": ""
   }
 }
