@@ -177,6 +177,8 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
         Route::put('/reward-config', [AdminController::class, 'updateRewardConfig']);
         Route::get('/cash-redeem-settings', [AdminController::class, 'getCashRedeemSettings']);
         Route::put('/cash-redeem-settings', [AdminController::class, 'updateCashRedeemSettings']);
+        Route::get('/cash-out-settings', [AdminController::class, 'getCashOutSettings']);
+        Route::put('/cash-out-settings', [AdminController::class, 'updateCashOutSettings']);
         Route::get('/compactor-settings', [AdminController::class, 'getCompactorSettings']);
         Route::put('/compactor-settings', [AdminController::class, 'updateCompactorSettings']);
         Route::get('/reward-items', [AdminController::class, 'rewardItems']);

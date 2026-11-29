@@ -19,7 +19,7 @@ use App\Models\MaintenanceRecord;
 use App\Mail\BinCollectionRequested;
 use App\Mail\FormalReportGenerated;
 use App\Services\FormalReportService;
-use App\Services\CashRedeemSettingsService;
+use App\Services\CashOut\CashOutSettings;
 use App\Services\CompactorSettingsService;
 use App\Services\DetectionCaptureStorage;
 use App\Services\PlatformSettingsService;
@@ -1108,23 +1108,32 @@ class AdminController extends Controller
         return response()->json(['success' => true, 'config' => $config]);
     }
 
-    public function getCashRedeemSettings(CashRedeemSettingsService $settings): JsonResponse
+    public function getCashOutSettings(CashOutSettings $settings): JsonResponse
     {
-        return response()->json(['success' => true, 'settings' => $settings->load()]);
+        return response()->json(['success' => true, 'settings' => $settings->get()]);
     }
 
-    public function updateCashRedeemSettings(Request $request, CashRedeemSettingsService $settings): JsonResponse
+    public function updateCashOutSettings(Request $request, CashOutSettings $settings): JsonResponse
     {
-        $validated = $request->validate([
-            'points_per_unit' => 'required|integer|min:1|max:100000',
-            'rm_per_unit'     => 'required|numeric|min:0.01|max:100000',
-            'min_points'      => 'required|integer|min:1|max:1000000',
-        ]);
+        $saved = $settings->save($request->all(), $request->user());
 
-        $settings->save($validated);
-        $this->log($request->user(), 'update_cash_redeem_settings', 'system', 0, 'Updated cash redeem settings', [], ['cashSettings', []]);
+        return response()->json(['success' => true, 'settings' => $saved]);
+    }
 
-        return response()->json(['success' => true, 'settings' => $validated]);
+    public function getCashRedeemSettings(CashOutSettings $settings): JsonResponse
+    {
+        return $this->getCashOutSettings($settings);
+    }
+
+    public function updateCashRedeemSettings(Request $request, CashOutSettings $settings): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $settings) {
+            $response = $this->updateCashOutSettings($request, $settings);
+            // Preserve the legacy audit action for existing consumers of the alias.
+            $this->log($request->user(), 'update_cash_redeem_settings', 'system', 0, 'Updated cash redeem settings', [], ['cashSettings', []]);
+
+            return $response;
+        });
     }
 
     public function platformSettings(PlatformSettingsService $settings): JsonResponse
