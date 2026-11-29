@@ -3,6 +3,19 @@
 // until the admin transfers it (cashOutLocales.test.js checks this).
 
 const en = {
+  ownAccountOnly: 'Cash out from your own account, not a kiosk session.',
+  notice: {
+    paidTitle: 'Money sent',
+    returnedTitle: 'Points returned',
+    paid: 'RM {rm} to {provider} {masked} · ref {ref}',
+    returned: 'RM {rm} back as {points} pts · {reason}',
+    dismiss: 'Dismiss cash-out notice',
+    unseen: 'New cash-out result',
+  },
+  amountLabel: "Amount (RM)",
+  amountHelp: "Minimum RM {min} · max today RM {max}",
+  amountPoints: "= {points} pts",
+  amountErrors: {"empty": "Enter a valid RM amount.", "not_unit": "Use steps of RM {unit}.", "below_min": "This amount is below the minimum.", "above_balance": "This amount exceeds your points balance.", "above_daily": "This amount exceeds today's allowance."},
   title: 'Cash out',
   stepOf: 'Step {n} of 2',
   balance: 'Your points',
@@ -115,6 +128,19 @@ const en = {
 }
 
 const my = {
+  ownAccountOnly: 'Tunaikan daripada akaun anda sendiri, bukan sesi kiosk.',
+  notice: {
+    paidTitle: 'Wang telah dihantar',
+    returnedTitle: 'Mata dipulangkan',
+    paid: 'RM {rm} ke {provider} {masked} · ruj {ref}',
+    returned: 'RM {rm} dipulangkan sebagai {points} mata · {reason}',
+    dismiss: 'Tutup notis penunaian',
+    unseen: 'Keputusan penunaian baharu',
+  },
+  amountLabel: "Amaun (RM)",
+  amountHelp: "Minimum RM {min} · maksimum hari ini RM {max}",
+  amountPoints: "= {points} mata",
+  amountErrors: {"empty": "Masukkan amaun RM yang sah.", "not_unit": "Gunakan gandaan RM {unit}.", "below_min": "Amaun ini di bawah minimum.", "above_balance": "Amaun ini melebihi baki mata anda.", "above_daily": "Amaun ini melebihi had hari ini."},
   title: 'Tunaikan',
   stepOf: 'Langkah {n} daripada 2',
   balance: 'Mata anda',
@@ -227,6 +253,19 @@ const my = {
 }
 
 const id = {
+  ownAccountOnly: 'Cairkan dari akun Anda sendiri, bukan sesi kios.',
+  notice: {
+    paidTitle: 'Uang sudah dikirim',
+    returnedTitle: 'Poin dikembalikan',
+    paid: 'RM {rm} ke {provider} {masked} · ref {ref}',
+    returned: 'RM {rm} dikembalikan sebagai {points} poin · {reason}',
+    dismiss: 'Tutup pemberitahuan pencairan',
+    unseen: 'Hasil pencairan baru',
+  },
+  amountLabel: "Jumlah (RM)",
+  amountHelp: "Minimum RM {min} · maksimum hari ini RM {max}",
+  amountPoints: "= {points} poin",
+  amountErrors: {"empty": "Masukkan jumlah RM yang valid.", "not_unit": "Gunakan kelipatan RM {unit}.", "below_min": "Jumlah ini di bawah minimum.", "above_balance": "Jumlah ini melebihi saldo poin Anda.", "above_daily": "Jumlah ini melebihi batas hari ini."},
   title: 'Tukar ke uang',
   stepOf: 'Langkah {n} dari 2',
   balance: 'Poin kamu',

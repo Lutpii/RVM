@@ -15,6 +15,10 @@ const placeholders = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1
 describe('adminUi.cashOut messages', () => {
   const en = Object.fromEntries(leaves(messages.en.adminUi.cashOut))
 
+  it.each(['en', 'my', 'id'])('defines inactive email wording in %s', lang => {
+    expect(messages[lang].adminUi.cashOut.detail.notifInactive).toBeTruthy()
+  })
+
   it('exist in English', () => {
     expect(Object.keys(en).length).toBeGreaterThan(30)
   })

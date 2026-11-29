@@ -7,6 +7,7 @@ import { adminCashOut } from './adminCashOut.js'
 
 export const messages = {
   en: {
+    common: { close: 'Close' },
     app: { name: 'Ultra RVM', tagline: 'Smart Recycling' },
     nav: { dashboard: 'Dashboard', logout: 'Logout', login: 'Login', register: 'Register', admin: 'Admin Panel' },
     machineOrder: { saveError: "Could not save the machine order.", moveUp: "Move {card} up", moveDown: "Move {card} down", reset: "Reset order", save: "Save order", saving: "Saving…", saved: "Machine order saved." },
@@ -26,6 +27,8 @@ export const messages = {
       },
     },
     rewards: {
+      cashOutTitle: 'Turn points into cash',
+      cashOutValue: 'Your points = RM {rm}',
       comingSoon: 'Rewards are coming soon — check back later!',
       title: 'Rewards',
       empty: 'No rewards available right now.',
@@ -216,6 +219,7 @@ export const messages = {
       phonePlaceholder: 'e.g. 0123456789',
     },
     dashboard: {
+      cashOut: 'Cash out to e-wallet',
       title: 'My Dashboard',
       platform: { totalPoints: 'Total points' },
       totalPoints: 'Total Points',
@@ -687,6 +691,7 @@ export const messages = {
     },
   },
   my: {
+    common: { close: 'Tutup' },
     app: { name: 'Ultra RVM', tagline: 'Kitar Semula Pintar' },
     nav: { dashboard: 'Papan Pemuka', logout: 'Log Keluar', login: 'Log Masuk', register: 'Daftar', admin: 'Panel Pentadbir' },
     machineOrder: { saveError: "Susun atur tidak dapat disimpan.", moveUp: "Naikkan {card}", moveDown: "Turunkan {card}", reset: "Pulihkan susunan", save: "Simpan susunan", saving: "Menyimpan…", saved: "Susunan mesin disimpan." },
@@ -706,6 +711,8 @@ export const messages = {
       },
     },
     rewards: {
+      cashOutTitle: 'Tukar mata kepada wang',
+      cashOutValue: 'Mata anda = RM {rm}',
       comingSoon: 'Ganjaran akan hadir tidak lama lagi — sila semak semula kemudian!',
       title: 'Ganjaran',
       empty: 'Tiada ganjaran tersedia buat masa ini.',
@@ -896,6 +903,7 @@ export const messages = {
       phonePlaceholder: 'cth. 0123456789',
     },
     dashboard: {
+      cashOut: 'Tunaikan ke e-dompet',
       title: 'Papan Pemuka Saya',
       platform: { totalPoints: 'Jumlah mata' },
       totalPoints: 'Jumlah Mata',

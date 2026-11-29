@@ -57,6 +57,7 @@ function detail(r) {
 .loading { display: flex; justify-content: center; padding: 24px; }
 .spinner { width: 22px; height: 22px; border: 2px solid var(--border); border-top-color: #16a34a; border-radius: 50%; animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px; text-align: center; color: var(--text-muted); background: var(--bg-card); border: 1px dashed var(--border); border-radius: 10px; }
 .empty strong { color: var(--text-primary); font-size: 15px; }
 .empty span { font-size: 14px; }
@@ -67,7 +68,7 @@ function detail(r) {
 .logo.bank { display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--bg-hover); color: var(--text-secondary); }
 .info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .line1 { font-size: 15px; font-weight: 600; color: var(--text-primary); }
-.line2 { font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere; }
+.line2 { font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .badge.amber { background: rgba(245, 158, 11, 0.16); color: #92400e; }
 .badge.blue { background: rgba(59, 130, 246, 0.16); color: #1e40af; }
