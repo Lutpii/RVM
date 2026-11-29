@@ -780,9 +780,9 @@
     "semantic_hash": "d9373629f47b7b382d9740ef42a476d8"
   },
   "FrontEnd/src/locales/index.js": {
-    "mtime": 1795402018.8680604,
-    "seen": 1795402102.661827,
-    "ast_hash": "971d195ab04a88893fc30167f05f6da5",
+    "mtime": 1795938435.657878,
+    "seen": 1795938647.555851,
+    "ast_hash": "5d522c1c10841ed6a0b37db83860f851",
     "semantic_hash": ""
   },
   "FrontEnd/src/main.js": {
@@ -1014,9 +1014,9 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/views/UserSettingsView.vue": {
-    "mtime": 1794822547.8289607,
-    "seen": 1794900751.476458,
-    "ast_hash": "c250b5e42b12373c8d5d94a1797b4068",
+    "mtime": 1795938096.0761034,
+    "seen": 1795938647.585205,
+    "ast_hash": "637c07a660fd75439bcf67e30e76d8b6",
     "semantic_hash": ""
   },
   "FrontEnd/src/views/WelcomeView.vue": {
@@ -2412,9 +2412,9 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/locales/id.js": {
-    "mtime": 1795402018.9098966,
-    "seen": 1795402102.661827,
-    "ast_hash": "06640893fd3c7b9341f2e4bee3d81506",
+    "mtime": 1795938435.657878,
+    "seen": 1795938647.5543473,
+    "ast_hash": "bc9dcc785578527609d76ef4f5b63698",
     "semantic_hash": ""
   },
   "FrontEnd/src/locales/idParity.test.js": {
@@ -3114,9 +3114,9 @@
     "semantic_hash": ""
   },
   "docs/claude-codex/ewallet-cashout/plan.md": {
-    "mtime": 1795937721.8926806,
-    "seen": 1795937737.8817353,
-    "ast_hash": "484adcda840670f7d3586eb1ff01bed6",
+    "mtime": 1795938613.4384887,
+    "seen": 1795938647.5907109,
+    "ast_hash": "48b282aca57ad1a2285ad00a23a4e5f7",
     "semantic_hash": ""
   },
   "docs/claude-codex/ewallet-cashout/mockups/boost.svg": {
@@ -3294,15 +3294,81 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/payout.js": {
-    "mtime": 1795937686.5517125,
-    "seen": 1795937737.8640661,
-    "ast_hash": "b56b3c1eaf1806b294987940c85d8d14",
+    "mtime": 1795938387.729901,
+    "seen": 1795938647.5740013,
+    "ast_hash": "e1e6df0b72afe4d362521a90bc4adf1b",
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/payout.test.js": {
-    "mtime": 1795937641.5943568,
-    "seen": 1795937737.8640661,
-    "ast_hash": "d2e4a2e35923305e91af57c6bb593b7d",
+    "mtime": 1795938374.7781873,
+    "seen": 1795938647.5740013,
+    "ast_hash": "802de1d771ab7131bf5270dab940248d",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/CashOutConfirmSheet.vue": {
+    "mtime": 1795938422.0631125,
+    "seen": 1795938647.5482693,
+    "ast_hash": "9abedfe3ff0e38a3f2827dea1f22ef18",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/CashOutForm.vue": {
+    "mtime": 1795938576.3971763,
+    "seen": 1795938647.5482693,
+    "ast_hash": "63d3dc6e0bc893ffb05cf4f562a60b25",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/CashOutHistoryList.vue": {
+    "mtime": 1795938576.3971763,
+    "seen": 1795938647.5482693,
+    "ast_hash": "0449252a8bf51fd92374516f1199bf71",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/CashOutStatus.vue": {
+    "mtime": 1795937988.092352,
+    "seen": 1795938647.5482693,
+    "ast_hash": "08591ac9de8bd1de897ad43223ae0481",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/DestinationPicker.vue": {
+    "mtime": 1795938545.1333103,
+    "seen": 1795938647.5482693,
+    "ast_hash": "99eebccd903df08949cce88a910faf66",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/ManageDestinations.vue": {
+    "mtime": 1795938545.1333103,
+    "seen": 1795938647.5482693,
+    "ast_hash": "98a91ec3ba543a634e2c2af32bf2ccbb",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/ProviderLogo.vue": {
+    "mtime": 1795938387.8224885,
+    "seen": 1795938647.5482693,
+    "ast_hash": "22c44e29c5fecafcd06a8beaa9e80175",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/providers.js": {
+    "mtime": 1795937933.8149333,
+    "seen": 1795938647.5482693,
+    "ast_hash": "6fa6d68e810215cb5df932660f4cfb5a",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/locales/cashOut.js": {
+    "mtime": 1795938576.3971763,
+    "seen": 1795938647.5543473,
+    "ast_hash": "c8d3ca96be1bb9a3cde97e144e58b4e5",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/locales/cashOutLocales.test.js": {
+    "mtime": 1795937769.4499826,
+    "seen": 1795938647.5543473,
+    "ast_hash": "76876bfa650e7779074e2a34d92970d1",
+    "semantic_hash": ""
+  },
+  "FrontEnd/vite.http-tmp.config.js": {
+    "mtime": 1795938231.3605878,
+    "seen": 1795938647.5862048,
+    "ast_hash": "c842409196b9affa59cd2dffd31de5cd",
     "semantic_hash": ""
   }
 }
