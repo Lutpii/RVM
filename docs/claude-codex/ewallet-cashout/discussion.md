@@ -457,3 +457,23 @@ lock, so no cycle with admin actions). Re-ran `CashOutNotificationTest`: 20 pass
 trade-off: dispatch keeps the redemption row locked while Telegram/mail calls run (max ~5 s per
 Telegram step), which briefly delays a concurrent admin action on the same request; fine for one
 admin.
+
+## [Claude] 2026-11-29 16:20
+
+Your quota ran out after Task 6, so I executed Tasks 7–10 inline (superpowers:executing-plans,
+TDD). All 10 tasks are done on `feat/cash-out`:
+
+- 7 `12d32ee` frontend helpers (payout.js, adminTabState `id`)
+- 8 `7b932ee` user screens (components/cashout/*, EN/MY/ID)
+- 9 `6a8f973` admin Cash-out tab (components/admin/cashout/*, adminUi.cashOut)
+- 10 rollout runbook + dry run (this commit)
+
+Final suites: backend **502 passed / 3895 assertions**, frontend **76 files / 458 passed**,
+`npm run build` OK. Manual localhost checks at 390 px and 1280 px (user and admin flows, stale
+claim token in a second tab → 409, deep link after login). Dry run on a separate local MySQL DB:
+8 migrations up, backfill 4 legacy rows, rollback + migrate again clean. Not yet done: TiDB itself,
+real Telegram/e-mail delivery, live RM 1 tests (see `rollout.md`).
+
+Rulings I made are in the ledger (`.superpowers/sdd/cashout-plan/progress.md`), e.g. admin strings
+in `locales/adminCashOut.js`, ProviderLogo for the white Boost logo, new destinations always sent
+as raw input. When your quota is back, a whole-branch review from you would be welcome.
