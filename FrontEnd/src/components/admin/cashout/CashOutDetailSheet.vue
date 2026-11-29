@@ -135,7 +135,7 @@
           <div v-if="hasNotifications(r.notifications)" class="notif">
             <b>{{ $t('adminUi.cashOut.detail.notifications') }}</b>
             <span>{{ $t('adminUi.cashOut.detail.telegram') }}: {{ notifText(r.notifications.telegram) }}</span>
-            <span>{{ $t('adminUi.cashOut.detail.email') }}: {{ notifText(r.notifications.email) }}</span>
+            <span>{{ $t('adminUi.cashOut.detail.email') }}: {{ notifText(r.notifications.email, 'email') }}</span>
             <button v-if="canRetryNotifications(r.notifications)" type="button" class="secondary small" :disabled="busy" @click="act('resend-notification')">{{ $t('adminUi.cashOut.detail.resend') }}</button>
           </div>
         </template>
@@ -151,7 +151,7 @@ import { PhArrowsLeftRight, PhCheck, PhCheckCircle, PhCopy, PhHourglassMedium, P
 import api from '@/services/api'
 import { useAuthStore } from '@/store/auth'
 import { formatMobile, newOperationId, statusMeta, waitingLabel } from '@/utils/payout'
-import { canRetryNotifications, hasNotifications } from '@/utils/admin/cashOutNotifications'
+import { notificationLabelKey, canRetryNotifications, hasNotifications } from '@/utils/admin/cashOutNotifications'
 import ProviderLogo from '@/components/cashout/ProviderLogo.vue'
 import { EWALLET_SHORT, rm } from '@/components/cashout/providers'
 
@@ -212,8 +212,8 @@ function when(value) {
 function reasonLabel(code) {
   return code && te(`cashOut.reasons.${code}`) ? t(`cashOut.reasons.${code}`) : (code || '')
 }
-function notifText(state) {
-  const key = { sent: 'notifSent', pending: 'notifPending', failed: 'notifFailed' }[state] || 'notifNone'
+function notifText(state, channel = 'telegram') {
+  const key = notificationLabelKey(state, channel, r.value?.email_enabled)
   return t(`adminUi.cashOut.detail.${key}`)
 }
 
@@ -280,7 +280,7 @@ async function act(path, extra = {}) {
 function toastFor(path, data) {
   if (path === 'claim') showToast?.(t('adminUi.cashOut.toast.claimed'))
   else if (path === 'paid' || (path === 'resolve' && data.status === 'paid')) {
-    showToast?.(t('adminUi.cashOut.toast.paid', { rm: rm(r.value?.amount_sen), email: notifText(r.value?.notifications?.email) }))
+    showToast?.(t('adminUi.cashOut.toast.paid', { rm: rm(r.value?.amount_sen), email: notifText(r.value?.notifications?.email, 'email') }))
   } else if (path === 'release' || path === 'resolve') showToast?.(t('adminUi.cashOut.toast.released'))
   else if (path === 'reject') showToast?.(t('adminUi.cashOut.toast.rejected', { points: data.refunded_points ?? r.value?.points_spent }))
   else if (path === 'needs-check') showToast?.(t('adminUi.cashOut.toast.needsCheck'))

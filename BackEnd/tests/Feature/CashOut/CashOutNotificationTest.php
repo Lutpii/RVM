@@ -117,6 +117,36 @@ class CashOutNotificationTest extends TestCase
         $this->assertSame(701, (int) $r->fresh()->telegram_message_id, 'The reply message ID must not replace the root message ID.');
     }
 
+    public function test_log_mailer_queues_no_email_step(): void
+    {
+        config(['mail.default' => 'log']);
+        $r = $this->createRequest();
+        $this->pay($r);
+
+        $this->assertDatabaseMissing('cash_out_notifications', ['redemption_id' => $r->id, 'channel' => 'email']);
+        foreach ([['created', 'send'], ['paid', 'edit'], ['paid', 'reply']] as [$event, $step]) {
+            $this->assertDatabaseHas('cash_out_notifications', ['redemption_id' => $r->id,
+                'channel' => 'telegram', 'event' => $event, 'step' => $step, 'status' => 'sent']);
+        }
+        Mail::assertNothingSent();
+    }
+
+    public function test_admin_detail_reports_email_enabled(): void
+    {
+        $mailer = config('mail.default');
+        $this->assertNotSame('log', $mailer, 'The testing mailer must exercise the enabled branch.');
+        $r = $this->createRequest();
+        Sanctum::actingAs($this->admin, ['*']);
+
+        foreach (['log' => false, $mailer => true] as $driver => $enabled) {
+            config(['mail.default' => $driver]);
+            $this->getJson('/api/admin/cash-outs/' . $r->id)->assertOk()
+                ->assertJsonPath('cash_out.email_enabled', $enabled);
+            $this->getJson('/api/admin/cash-outs')->assertOk()
+                ->assertJsonPath('cash_outs.data.0.email_enabled', $enabled);
+        }
+    }
+
     public function test_rejected_edits_replies_and_mails_with_reason(): void
     {
         $r = $this->createRequest();

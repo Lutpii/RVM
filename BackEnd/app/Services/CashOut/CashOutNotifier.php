@@ -19,6 +19,7 @@ class CashOutNotifier
             : (in_array($event, ['paid', 'rejected', 'failed'], true)
                 ? [['telegram', 'edit'], ['telegram', 'reply'], ['email', 'mail']] : []);
         foreach ($steps as [$channel, $step]) {
+            if ($channel === 'email' && config('mail.default') === 'log') continue;
             CashOutNotification::firstOrCreate(['redemption_id' => $redemption->id,
                 'event' => $event, 'channel' => $channel, 'step' => $step]);
         }
