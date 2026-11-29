@@ -232,12 +232,12 @@ Order inside `create` (one transaction, spec §6.2): lock user row → look up `
 - Consumes: Task 5 endpoints (every action sends `action_id` from `newOperationId()` and, when claimed, `claim_token`), Task 7 `buildAdminQuery/parseAdminQuery` for `?tab=cashout&id=`.
 - Behaviour: Copy uses `navigator.clipboard.writeText` and shows "✓ Copied" (Phosphor check) for 2 s; How-to-pay and Copy active only after a successful claim; lost claim response → refetch and offer "Resume transfer" for the holder; 409 → refetch and show the current state; empty state "All caught up"; paid toast shows e-mail status from `notifications.email`; Resend button when a step failed; overdue tag with icon + text.
 
-- [ ] **Step 1: Failing tests** for nav and locales.
-- [ ] **Step 2: Run** `npx vitest run src/utils/admin src/locales` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `npx vitest run` and `npm run build` → PASS.
-- [ ] **Step 5: Manual check on localhost** at 390 px and 1280 px with two browser tabs: claim in tab A, tab B shows "In transfer by …" with actions disabled; release in A, re-claim, old tab action gets 409 and refreshes; Telegram button link opens the right request after login.
-- [ ] **Step 6: Commit** `feat(cash-out): admin cash-out queue`.
+- [x] **Step 1: Failing tests** for nav and locales.
+- [x] **Step 2: Run** `npx vitest run src/utils/admin src/locales` → FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `npx vitest run` and `npm run build` → PASS.
+- [x] **Step 5: Manual check on localhost** at 390 px and 1280 px with two browser tabs: claim in tab A, tab B shows "In transfer by …" with actions disabled; release in A, re-claim, old tab action gets 409 and refreshes; Telegram button link opens the right request after login.
+- [x] **Step 6: Commit** `feat(cash-out): admin cash-out queue`.
 
 ### Task 10: Rollout runbook and dry run
 

@@ -3,6 +3,7 @@ import id from './id.js'
 import { adminUi } from './adminUi.js'
 import { platformMessages } from './platform.js'
 import { cashOutMessages } from './cashOut.js'
+import { adminCashOut } from './adminCashOut.js'
 
 export const messages = {
   en: {
@@ -1370,7 +1371,7 @@ export const messages = {
 
 // Admin panel text lives in adminUi.js (one file, three languages).
 for (const lang of ['en', 'my', 'id']) {
-  messages[lang].adminUi = adminUi[lang]
+  messages[lang].adminUi = { ...adminUi[lang], cashOut: adminCashOut[lang] }
   messages[lang].platform = platformMessages[lang]
   messages[lang].cashOut = cashOutMessages[lang]
 }
