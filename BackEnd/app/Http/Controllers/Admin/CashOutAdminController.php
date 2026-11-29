@@ -89,7 +89,7 @@ class CashOutAdminController extends Controller
             'destination' => ['type' => $type, 'provider' => $r->ewallet_provider, 'bank_code' => $r->bank_code,
                 'account' => $r->ewallet_account, 'how_to_pay' => $howToPay],
             'amount_sen' => $r->amount_sen, 'points_spent' => (int) $r->points_spent, 'status' => $r->payout_status,
-            'payout_method' => $r->payout_method,
+            'payout_method' => $r->payout_method, 'email_enabled' => config('mail.default') !== 'log',
             'claimed_by' => $r->claimedBy ? ['id' => $r->claimedBy->id, 'name' => $r->claimedBy->name] : null,
             'needs_reconciliation' => $r->needs_reconciliation, 'reconciliation_note' => $r->reconciliation_note,
             'payout_reference' => $r->payout_reference, 'reject_reason' => $r->reject_reason, 'paid_at' => $r->paid_at,
