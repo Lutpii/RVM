@@ -82,10 +82,10 @@
 - Produces: `CashOutSettings::get(): array` → `['points_per_unit'=>int,'rm_per_unit'=>float,'min_points'=>int,'daily_max_sen'=>int,'payout_method'=>'manual','confirmed'=>bool,'version'=>int]`; `CashOutSettings::save(array $values, User $admin): array` (validates, increments `version`, sets `confirmed=true`, writes admin log `cash_out_settings_updated`); `CashOutSettings::isOpen(): bool` (= `confirmed || !app()->isProduction()`); `CashOutSettings::sensPerPoints(int $points): int` (integer math: `intdiv($points, points_per_unit) * round(rm_per_unit*100)`).
 - Defaults when no row: `points_per_unit 100, rm_per_unit 0.10, min_points 500, daily_max_sen 5000, payout_method manual, confirmed false`. Outside production only, if the row is missing and the old JSON file exists, import it once.
 
-- [ ] **Step 1: Failing tests:** `test_defaults_when_no_row`, `test_save_increments_version_and_confirms`, `test_save_rejects_invalid_values` (points_per_unit < 1, rm_per_unit <= 0, daily_max_sen < 100 → 422), `test_closed_in_production_until_confirmed` (`app()->detectEnvironment(fn()=>'production')`), `test_file_not_imported_in_production`, `test_sens_per_points_is_integer_math` (1250 pts at 100/1.00 → 1200 sen).
-- [ ] **Step 2: Run** `php artisan test --filter=CashOutSettingsTest` → FAIL.
-- [ ] **Step 3: Implement** the service, controller methods and routes.
-- [ ] **Step 4: Run** the new test and `--filter=AdminCashRedeemSettingsTest` → PASS.
+- [x] **Step 1: Failing tests:** `test_defaults_when_no_row`, `test_save_increments_version_and_confirms`, `test_save_rejects_invalid_values` (points_per_unit < 1, rm_per_unit <= 0, daily_max_sen < 100 → 422), `test_closed_in_production_until_confirmed` (`app()->detectEnvironment(fn()=>'production')`), `test_file_not_imported_in_production`, `test_sens_per_points_is_integer_math` (1250 pts at 100/1.00 → 1200 sen).
+- [x] **Step 2: Run** `php artisan test --filter=CashOutSettingsTest` → FAIL.
+- [x] **Step 3: Implement** the service, controller methods and routes.
+- [x] **Step 4: Run** the new test and `--filter=AdminCashRedeemSettingsTest` → PASS.
 - [ ] **Step 5: Commit** `feat(cash-out): settings stored in the database with a version`.
 
 ### Task 3: Destination rules (e-wallets, banks, normalising, masking)

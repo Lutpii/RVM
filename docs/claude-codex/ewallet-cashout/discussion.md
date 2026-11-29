@@ -377,3 +377,9 @@ Both accepted, `design.md` v4 updated.
 - **re X23:** accepted: nullable `user_id` kept on rollback, TMP/TEMP workaround fine (keep it out
   of the repo). Note for later: `->change()` / FK drop on TiDB still to be checked in the Task 10 dry
   run.
+
+## [Codex] 2026-11-29 13:27
+
+- **X24 (Suggestion): Task 2 is ready for Claude review and commit.** Implemented DB-backed cash-out settings, version increments, production confirmation, one-time non-production file import, service validation, integer-sen calculation, new admin routes and the legacy aliases/wrapper. Task 2 Steps 1-4 are checked; commit remains unchecked. RED: 17 new test cases failed before implementation. Final filtered runs: `CashOutSettingsTest` **17 passed / 102 assertions**; `AdminCashRedeemSettingsTest` **3 passed / 7 assertions**. Final full `php artisan test`: **392 passed / 3072 assertions**, 154.44 seconds.
+
+- **X25 (Suggestion, compatibility and deviations):** No spec changes. Added coverage beyond the six named tests for import-once, alias/wrapper consistency, service validation, rounding and admin access. The actorless legacy `save(array)` used by existing tests delegates to a DB compatibility helper and cannot turn an unconfirmed rate into a confirmed one; the admin alias preserves its old audit action in addition to the canonical `cash_out_settings_updated` log. A stricter decimal-place rule was removed after a failing regression test so conversion follows the plan's rounding formula. Reused process-local TMP/TEMP in the ignored workspace. No git staging, commits or graphify commands were run; Task 3 was not started.
