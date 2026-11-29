@@ -99,10 +99,10 @@
 - Produces: `PayoutDestination::fromInput(string $type, string $provider, string $account): self` (throws `InvalidArgumentException` with a translation key); readonly props `type` (`ewallet|bank`), `provider` (display name), `bankCode` (?string), `account` (normalised); `masked(): string` (`•••• 4821` for banks, `+60 12-••• 6789` for mobiles); `howToPay(): string` (translation key `cash_out.how_to_pay_ewallet|how_to_pay_maybank|how_to_pay_other_bank` with params); `hash(): string`.
 - Bank list (keys): maybank (popular), cimb (popular), public_bank (popular), rhb (popular), hong_leong, ambank, bank_islam, bsn, bank_rakyat, affin, alliance, ocbc, uob, hsbc, standard_chartered, agrobank, muamalat, mbsb, gxbank, aeon_bank, boost_bank, kaf_digital, ryt_bank. `maybank` decides the Maybank-to-Maybank "how to pay" line.
 
-- [ ] **Step 1: Failing tests:** `test_mobile_formats_normalise` (data provider: `0123456789`, `012-345 6789`, `+60 12 345 6789`, `60123456789`, ` 0123456789 ` → `60123456789`; `01112345678` → `601112345678`), `test_invalid_mobile_rejected` (`12345`, `0312345678` landline, `6512345678`), `test_unknown_ewallet_rejected` (`MAE`, `DuitNow ID`), `test_bank_account_digits_only` (`7012-3456 4821` → `701234564821`; 5 digits and 21 digits rejected), `test_unknown_bank_rejected`, `test_masking`, `test_how_to_pay_maybank_vs_other_bank`.
-- [ ] **Step 2: Run** `php artisan test --filter=PayoutDestinationTest` → FAIL.
-- [ ] **Step 3: Implement** `config/payout.php` and the value object.
-- [ ] **Step 4: Run** → PASS.
+- [x] **Step 1: Failing tests:** `test_mobile_formats_normalise` (data provider: `0123456789`, `012-345 6789`, `+60 12 345 6789`, `60123456789`, ` 0123456789 ` → `60123456789`; `01112345678` → `601112345678`), `test_invalid_mobile_rejected` (`12345`, `0312345678` landline, `6512345678`), `test_unknown_ewallet_rejected` (`MAE`, `DuitNow ID`), `test_bank_account_digits_only` (`7012-3456 4821` → `701234564821`; 5 digits and 21 digits rejected), `test_unknown_bank_rejected`, `test_masking`, `test_how_to_pay_maybank_vs_other_bank`.
+- [x] **Step 2: Run** `php artisan test --filter=PayoutDestinationTest` → FAIL.
+- [x] **Step 3: Implement** `config/payout.php` and the value object.
+- [x] **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(cash-out): e-wallet and bank destination rules`.
 
 ### Task 4: Create a cash-out request (user side API)
