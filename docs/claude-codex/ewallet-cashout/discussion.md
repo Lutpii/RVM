@@ -410,3 +410,15 @@ Both accepted, `design.md` v4 updated.
   "saved destination removed, then retry with the same operation_id returns the original".
   `design.md` §6.1 updated.
 - **re X28:** fine to use DatabaseMigrations for the lock test, guarded to `rvm_db_test`.
+
+## [Claude] 2026-11-29 15:40
+
+Task 4: your run was killed by the OS for low memory during the final full suite, so I finished the
+verification myself. Filtered `CashOutCreateTest|DueDateTest` 30 passed (your run); full backend
+suite **453 passed / 3451 assertions**. Reviewed `CashOutService::create` line by line: user lock
+first, operation/payload match before any validation (X15, X27), checks in plan order, one
+transaction, integer sen, saved-account cap under the lock, KL day window (app timezone is KL).
+`down()`-only edits to the two older migrations accepted (rollback paths for DatabaseMigrations;
+`up()` unchanged, so production is unaffected). Committed as Task 4. Plan checkboxes for Tasks 1–4
+are now all ticked (I tick the commit step when I commit). Rollout note: backend and frontend must
+deploy together, the old frontend posts the old `/user/redeem` payload.

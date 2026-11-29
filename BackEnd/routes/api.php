@@ -9,6 +9,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\QrController;
 use App\Http\Controllers\RewardController;
+use App\Http\Controllers\CashOutController;
 
 /*
 |--------------------------------------------------------------------------
@@ -114,8 +115,11 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
     // redemption feature, which expects a plain array response.
     Route::get('/user/reward-redemptions', [RewardController::class, 'history']);
     Route::get('/user/reward-rate', [RewardController::class, 'rate']);
-    Route::post('/user/redeem', [RewardController::class, 'redeemCash']);
-    Route::get('/user/redemptions', [RewardController::class, 'cashHistory']);
+    Route::post('/user/redeem', [CashOutController::class, 'store']);
+    Route::get('/user/redemptions', [CashOutController::class, 'history']);
+    Route::get('/user/cash-out/config', [CashOutController::class, 'config']);
+    Route::get('/user/payout-accounts', [CashOutController::class, 'accounts']);
+    Route::delete('/user/payout-accounts/{id}', [CashOutController::class, 'deleteAccount'])->whereNumber('id');
 
     // Recycling Sessions
     Route::post('/sessions/start', [SessionController::class, 'start']);
