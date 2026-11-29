@@ -13,7 +13,7 @@ use InvalidArgumentException;
 
 class PlatformCreditService
 {
-    public function __construct(private PlatformSettingsService $settings, private RewardConfigService $rewards)
+    public function __construct(private PlatformSettingsService $settings, private CompactorSettingsService $compactor)
     {
     }
 
@@ -25,15 +25,8 @@ class PlatformCreditService
             throw new InvalidArgumentException('Item counts must be nonnegative.');
         }
 
-        // Same per-item amounts as Ultra RVM (user decision 16 Nov).
-        $config = $this->rewards->load();
-        $points = 0;
-        for ($item = 0; $item < $plastic; $item++) {
-            $points += $this->rewards->pointsFor('plastic', $config);
-        }
-        for ($item = 0; $item < $aluminum; $item++) {
-            $points += $this->rewards->pointsFor('aluminum', $config);
-        }
+        $config = $this->compactor->load();
+        $points = $plastic * $config['points_plastic'] + $aluminum * $config['points_aluminum'];
         $carbon = $plastic * CarbonService::forMaterial('plastic') + $aluminum * CarbonService::forMaterial('aluminum');
 
         return DB::transaction(function () use ($user, $machine, $plastic, $aluminum, $nonTarget, $points, $carbon, $at) {

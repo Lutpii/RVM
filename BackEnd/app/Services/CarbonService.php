@@ -5,7 +5,7 @@ namespace App\Services;
 class CarbonService
 {
     // Item masses are assumptions. Kiosk weight_grams may be simulated.
-    private const SOURCES = [
+    public const SOURCES = [
         'aluminum' => [
             'mass_g' => 15,
             'kg_co2e_per_kg' => 15.1,
@@ -58,14 +58,21 @@ class CarbonService
 
     public static function forMaterial(?string $material): float
     {
-        return self::SOURCES[$material]['kg_co2e_per_item'] ?? 0.0;
+        if ($material === 'food_waste' || !isset(self::SOURCES[$material])) {
+            return 0.0;
+        }
+        return app(CarbonFactorService::class)->load()[$material];
     }
 
     /** @return array<string, array{mass_g: ?int, kg_co2e_per_kg: float, kg_co2e_per_item: ?float, reference: string, derived: bool}> */
     public static function sources(): array
     {
         $sources = self::SOURCES;
-        $sources['food_waste']['kg_co2e_per_kg'] = app(PlatformSettingsService::class)->load()['composter_kg_co2_per_kg'];
+        $factors = app(CarbonFactorService::class)->load();
+        foreach ($sources as $material => &$source) {
+            $source[$material === 'food_waste' ? 'kg_co2e_per_kg' : 'kg_co2e_per_item'] = $factors[$material];
+        }
+        unset($source);
 
         return $sources;
     }

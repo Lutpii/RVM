@@ -97,7 +97,7 @@ export const messages = {
         },
         earns: {
           rvm: "Points per item",
-          compactor: "Points per batch",
+          compactor: "Points per item",
           composter: "Points per kilogram"
         }
       },
@@ -777,7 +777,7 @@ export const messages = {
         },
         earns: {
           rvm: "Mata bagi setiap item",
-          compactor: "Mata bagi setiap kelompok",
+          compactor: "Mata bagi setiap item",
           composter: "Mata bagi setiap kilogram"
         }
       },

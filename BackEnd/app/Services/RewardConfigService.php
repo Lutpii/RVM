@@ -24,19 +24,37 @@ class RewardConfigService
         return storage_path('app/' . (config('rewards.config_filename') ?: 'reward_config.json'));
     }
 
+    public function __construct(private SettingsStore $store)
+    {
+    }
+
     public function load(): array
     {
+        $stored = $this->store->get('reward_config');
+        if ($stored !== null) {
+            return $stored;
+        }
+
+        $legacy = self::DEFAULTS;
         $path = $this->path();
         if (file_exists($path)) {
             $decoded = json_decode(file_get_contents($path), true);
-            if ($decoded && is_array($decoded)) return $decoded;
+            if ($decoded && is_array($decoded)) {
+                $legacy = $decoded;
+            }
         }
-        return self::DEFAULTS;
+
+        return $this->store->initialize('reward_config', $legacy);
+    }
+
+    public function defaultPointsFor(string $material): int
+    {
+        return self::DEFAULTS[$material] ?? 0;
     }
 
     // Points for one item of $material: the admin-configured amount, or a random
     // 15-20 when that material is not configured. Shared by Ultra RVM (weigh,
-    // guest sessions) and the platform compactor so both always award the same.
+    // guest sessions). Compactor keeps its own persisted per-item amounts.
     public function pointsFor(string $material, ?array $config = null): int
     {
         $config ??= $this->load();
@@ -46,6 +64,6 @@ class RewardConfigService
 
     public function save(array $config): void
     {
-        file_put_contents($this->path(), json_encode($config));
+        $this->store->put('reward_config', $config);
     }
 }

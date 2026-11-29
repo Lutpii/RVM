@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Models\AppSetting;
 use App\Models\CompactorBatch;
 use App\Models\ComposterDeposit;
 use App\Models\Location;
@@ -23,6 +24,8 @@ use App\Services\CashOut\CashOutSettings;
 use App\Services\CashOut\CashOutService;
 use App\Services\CashOut\CashOutException;
 use App\Services\CashOut\PayoutDestination;
+use App\Services\CarbonFactorService;
+use App\Services\CarbonService;
 use App\Services\CompactorSettingsService;
 use App\Services\DetectionCaptureStorage;
 use App\Services\PlatformSettingsService;
@@ -1110,8 +1113,8 @@ class AdminController extends Controller
         ]);
 
         $config = $request->only(['plastic', 'aluminum', 'glass', 'paper']);
-        $rewardConfig->save($config);
-        $this->log($request->user(), 'update_reward_config', 'system', 0, 'Updated reward points configuration', [], ['rewardConfig', []]);
+        $config = $this->saveSettings($request, $rewardConfig, ['reward_config'], $config,
+            'update_reward_config', 'Updated reward points configuration', 'rewardConfigChanges');
 
         return response()->json(['success' => true, 'config' => $config]);
     }
@@ -1153,11 +1156,11 @@ class AdminController extends Controller
     {
         $validated = $request->validate([
             'composter_points_per_kg' => 'required|integer|between:1,1000',
-            'composter_kg_co2_per_kg' => 'required|numeric|between:0.01,5',
+            'composter_kg_co2_per_kg' => 'sometimes|numeric|between:0.01,5',
         ]);
 
-        $settings->save($validated);
-        $this->log($request->user(), 'update_platform_settings', 'system', 0, 'Updated composter settings', $validated, ['platformSettings', []]);
+        $this->saveSettings($request, $settings, ['carbon_factors', 'platform_settings'], $validated,
+            'update_platform_settings', 'Updated composter settings', 'platformSettingsChanges');
 
         return $this->platformSettings($settings);
     }
@@ -1170,14 +1173,86 @@ class AdminController extends Controller
     public function updateCompactorSettings(Request $request, CompactorSettingsService $settings): JsonResponse
     {
         $rule = 'required|integer|min:' . CompactorSettingsService::MIN . '|max:' . CompactorSettingsService::MAX;
-        $validated = $request->validate(['plastic' => $rule, 'aluminum' => $rule]);
+        $pointsRule = 'sometimes|integer|min:' . CompactorSettingsService::POINTS_MIN . '|max:' . CompactorSettingsService::POINTS_MAX;
+        $validated = $request->validate([
+            'plastic' => $rule, 'aluminum' => $rule,
+            'points_plastic' => $pointsRule, 'points_aluminum' => $pointsRule,
+        ]);
 
-        $settings->save($validated);
-        $this->log($request->user(), 'update_compactor_settings', 'system', 0,
-            "Updated compactor settings: max {$validated['plastic']} plastic, {$validated['aluminum']} aluminum per session", [],
-            ['compactorSettings', ['plastic' => $validated['plastic'], 'aluminum' => $validated['aluminum']]]);
+        $saved = $this->saveSettings($request, $settings, ['compactor_settings'], $validated,
+            'update_compactor_settings', 'Updated compactor settings', 'compactorSettingsChanges');
 
-        return response()->json(['success' => true, 'settings' => $settings->load()]);
+        return response()->json(['success' => true, 'settings' => $saved]);
+    }
+
+    public function getCarbonFactors(CarbonFactorService $factors): JsonResponse
+    {
+        return response()->json(['success' => true, 'factors' => $factors->load(), 'sources' => CarbonService::sources()]);
+    }
+
+    public function updateCarbonFactors(Request $request, CarbonFactorService $factors): JsonResponse
+    {
+        $validated = $request->validate([
+            'aluminum' => 'required|numeric|min:0|max:5',
+            'plastic' => 'required|numeric|min:0|max:5',
+            'paper' => 'required|numeric|min:0|max:5',
+            'glass' => 'required|numeric|min:0|max:5',
+            'food_waste' => 'required|numeric|min:0.01|max:5',
+        ]);
+        $this->saveSettings($request, $factors, ['carbon_factors'], $validated,
+            'update_carbon_factors', 'Updated carbon factors', 'carbonFactors');
+
+        return $this->getCarbonFactors($factors);
+    }
+
+    /** Persist a changed setting and its before/after audit in one transaction. */
+    private function saveSettings(Request $request, object $settings, array $keys, array $values,
+        string $action, string $message, string $messageKey): array
+    {
+        $carbon = app(CarbonFactorService::class);
+        try {
+            return DB::transaction(function () use ($request, $settings, $keys, $values, $action, $message, $messageKey, $carbon) {
+                // Initialize missing rows, then lock in a consistent order before
+                // reading the values that will appear in the audit.
+                $settings->load();
+                AppSetting::query()->whereIn('key', $keys)->orderBy('key')->lockForUpdate()->get();
+                $carbon->forget();
+                $old = $settings->load();
+                $candidate = array_replace($old, $values);
+                // Laravel accepts numeric strings. Equivalent scalar values are a no-op.
+                $changed = array_filter($candidate, fn ($value, $key) => !array_key_exists($key, $old)
+                    || !$this->sameSettingValue($old[$key], $value), ARRAY_FILTER_USE_BOTH);
+                if ($changed === []) {
+                    return $old;
+                }
+                $settings->save($candidate);
+                $saved = $settings->load();
+                $changes = [];
+                foreach ($saved as $key => $value) {
+                    if (!array_key_exists($key, $old) || !$this->sameSettingValue($old[$key], $value)) {
+                        $previous = array_key_exists($key, $old) ? $old[$key] : 'unset';
+                        if ($previous === null || is_bool($previous)) {
+                            $previous = json_encode($previous);
+                        }
+                        $changes[] = "$key: $previous → $value";
+                    }
+                }
+                $params = array_merge($saved, ['old' => $old, 'new' => $saved, 'changes' => implode('; ', $changes)]);
+                $this->log($request->user(), $action, 'system', 0, $message . ': ' . $params['changes'],
+                    ['old' => $old, 'new' => $saved], [$messageKey, $params]);
+                return $saved;
+            }, 3);
+        } finally {
+            // Also discard values read inside a transaction that was rolled back.
+            $carbon->forget();
+        }
+    }
+
+    private function sameSettingValue(mixed $old, mixed $new): bool
+    {
+        return is_numeric($old) && is_numeric($new)
+            ? (float) $old === (float) $new
+            : $old === $new;
     }
 
     public function rewardItems(Request $request): JsonResponse
@@ -1186,12 +1261,23 @@ class AdminController extends Controller
         return response()->json(['success' => true, 'reward_items' => $items]);
     }
 
+    // Optional English / Indonesian versions of a reward card written in Malay.
+    private const REWARD_TRANSLATION_RULES = [
+        'name_en'        => 'nullable|string|max:150',
+        'name_id'        => 'nullable|string|max:150',
+        'description_en' => 'nullable|string',
+        'description_id' => 'nullable|string',
+        'category_en'    => 'nullable|string|max:50',
+        'category_id'    => 'nullable|string|max:50',
+    ];
+
     public function createRewardItem(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'name'         => 'required|string|max:150',
             'description'  => 'nullable|string',
             'category'     => 'nullable|string|max:50',
+            ...self::REWARD_TRANSLATION_RULES,
             'points_cost'  => 'required|integer|min:1',
             'stock'        => 'nullable|integer|min:0',
             'valid_from'   => 'nullable|date',
@@ -1204,6 +1290,7 @@ class AdminController extends Controller
             'name'        => $validated['name'],
             'description' => $validated['description'] ?? null,
             'category'    => $validated['category'] ?? null,
+            ...array_intersect_key($validated, self::REWARD_TRANSLATION_RULES),
             'points_cost' => $validated['points_cost'],
             'stock'       => $validated['stock'] ?? null,
             'valid_from'  => $validated['valid_from'] ?? null,
@@ -1227,6 +1314,7 @@ class AdminController extends Controller
             'name'         => 'sometimes|required|string|max:150',
             'description'  => 'nullable|string',
             'category'     => 'nullable|string|max:50',
+            ...self::REWARD_TRANSLATION_RULES,
             'points_cost'  => 'sometimes|required|integer|min:1',
             'stock'        => 'nullable|integer|min:0',
             'valid_from'   => 'nullable|date',
