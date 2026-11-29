@@ -31,7 +31,7 @@ creates `app_settings` (`2026_11_24_000001`); cash-out's `2026_11_30_000001` now
    only on this branch, not on the live backend, and the free tier has no Render shell, so they cannot
    be used for this deploy. Instead, on the live admin page take a screenshot of every settings card:
    points per material, compactor limits, CO₂ factors and the old cash rate. They are re-entered in
-   section 3 step 5, before the site reopens. The cash rate only pre-fills the new form; cash-out stays
+   section 3 step 6, before the site reopens. The cash rate only pre-fills the new form; cash-out stays
    closed until the admin saves it.
 3. **Render environment** (Dashboard → rvm-backend → Environment), paste yourself, never in git:
    - `TELEGRAM_BOT_TOKEN` = the @DSMEBOT token from BotFather
@@ -42,29 +42,45 @@ creates `app_settings` (`2026_11_24_000001`); cash-out's `2026_11_30_000001` now
 4. **Deploy backend and frontend together** (merge to `main` → Render + Vercel). The old frontend
    posts the old `/user/redeem` payload, which the new backend refuses. Section 3 puts the whole site
    in maintenance during the deploy, so neither old nor new frontend sends requests in between.
-5. Agree the rate with Prof K before section 3 step 5. Local file today: 100 pts = RM 1.00;
+5. Agree the rate with Prof K before section 3 step 6. Local file today: 100 pts = RM 1.00;
    plastic bottle = 15 pts.
 
 ## 3. Deploy (with a write gate, X38)
 
 Render keeps the OLD backend serving while the new container runs the migrations. A cash-out on the
 old backend after the backfill (`2026_11_30_000007`) has scanned would debit points but never appear
-in the new admin queue. So no client may write during the deploy.
+in the new admin queue. The maintenance page alone is not enough (X52): it is checked only when a page
+loads, so kiosks and tabs that are already open keep the old app and can still post a cash redeem, and
+direct API calls are not affected at all. So the old backend itself must refuse cash redeems first.
 
-1. **Close the site.** On `main`, set `MAINTENANCE_ON = true` in `FrontEnd/src/utils/maintenance.js`,
-   commit, push. Wait for Vercel, then open the site, the admin page and a kiosk link: all must show
-   "Under maintenance". From now on no browser calls the API.
-2. **Merge** `feat/cash-out` into `main` (Adi does this; commits have no co-author lines). Before
+1. **Close cash redeem on the OLD backend (the real write gate).** Take the section 2 step 2 screenshots
+   first (they include the old cash rate). Then, on the live admin page, set the old cash setting
+   **minimum points = 1000000** (the largest value the live backend accepts) and save. The old
+   backend reads this file on every request, so from now on every cash redeem is refused with
+   "minimum 1,000,000 points", from any tab, kiosk or direct call.
+   - Check no one can pass it (TiDB SQL editor): `SELECT COUNT(*) FROM users WHERE total_points >= 1000000;`
+     must be `0`.
+   - Check it works: in a tab that was already open and logged in, try a cash redeem; it must be refused.
+   - Wait one minute so any redeem that was already running has finished.
+   The new backend does not use this file, and its cash-out stays closed until the admin saves the new
+   cash-out settings (step 6), so the gate holds through the whole deploy.
+2. **Close the site.** On `main`, set `MAINTENANCE_ON = true` in `FrontEnd/src/utils/maintenance.js`,
+   commit, push. Wait for Vercel, then open the site, the admin page and a kiosk link in a fresh tab:
+   all must show "Under maintenance". This stops new page loads; open kiosks keep running, which is
+   fine for deposits because step 1 already blocks cash.
+3. **Merge** `feat/cash-out` into `main` (Adi does this; commits have no co-author lines). Before
    pushing, check that `FrontEnd/src/utils/maintenance.js` on `main` still says `true` (the branch does
    not touch it, so the merge keeps `main`'s value). Push.
-3. **Watch the Render deploy log:** the 10 migrations `2026_11_23_000001`, `2026_11_24_000001` and
+4. **Watch the Render deploy log:** the 10 migrations `2026_11_23_000001`, `2026_11_24_000001` and
    `2026_11_30_000001 … 000008` must say `DONE`. If one fails, stop, keep maintenance on and restore
    the backup (section 6). Wait until the deploy shows **Live** (the old instance is gone).
-4. **Check that no cash row was missed** (TiDB Cloud SQL editor):
+5. **Check that no cash row was missed** (TiDB Cloud SQL editor):
    ```sql
    SELECT COUNT(*) FROM reward_redemptions WHERE ewallet_provider IS NOT NULL AND payout_status IS NULL;
    ```
-   It must be `0`. If not, classify the late rows the same way as the backfill, then run the count again:
+   It must be `0`. This confirms the gate, it does not replace it. If it is not `0`, the gate leaked:
+   find out how before reopening, then classify the late rows the same way as the backfill (like every
+   legacy row, no money was sent for them) and run the count again:
    ```sql
    UPDATE reward_redemptions r LEFT JOIN users u ON u.id = r.user_id
    SET r.payout_status = 'paid', r.payout_method = 'manual', r.destination_type = 'ewallet',
@@ -72,20 +88,22 @@ in the new admin queue. So no client may write during the deploy.
        r.amount_sen = ROUND(r.cash_amount_rm * 100), r.user_name_snapshot = u.name, r.user_email_snapshot = u.email
    WHERE r.ewallet_provider IS NOT NULL AND r.payout_status IS NULL;
    ```
-5. **Re-enter the settings while the site is still closed.** The public frontend is in maintenance,
+6. **Re-enter the settings while the site is still closed.** The public frontend is in maintenance,
    so use a local one: in `FrontEnd`, run `npm run dev` with `VITE_API_URL=https://<Render backend
    URL>/api` and open `https://localhost:5173` (local dev ignores the maintenance switch, and the
    backend's CORS allows that origin). Log in as admin. In **Points & machine settings**, enter the
-   values from the screenshots (section 2 step 2) and compare each card. Then do section 4 step 1
+   values from the screenshots (section 2 step 2) and compare each card. Do this right after the deploy
+   is Live: open kiosks keep accepting deposits, and until the cards are re-entered they earn the
+   default points. Then do section 4 step 1
    (cash-out settings). If Edge refuses the local self-signed certificate (it did on 29 Nov), try
    another browser. Plain `http://` does not work: CORS only allows `https://localhost:5173` and
    `:4173`. The in-process scheduler may have stored defaults after the deploy; saving
    from the admin page overwrites them.
-6. **Open the site.** Set `MAINTENANCE_ON = false`, commit, push, wait for Vercel.
+7. **Open the site.** Set `MAINTENANCE_ON = false`, commit, push, wait for Vercel.
 
 ## 4. After deploying
 
-1. (Done in section 3 step 5, before reopening.) Admin → **Cash-out** → Cash-out settings: set points
+1. (Done in section 3 step 6, before reopening.) Admin → **Cash-out** → Cash-out settings: set points
    per unit, RM per unit, minimum points, daily maximum (RM 50) → **Save settings**. The notice must
    change to "Cash-out is open".
 2. Live RM 1 tests to Adi's own accounts, one at a time (one active request per user):
