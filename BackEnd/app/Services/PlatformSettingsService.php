@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 
 class PlatformSettingsService
 {
@@ -14,15 +14,32 @@ class PlatformSettingsService
         'composter_kg_co2_per_kg' => 0.44,
     ];
 
+    public function __construct(private SettingsStore $store, private CarbonFactorService $factors)
+    {
+    }
+
+    public function path(): string
+    {
+        return Storage::disk('local')->path(self::FILE);
+    }
+
     /** @return array{composter_points_per_kg: int, composter_kg_co2_per_kg: float} */
     public function load(): array
     {
-        $disk = Storage::disk('local');
-        if (!$disk->exists(self::FILE)) {
-            return self::DEFAULTS;
+        $stored = $this->store->get('platform_settings');
+        if ($stored === null) {
+            $disk = Storage::disk('local');
+            $legacy = $disk->exists(self::FILE) ? json_decode($disk->get(self::FILE) ?? '', true) : null;
+            $stored = $this->store->initialize('platform_settings', $this->normalize(is_array($legacy) ? $legacy : null));
         }
 
-        $stored = json_decode($disk->get(self::FILE) ?? '', true);
+        $settings = $this->normalize($stored);
+        $settings['composter_kg_co2_per_kg'] = $this->factors->load()['food_waste'];
+        return $settings;
+    }
+
+    private function normalize(?array $stored): array
+    {
         $points = $stored['composter_points_per_kg'] ?? null;
         $carbon = $stored['composter_kg_co2_per_kg'] ?? null;
 
@@ -38,12 +55,16 @@ class PlatformSettingsService
 
     public function save(array $settings): void
     {
-        $path = Storage::disk('local')->path(self::FILE);
-        $files = new Filesystem();
-        $files->ensureDirectoryExists(dirname($path));
-        $files->replace($path, json_encode([
-            'composter_points_per_kg' => (int) $settings['composter_points_per_kg'],
-            'composter_kg_co2_per_kg' => (float) $settings['composter_kg_co2_per_kg'],
-        ], JSON_THROW_ON_ERROR));
+        DB::transaction(function () use ($settings) {
+            $factors = $this->factors->load();
+            if (array_key_exists('composter_kg_co2_per_kg', $settings)) {
+                $factors['food_waste'] = (float) $settings['composter_kg_co2_per_kg'];
+                $this->factors->save($factors);
+            }
+            $this->store->put('platform_settings', [
+                'composter_points_per_kg' => (int) $settings['composter_points_per_kg'],
+                'composter_kg_co2_per_kg' => $factors['food_waste'],
+            ]);
+        });
     }
 }

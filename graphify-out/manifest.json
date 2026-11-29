@@ -18,9 +18,9 @@
     "semantic_hash": "883d928c9ddacb4e1841d6cae92c1762"
   },
   "BackEnd/app/Http/Controllers/AdminController.php": {
-    "mtime": 1794822547.4414463,
-    "seen": 1794900751.4198256,
-    "ast_hash": "9e6625f9d02011b01292e27b3de19bf1",
+    "mtime": 1795954544.5374148,
+    "seen": 1795955081.0681295,
+    "ast_hash": "fce30173519baab400835b90cc470ba3",
     "semantic_hash": ""
   },
   "BackEnd/app/Http/Controllers/AuthController.php": {
@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "BackEnd/app/Http/Controllers/RewardController.php": {
-    "mtime": 1794722468.5682156,
-    "seen": 1794724100.5110276,
-    "ast_hash": "e2953a7f5dac41786b98df1782f3d417",
+    "mtime": 1795946310.4533398,
+    "seen": 1795950041.437652,
+    "ast_hash": "2a2b38cc4aa9f01dbee0a679e7f330d4",
     "semantic_hash": ""
   },
   "BackEnd/app/Http/Controllers/SessionController.php": {
@@ -60,15 +60,15 @@
     "semantic_hash": ""
   },
   "BackEnd/app/Http/Controllers/TransactionController.php": {
-    "mtime": 1794822547.471749,
-    "seen": 1794900751.4198256,
-    "ast_hash": "053a7b821d1f9c5bbdd8f1e1605a5312",
+    "mtime": 1795946289.2851357,
+    "seen": 1795950041.437652,
+    "ast_hash": "a7cce8e0fd33f3c36029aa611678b21d",
     "semantic_hash": ""
   },
   "BackEnd/app/Http/Controllers/UserController.php": {
-    "mtime": 1794822547.4804394,
-    "seen": 1794900751.4198256,
-    "ast_hash": "ffa8fba26868930109a98bc9f2bc3ac6",
+    "mtime": 1795946267.0181408,
+    "seen": 1795950041.437652,
+    "ast_hash": "09fb3be26a1f20ec51c1ec92d0646b28",
     "semantic_hash": ""
   },
   "BackEnd/app/Http/Kernel.php": {
@@ -192,15 +192,15 @@
     "semantic_hash": ""
   },
   "BackEnd/app/Models/RewardItem.php": {
-    "mtime": 1794274773.0526352,
-    "seen": 1794278174.8780098,
-    "ast_hash": "9bae3235855c2c0be2d4225c09a492f5",
+    "mtime": 1795946289.2926376,
+    "seen": 1795950041.4436636,
+    "ast_hash": "07b8a27da635da546853fbf9eb8e9e38",
     "semantic_hash": ""
   },
   "BackEnd/app/Models/RewardRedemption.php": {
-    "mtime": 1794274773.0543716,
-    "seen": 1794278174.8780098,
-    "ast_hash": "a1f800a5a281d825fe25598748797b95",
+    "mtime": 1795946310.452332,
+    "seen": 1795950041.4436636,
+    "ast_hash": "181622bbcb421ddffcd14a223240e3f4",
     "semantic_hash": ""
   },
   "BackEnd/app/Models/RvmMachine.php": {
@@ -258,9 +258,9 @@
     "semantic_hash": ""
   },
   "BackEnd/app/Services/CarbonService.php": {
-    "mtime": 1794822547.4948204,
-    "seen": 1794900751.425052,
-    "ast_hash": "a4b66f7ace5d2f98901ede381623014d",
+    "mtime": 1795946289.2981849,
+    "seen": 1795950041.4463687,
+    "ast_hash": "d809c8fab3df1f2ccc7247562616d04c",
     "semantic_hash": ""
   },
   "BackEnd/app/Services/FonnteService.php": {
@@ -276,9 +276,9 @@
     "semantic_hash": ""
   },
   "BackEnd/app/Services/RewardConfigService.php": {
-    "mtime": 1794822547.5350633,
-    "seen": 1794900751.426049,
-    "ast_hash": "52fe0988c3f483e94f5a47de2b1e4ab8",
+    "mtime": 1795946289.3058438,
+    "seen": 1795950041.4473696,
+    "ast_hash": "f1b7ed868b5b4063d41eb28d33b07665",
     "semantic_hash": ""
   },
   "BackEnd/artisan": {
@@ -384,9 +384,9 @@
     "semantic_hash": "e944eb1da4bc41aa3baaa2c91e28d2b3"
   },
   "BackEnd/config/services.php": {
-    "mtime": 1794274773.056502,
-    "seen": 1794278174.8821325,
-    "ast_hash": "8b69d1e7826e7239ec11b02f550235ff",
+    "mtime": 1795946267.0351858,
+    "seen": 1795950041.451397,
+    "ast_hash": "3ae7b8719a7910774ad871be0753f9e6",
     "semantic_hash": ""
   },
   "BackEnd/config/session.php": {
@@ -492,15 +492,15 @@
     "semantic_hash": "0759f360511d2794727d5d0f24569ebd"
   },
   "BackEnd/lang/en/messages.php": {
-    "mtime": 1794822547.560289,
-    "seen": 1794900751.4331105,
-    "ast_hash": "d38a9919bed65e6700ebdbaf6fdd4068",
+    "mtime": 1795949260.3861916,
+    "seen": 1795950041.458069,
+    "ast_hash": "c2bf863845384c1c140cc203f2fe81d0",
     "semantic_hash": ""
   },
   "BackEnd/lang/my/messages.php": {
-    "mtime": 1794822547.5780175,
-    "seen": 1794900751.4331105,
-    "ast_hash": "af9c675e0a62f6a06fcff40349ba7f20",
+    "mtime": 1795949260.3871965,
+    "seen": 1795950041.458069,
+    "ast_hash": "65c98e9ab3f4402f26dd50ee70f0d947",
     "semantic_hash": ""
   },
   "BackEnd/package.json": {
@@ -546,9 +546,9 @@
     "semantic_hash": "477b725a852c34ce0aaad68e17b7019a"
   },
   "BackEnd/routes/api.php": {
-    "mtime": 1794822547.586576,
-    "seen": 1794900751.4356754,
-    "ast_hash": "a682d57245a4bce74118b194bcdef47a",
+    "mtime": 1795946289.3132915,
+    "seen": 1795950041.4615767,
+    "ast_hash": "555950313f4ff0e29e710f4f7ee93567",
     "semantic_hash": ""
   },
   "BackEnd/routes/channels.php": {
@@ -630,9 +630,9 @@
     "semantic_hash": "522010f0b26dcf0488c78efcf6a44e06"
   },
   "BackEnd/tests/Feature/AdminRewardItemsCrudTest.php": {
-    "mtime": 1794274773.0610228,
-    "seen": 1794278174.8891845,
-    "ast_hash": "87e90d4723cc8ab96e2713a101f42d66",
+    "mtime": 1795946289.314294,
+    "seen": 1795950041.4665763,
+    "ast_hash": "ed7f10bcc3409160618fd382debd1c34",
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/AuthControllerLocaleTest.php": {
@@ -678,10 +678,10 @@
     "semantic_hash": "a6e5261e64602b837b75df34a5806d58"
   },
   "BackEnd/tests/Feature/RewardCatalogTest.php": {
-    "mtime": 1789044424.404744,
-    "seen": 1789196533.3199804,
-    "ast_hash": "7513f542f206fd500e6e9e13f8a7f0cd",
-    "semantic_hash": "7513f542f206fd500e6e9e13f8a7f0cd"
+    "mtime": 1795946289.3153389,
+    "seen": 1795950041.474519,
+    "ast_hash": "b90a1e018261587385017ac815b01444",
+    "semantic_hash": ""
   },
   "BackEnd/tests/Feature/RewardHistoryTest.php": {
     "mtime": 1789052590.6968994,
@@ -726,9 +726,9 @@
     "semantic_hash": "93519c98470fc8240aed892b40c5a9fc"
   },
   "BackEnd/tests/Unit/CarbonServiceTest.php": {
-    "mtime": 1794822547.6403692,
-    "seen": 1794900751.4483,
-    "ast_hash": "871d75a71547b56f83b9c8f0adac8101",
+    "mtime": 1795946289.317846,
+    "seen": 1795950041.4780343,
+    "ast_hash": "11258a55afafbe3ffa3c532dedab4796",
     "semantic_hash": ""
   },
   "BackEnd/tests/Unit/ExampleTest.php": {
@@ -762,9 +762,9 @@
     "semantic_hash": "762a94d1749c8e97eebf3f94102e8eb2"
   },
   "FrontEnd/src/App.vue": {
-    "mtime": 1794566194.8109858,
-    "seen": 1794567155.4287403,
-    "ast_hash": "b223ee862d59c0fe7d36dda60dec75f3",
+    "mtime": 1795946289.318846,
+    "seen": 1795950041.4790413,
+    "ast_hash": "3bac228ad1524fcec212cd7c30676d5b",
     "semantic_hash": ""
   },
   "FrontEnd/src/components/AppNav.vue": {
@@ -780,9 +780,9 @@
     "semantic_hash": "d9373629f47b7b382d9740ef42a476d8"
   },
   "FrontEnd/src/locales/index.js": {
-    "mtime": 1795402018.8680604,
-    "seen": 1795402102.661827,
-    "ast_hash": "971d195ab04a88893fc30167f05f6da5",
+    "mtime": 1795946289.3385549,
+    "seen": 1795950041.4889028,
+    "ast_hash": "b071745cbcc5abd449505766808043ad",
     "semantic_hash": ""
   },
   "FrontEnd/src/main.js": {
@@ -828,15 +828,15 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/admin/paginationLabel.js": {
-    "mtime": 1790760942.0113845,
-    "seen": 1794278174.8931174,
-    "ast_hash": "2f24adbcd341bc8a76009e41528f109d",
+    "mtime": 1795949822.4444327,
+    "seen": 1795950041.4961348,
+    "ast_hash": "1222773e567f94141676df5169c0b5a4",
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/admin/paginationLabel.test.js": {
-    "mtime": 1790760942.0103784,
-    "seen": 1794278174.8931174,
-    "ast_hash": "5a8ae90bd41ed3ac46872dcb422b445f",
+    "mtime": 1795949814.4110904,
+    "seen": 1795950041.4961348,
+    "ast_hash": "2080ce0ae30aba16d99a2138d051e0c8",
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/admin/rewardConfig.js": {
@@ -930,9 +930,9 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/views/AdminView.vue": {
-    "mtime": 1794822547.8125231,
-    "seen": 1794900751.4733903,
-    "ast_hash": "3f662adcc4d340e7f371dc795ea8c8ee",
+    "mtime": 1795946421.3919885,
+    "seen": 1795950041.5092633,
+    "ast_hash": "657472084ae89a978f16ff6a9fefc1c8",
     "semantic_hash": ""
   },
   "FrontEnd/src/views/DashboardView.vue": {
@@ -990,9 +990,9 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/views/RewardsView.vue": {
-    "mtime": 1794722468.945182,
-    "seen": 1794724100.561188,
-    "ast_hash": "e571a047b10fcb25d94e304a92d3d8ea",
+    "mtime": 1795946289.3534677,
+    "seen": 1795950041.511779,
+    "ast_hash": "42af3d1c439a8834414d1a484711dd5c",
     "semantic_hash": ""
   },
   "FrontEnd/src/views/RvmSessionView.vue": {
@@ -1014,9 +1014,9 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/views/UserSettingsView.vue": {
-    "mtime": 1794822547.8289607,
-    "seen": 1794900751.476458,
-    "ast_hash": "c250b5e42b12373c8d5d94a1797b4068",
+    "mtime": 1795946267.2916434,
+    "seen": 1795950041.511779,
+    "ast_hash": "637c07a660fd75439bcf67e30e76d8b6",
     "semantic_hash": ""
   },
   "FrontEnd/src/views/WelcomeView.vue": {
@@ -1308,15 +1308,15 @@
     "semantic_hash": ""
   },
   "BackEnd/app/Services/CashRedeemSettingsService.php": {
-    "mtime": 1789698923.6066425,
-    "seen": 1794278174.8800066,
-    "ast_hash": "48c77150fc5ed808ba860add0cb7fb5a",
+    "mtime": 1795946310.3620086,
+    "seen": 1795950041.4463687,
+    "ast_hash": "0e4ad07ee700387026d718d91e93d9c2",
     "semantic_hash": ""
   },
   "BackEnd/app/Services/CompactorSettingsService.php": {
-    "mtime": 1791009565.8245962,
-    "seen": 1794278174.8800066,
-    "ast_hash": "e42a25784d0765c5ffffec118c0fbbc7",
+    "mtime": 1795946289.3038387,
+    "seen": 1795950041.4463687,
+    "ast_hash": "9caf51e58e2976606b41696a897bc942",
     "semantic_hash": ""
   },
   "BackEnd/app/Services/DemoDataGenerator.php": {
@@ -1404,9 +1404,9 @@
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/AdminCompactorSettingsTest.php": {
-    "mtime": 1791009483.0900798,
-    "seen": 1794278174.888171,
-    "ast_hash": "e653011548b387c8ac765ea6a5459d28",
+    "mtime": 1795946289.314294,
+    "seen": 1795950041.4645765,
+    "ast_hash": "c7875224923c0a11bb23c3f366d1a2c9",
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/AdminKioskMaintenanceTest.php": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/CashRedeemTest.php": {
-    "mtime": 1789701693.8898282,
-    "seen": 1794278174.8891845,
-    "ast_hash": "a7fb316ac6275a7da7ae3581976e30cc",
+    "mtime": 1795946267.1324422,
+    "seen": 1795950041.468081,
+    "ast_hash": "ad5d177577ecd7b58d44bea1514ba0a5",
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/DemoDataGeneratorTest.php": {
@@ -1488,9 +1488,9 @@
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/RewardVoucherTest.php": {
-    "mtime": 1794274773.0620246,
-    "seen": 1794278174.890753,
-    "ast_hash": "dfca3873c0f797102105bd1a710c979b",
+    "mtime": 1795946289.316338,
+    "seen": 1795950041.4755263,
+    "ast_hash": "400debbd955b9ed2bb75ab86a587ebe8",
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/SessionEndBalanceTest.php": {
@@ -1518,9 +1518,9 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/components/VoucherModal.vue": {
-    "mtime": 1794274773.0650399,
-    "seen": 1794278174.8931174,
-    "ast_hash": "47a9d6690963f94a70cab30463fa25b4",
+    "mtime": 1795946289.319845,
+    "seen": 1795950041.4815729,
+    "ast_hash": "113711474c5222fc448144c15c490865",
     "semantic_hash": ""
   },
   "FrontEnd/src/components/admin/ImageCropper.vue": {
@@ -1578,15 +1578,15 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/admin/adminTabState.js": {
-    "mtime": 1790760941.989995,
-    "seen": 1794278174.8931174,
-    "ast_hash": "eb7670a924ffdcdc7909abe6aa6c13dd",
+    "mtime": 1795946267.2518265,
+    "seen": 1795950041.4919028,
+    "ast_hash": "64b7f7ac9b0f8b95cdac0ddf10a0d36f",
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/admin/adminTabState.test.js": {
-    "mtime": 1790760942.0113845,
-    "seen": 1794278174.8931174,
-    "ast_hash": "334573ecb4283f3a961bc37ecfb0d747",
+    "mtime": 1795946267.2543461,
+    "seen": 1795950041.4919028,
+    "ast_hash": "923d694f8994b819152736064cae43cc",
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/admin/auditLog.js": {
@@ -1716,9 +1716,9 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/views/VoucherView.vue": {
-    "mtime": 1794274773.0741453,
-    "seen": 1794278174.8931174,
-    "ast_hash": "9a3aa1f4aeb9a731db5452c057cee70d",
+    "mtime": 1795946289.3534677,
+    "seen": 1795950041.511779,
+    "ast_hash": "dfd0b66c243fb09f88b5892518faf8b1",
     "semantic_hash": ""
   },
   "FrontEnd/vercel.json": {
@@ -1770,9 +1770,9 @@
     "semantic_hash": ""
   },
   "BackEnd/database/migrations/2026_11_11_000004_add_idempotency_key_to_transactions_table.php": {
-    "mtime": 1794282225.7926328,
-    "seen": 1794303756.3363738,
-    "ast_hash": "0fa5e45e912c750728e59417c85f2d80",
+    "mtime": 1795946267.037188,
+    "seen": 1795950041.4560692,
+    "ast_hash": "79f2434fb9a757dde53ed5e074de5833",
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/PointsHistoryOrderTest.php": {
@@ -2370,9 +2370,9 @@
     "semantic_hash": ""
   },
   "BackEnd/lang/id/messages.php": {
-    "mtime": 1794822547.5690317,
-    "seen": 1794900751.4331105,
-    "ast_hash": "19a267dd58473a92e0a390bafb63e81e",
+    "mtime": 1795949260.3861916,
+    "seen": 1795950041.458069,
+    "ast_hash": "e3a17ce6abb84150a458287abe308150",
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/IndonesianLocaleTest.php": {
@@ -2412,9 +2412,9 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/locales/id.js": {
-    "mtime": 1795402018.9098966,
-    "seen": 1795402102.661827,
-    "ast_hash": "06640893fd3c7b9341f2e4bee3d81506",
+    "mtime": 1795946289.330908,
+    "seen": 1795950041.4889028,
+    "ast_hash": "ce7686ffa6d6283da98675d46f6f3fe6",
     "semantic_hash": ""
   },
   "FrontEnd/src/locales/idParity.test.js": {
@@ -2448,15 +2448,15 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/rewardCategory.js": {
-    "mtime": 1794722468.8762476,
-    "seen": 1794724100.5569296,
-    "ast_hash": "e203b70c5402a2aa6ad2a092fc23b87c",
+    "mtime": 1795946289.342574,
+    "seen": 1795950041.5067601,
+    "ast_hash": "d10465615226e854f863c42e7fea4d7e",
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/rewardCategory.test.js": {
-    "mtime": 1794722468.877261,
-    "seen": 1794724100.5569296,
-    "ast_hash": "2106c5255f5b09ba566468f52006f761",
+    "mtime": 1795946289.3442419,
+    "seen": 1795950041.5067601,
+    "ast_hash": "e6c76df77fa48c964d4c1f7f9e3d3024",
     "semantic_hash": ""
   },
   "FrontEnd/src/views/privacyContent.js": {
@@ -2472,9 +2472,9 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/locales/adminUi.js": {
-    "mtime": 1794982845.877528,
-    "seen": 1794983300.8856344,
-    "ast_hash": "b9c9042c215fc51fe08006611998bbd4",
+    "mtime": 1795946289.3238482,
+    "seen": 1795950041.4879043,
+    "ast_hash": "3084b0d4e45a1b8bb066290ac776df44",
     "semantic_hash": ""
   },
   "FrontEnd/src/locales/adminUi.test.js": {
@@ -2622,15 +2622,15 @@
     "semantic_hash": ""
   },
   "BackEnd/app/Services/PlatformCreditService.php": {
-    "mtime": 1794822547.5153491,
-    "seen": 1794900751.426049,
-    "ast_hash": "383db1ebbd7bf627f13eb5f322841530",
+    "mtime": 1795946289.3048458,
+    "seen": 1795950041.4473696,
+    "ast_hash": "3404a5fc767f07b4a37b580737974fa7",
     "semantic_hash": ""
   },
   "BackEnd/app/Services/PlatformSettingsService.php": {
-    "mtime": 1794822547.5153491,
-    "seen": 1794900751.426049,
-    "ast_hash": "f838f105e05d82593e10b3bf9d7f462c",
+    "mtime": 1795946289.3058438,
+    "seen": 1795950041.4473696,
+    "ast_hash": "b58036e8dec927b524cdcd061065dff3",
     "semantic_hash": ""
   },
   "BackEnd/app/Services/PlatformSimulation.php": {
@@ -2676,9 +2676,9 @@
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/PlatformCreditTest.php": {
-    "mtime": 1794822547.6262236,
-    "seen": 1794900751.4432628,
-    "ast_hash": "de29c6966f00af91f3a5ffe82ca63f44",
+    "mtime": 1795946289.3153389,
+    "seen": 1795950041.4730825,
+    "ast_hash": "a07df770727fd6dadbed0626b2d1e06f",
     "semantic_hash": ""
   },
   "BackEnd/tests/Feature/PlatformPublicTest.php": {
@@ -2712,9 +2712,9 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/components/admin/platform/ComposterMonitor.vue": {
-    "mtime": 1794982702.647339,
-    "seen": 1794983300.8764565,
-    "ast_hash": "45c957f472a47757c2ad0fa4da63af07",
+    "mtime": 1795946289.3238482,
+    "seen": 1795950041.4835758,
+    "ast_hash": "91c707aea0c0d62b3b375878d1af6edb",
     "semantic_hash": ""
   },
   "FrontEnd/src/components/admin/platform/PlatformActivityTable.vue": {
@@ -2733,12 +2733,6 @@
     "mtime": 1794822547.681633,
     "seen": 1794900751.4519,
     "ast_hash": "c7dc18be06bd78d76a5a1fc85d07a358",
-    "semantic_hash": ""
-  },
-  "FrontEnd/src/components/admin/platform/PlatformSettingsCard.vue": {
-    "mtime": 1794822547.681633,
-    "seen": 1794900751.4519,
-    "ast_hash": "2fcfe08d98557cceca3d651d01e0acfd",
     "semantic_hash": ""
   },
   "FrontEnd/src/components/platform/CarbonSourcesNote.vue": {
@@ -2772,15 +2766,15 @@
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/admin/platformNav.js": {
-    "mtime": 1794822547.7364714,
-    "seen": 1794900751.4626105,
-    "ast_hash": "f7ffbc9a3983839c621538385c5bfece",
+    "mtime": 1795946267.261371,
+    "seen": 1795950041.4961348,
+    "ast_hash": "4d2b882f5df4fdcf9055cd9b4a0f4dd2",
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/admin/platformNav.test.js": {
-    "mtime": 1794822547.7379699,
-    "seen": 1794900751.4626105,
-    "ast_hash": "ebfd4ffe2fc70c4165e2b530e60db9ba",
+    "mtime": 1795946267.2669966,
+    "seen": 1795950041.4961348,
+    "ast_hash": "d87f31050651901a7ed34db2e68c6251",
     "semantic_hash": ""
   },
   "FrontEnd/src/utils/platform/carbonSources.js": {
@@ -2991,6 +2985,606 @@
     "mtime": 1795402700.7818928,
     "seen": 1795402939.0010915,
     "ast_hash": "ca63fa21c8e4f4a4fcf351ff6fe8b14a",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Models/AppSetting.php": {
+    "mtime": 1795946310.452332,
+    "seen": 1795950041.442663,
+    "ast_hash": "eaf9f8f37007c9acba708c125123ce74",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Models/CashOutAction.php": {
+    "mtime": 1795946267.0206494,
+    "seen": 1795950041.442663,
+    "ast_hash": "2bc0ee90986ee7ffcca20dd2a463ddb2",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Models/CashOutNotification.php": {
+    "mtime": 1795946267.0206494,
+    "seen": 1795950041.442663,
+    "ast_hash": "40f996652d11fd9d2fc03800e4c16501",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Models/UserPayoutAccount.php": {
+    "mtime": 1795946267.02165,
+    "seen": 1795950041.4436636,
+    "ast_hash": "c98ccf1910fe4d4cdf76d7950b7e6f2d",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000002_add_cash_out_columns_to_reward_redemptions_table.php": {
+    "mtime": 1795946267.037188,
+    "seen": 1795950041.458069,
+    "ast_hash": "e7bf08b0713811512ee2f8ab0f490b88",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000003_create_user_payout_accounts_table.php": {
+    "mtime": 1795946267.038692,
+    "seen": 1795950041.458069,
+    "ast_hash": "7a75d58f961b31345c5970b32ac7769a",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000004_create_cash_out_actions_table.php": {
+    "mtime": 1795946267.0392058,
+    "seen": 1795950041.458069,
+    "ast_hash": "e18d1aa61102708eb44ae384ce087089",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000005_create_cash_out_notifications_table.php": {
+    "mtime": 1795946267.0392058,
+    "seen": 1795950041.458069,
+    "ast_hash": "41ced9b66f235794a9d0155d09975530",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000006_add_refund_to_points_history_type.php": {
+    "mtime": 1795946267.0392058,
+    "seen": 1795950041.458069,
+    "ast_hash": "3087ac5312c788a0d549a2d9d83c3f2e",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000007_backfill_legacy_cash_redemptions.php": {
+    "mtime": 1795946267.0402112,
+    "seen": 1795950041.458069,
+    "ast_hash": "5e660348bb918f2cf6295c7740bac209",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Feature/CashOut/CashOutMigrationTest.php": {
+    "mtime": 1795946267.1175685,
+    "seen": 1795950041.468081,
+    "ast_hash": "42643a18e35f2d3250958e7e763be2d2",
+    "semantic_hash": ""
+  },
+  "AGENTS.md": {
+    "mtime": 1795946266.9959705,
+    "seen": 1795950041.5147762,
+    "ast_hash": "b77e0689b78add2c421f14d4a6c64da9",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/README.md": {
+    "mtime": 1795946267.2992556,
+    "seen": 1795950041.5177908,
+    "ast_hash": "78935d22fb0ee10ef54c57863675745d",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/design.md": {
+    "mtime": 1795946267.300255,
+    "seen": 1795950041.5177908,
+    "ast_hash": "8814b6773ccb8ec293cd91d393bcc0ee",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/discussion.md": {
+    "mtime": 1795955062.572606,
+    "seen": 1795955081.162313,
+    "ast_hash": "cde474e75fac566aafb5a65929db655e",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/admin-queue-v3.html": {
+    "mtime": 1795946267.3087788,
+    "seen": 1795950041.5177908,
+    "ast_hash": "fbbeb584b62ce5320547cc5d7cef0763",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/bank-option.html": {
+    "mtime": 1795946267.317379,
+    "seen": 1795950041.5177908,
+    "ast_hash": "f80353d86bafb70cfd3cad54d70ef275",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/saved-numbers-v3.html": {
+    "mtime": 1795946267.324902,
+    "seen": 1795950041.5177908,
+    "ast_hash": "7f256ea228e16450e8dfc66ca7475a3a",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/user-flow-v4.html": {
+    "mtime": 1795946267.333952,
+    "seen": 1795950041.5177908,
+    "ast_hash": "efec73cd65c34bdc8a7a2be50182c3ab",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/plan.md": {
+    "mtime": 1795946267.3349476,
+    "seen": 1795950041.5177908,
+    "ast_hash": "dc4ff37715cfc038a2fa7c126601f1bf",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/boost.svg": {
+    "mtime": 1795946267.317379,
+    "seen": 1795950041.5207992,
+    "ast_hash": "47dc9a8e7a577f81e2426383b31dd9b4",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/grabpay.png": {
+    "mtime": 1795946267.3183806,
+    "seen": 1795950041.5207992,
+    "ast_hash": "2846b78d264208f80ebacc8105dc7993",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/shopeepay.png": {
+    "mtime": 1795946267.325904,
+    "seen": 1795950041.5207992,
+    "ast_hash": "a6b5f0fa999185ba2d71e88fda84c9a7",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/mockups/tng.png": {
+    "mtime": 1795946267.325904,
+    "seen": 1795950041.5207992,
+    "ast_hash": "8f96efcb123a372a432875acc84a13ac",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Services/CashOut/CashOutSettings.php": {
+    "mtime": 1795954510.9092584,
+    "seen": 1795955081.0807738,
+    "ast_hash": "1e047942f60e0d471d2a1e9ee78bbfb8",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Feature/CashOut/CashOutSettingsTest.php": {
+    "mtime": 1795954491.1740959,
+    "seen": 1795955081.1064742,
+    "ast_hash": "a5ad81c7bf0706bcad2ab8a16a7e3248",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Services/CashOut/PayoutDestination.php": {
+    "mtime": 1795946267.024649,
+    "seen": 1795950041.4463687,
+    "ast_hash": "f90f1d70f6d8560f97c40d6f9c0dce75",
+    "semantic_hash": ""
+  },
+  "BackEnd/config/payout.php": {
+    "mtime": 1795949649.4211795,
+    "seen": 1795950041.4503932,
+    "ast_hash": "488b8c531468dd76fd6a89328d10c30d",
+    "semantic_hash": ""
+  },
+  "BackEnd/lang/en/cash_out.php": {
+    "mtime": 1795946267.0467854,
+    "seen": 1795950041.458069,
+    "ast_hash": "b92bf78f76133b0e6e603849c1f87759",
+    "semantic_hash": ""
+  },
+  "BackEnd/lang/id/cash_out.php": {
+    "mtime": 1795946267.0582986,
+    "seen": 1795950041.458069,
+    "ast_hash": "79362e08f3f4405f88b38a717288a8d5",
+    "semantic_hash": ""
+  },
+  "BackEnd/lang/my/cash_out.php": {
+    "mtime": 1795946267.0725932,
+    "seen": 1795950041.458069,
+    "ast_hash": "5c7b67f2f2e276d7d7ec5d231652b522",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Unit/CashOut/PayoutDestinationTest.php": {
+    "mtime": 1795949649.0137966,
+    "seen": 1795950041.4780343,
+    "ast_hash": "c3855ba1677422f8c93eecb18e58f58e",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Http/Controllers/CashOutController.php": {
+    "mtime": 1795946267.016142,
+    "seen": 1795950041.4356017,
+    "ast_hash": "845ad2f97c5578e9e1e83355c89faab1",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Services/CashOut/CashOutException.php": {
+    "mtime": 1795946267.0226495,
+    "seen": 1795950041.4463687,
+    "ast_hash": "ef5965de7fe4b8a7d35a9d090405525a",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Services/CashOut/CashOutNotifier.php": {
+    "mtime": 1795949118.4770987,
+    "seen": 1795950041.4463687,
+    "ast_hash": "8c37d32479ebddace1637f13cf52b6a2",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Services/CashOut/CashOutService.php": {
+    "mtime": 1795954544.5368998,
+    "seen": 1795955081.0807738,
+    "ast_hash": "62edbcee089ad82443e34505107bfeb5",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Services/CashOut/DueDate.php": {
+    "mtime": 1795946267.024649,
+    "seen": 1795950041.4463687,
+    "ast_hash": "6891b23d7bba7c5bf439339de8dc6f3f",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000008_add_source_payout_account_id_to_reward_redemptions_table.php": {
+    "mtime": 1795946267.0402112,
+    "seen": 1795950041.458069,
+    "ast_hash": "5abb74db238f64382358f2f1200f8b44",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Feature/CashOut/CashOutCreateTest.php": {
+    "mtime": 1795951031.2594526,
+    "seen": 1795951754.5927227,
+    "ast_hash": "2de7e2e16f336938a1668da2ac656e18",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Unit/CashOut/DueDateTest.php": {
+    "mtime": 1795946267.135445,
+    "seen": 1795950041.4780343,
+    "ast_hash": "9ec8e2ef9458a4fbd6985a74eb71070c",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Http/Controllers/Admin/CashOutAdminController.php": {
+    "mtime": 1795946267.015142,
+    "seen": 1795950041.4356017,
+    "ast_hash": "d5c169bd44456ef52a99c669459e9aba",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Feature/CashOut/CashOutAdminTest.php": {
+    "mtime": 1795946267.0956779,
+    "seen": 1795950041.468081,
+    "ast_hash": "c53bb74c919bfe35efb4641e0d6c0c2f",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Feature/CashOut/CashOutDeletionTest.php": {
+    "mtime": 1795954527.87115,
+    "seen": 1795955081.1064742,
+    "ast_hash": "c7ac25d545ed80ccc7a17a02cbae9f6a",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Mail/CashOutPaidMail.php": {
+    "mtime": 1795946267.0191407,
+    "seen": 1795950041.441663,
+    "ast_hash": "7452f59518c0ff7cc3e4652a4e7a6aa4",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Mail/CashOutRejectedMail.php": {
+    "mtime": 1795946267.0196478,
+    "seen": 1795950041.441663,
+    "ast_hash": "6f2f7ee0573ed8cf4c687648b82a3840",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Services/CashOut/TelegramClient.php": {
+    "mtime": 1795946267.0261576,
+    "seen": 1795950041.4463687,
+    "ast_hash": "c813b96d1d1dd803538d9f3cec36a051",
+    "semantic_hash": ""
+  },
+  "BackEnd/resources/views/emails/cash-out-paid.blade.php": {
+    "mtime": 1795946267.0811317,
+    "seen": 1795950041.4605768,
+    "ast_hash": "d85c95704ecd131ee1e7656420d88357",
+    "semantic_hash": ""
+  },
+  "BackEnd/resources/views/emails/cash-out-rejected.blade.php": {
+    "mtime": 1795946267.0831318,
+    "seen": 1795950041.4605768,
+    "ast_hash": "86d8e4b5d490504143f462cb54d467ea",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Feature/CashOut/CashOutNotificationTest.php": {
+    "mtime": 1795949788.341225,
+    "seen": 1795950041.468081,
+    "ast_hash": "b42d86f5d61acce4ffb54057aec8ba58",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/utils/payout.js": {
+    "mtime": 1795949696.439037,
+    "seen": 1795950041.5047605,
+    "ast_hash": "ed5af998fca6584ca6662924180fc47d",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/utils/payout.test.js": {
+    "mtime": 1795949684.4732034,
+    "seen": 1795950041.5047605,
+    "ast_hash": "acae4bc315e42453bcbe064a8677986b",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/CashOutConfirmSheet.vue": {
+    "mtime": 1795946267.167005,
+    "seen": 1795950041.4845724,
+    "ast_hash": "9abedfe3ff0e38a3f2827dea1f22ef18",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/CashOutForm.vue": {
+    "mtime": 1795949701.5984254,
+    "seen": 1795950041.4845724,
+    "ast_hash": "5242602e25abf2e357dd305a27aae0a3",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/CashOutHistoryList.vue": {
+    "mtime": 1795946267.188121,
+    "seen": 1795950041.4845724,
+    "ast_hash": "0449252a8bf51fd92374516f1199bf71",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/CashOutStatus.vue": {
+    "mtime": 1795946267.190199,
+    "seen": 1795950041.4845724,
+    "ast_hash": "5a30c000fb03404fb5cdbe9f1e3e030f",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/DestinationPicker.vue": {
+    "mtime": 1795946267.199317,
+    "seen": 1795950041.4845724,
+    "ast_hash": "99eebccd903df08949cce88a910faf66",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/ManageDestinations.vue": {
+    "mtime": 1795946267.206914,
+    "seen": 1795950041.4845724,
+    "ast_hash": "98a91ec3ba543a634e2c2af32bf2ccbb",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/ProviderLogo.vue": {
+    "mtime": 1795946267.209658,
+    "seen": 1795950041.4845724,
+    "ast_hash": "64a45c3e4850b75034c1567a91a6b7ea",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/cashout/providers.js": {
+    "mtime": 1795946267.2125046,
+    "seen": 1795950041.4845724,
+    "ast_hash": "63f76adcb8b9ad0c3d1e012a39d0533c",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/locales/cashOut.js": {
+    "mtime": 1795946267.2368126,
+    "seen": 1795950041.4879043,
+    "ast_hash": "c8d3ca96be1bb9a3cde97e144e58b4e5",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/locales/cashOutLocales.test.js": {
+    "mtime": 1795946267.238068,
+    "seen": 1795950041.4879043,
+    "ast_hash": "b23f8221ef8005e6626542ca6389b7bd",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/admin/cashout/CashOutDetailSheet.vue": {
+    "mtime": 1795950006.6608038,
+    "seen": 1795950041.4825735,
+    "ast_hash": "df8e5becee74e288e76ab24759b63491",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/admin/cashout/CashOutSettingsCard.vue": {
+    "mtime": 1795946267.1509104,
+    "seen": 1795950041.4825735,
+    "ast_hash": "f115bcc74147826e264efb6b6d217b4f",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/admin/cashout/CashOutTab.vue": {
+    "mtime": 1795949827.09933,
+    "seen": 1795950041.4825735,
+    "ast_hash": "3375a82a165dfa9e05a6cf6ce9511876",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/locales/adminCashOut.js": {
+    "mtime": 1795946267.2185547,
+    "seen": 1795950041.4879043,
+    "ast_hash": "42b50744a477c6c5c0ab7b02539f0752",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/locales/adminCashOutLocales.test.js": {
+    "mtime": 1795946267.227343,
+    "seen": 1795950041.4879043,
+    "ast_hash": "a6abb38b95e8f599eba330ee52b6e4ff",
+    "semantic_hash": ""
+  },
+  "docs/claude-codex/ewallet-cashout/rollout.md": {
+    "mtime": 1795954678.7588496,
+    "seen": 1795955081.1633255,
+    "ast_hash": "023558581567ecdf75118491d36ae64f",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Console/Commands/ExportLegacySettings.php": {
+    "mtime": 1795946289.2689137,
+    "seen": 1795950041.4343302,
+    "ast_hash": "9845be52ecd3971a07e0f58e2733c421",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Console/Commands/ImportLegacySettings.php": {
+    "mtime": 1795946289.2705784,
+    "seen": 1795950041.4343302,
+    "ast_hash": "4288fe964d0bb2cae3793e03c2037908",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Services/CarbonFactorService.php": {
+    "mtime": 1795946289.2981849,
+    "seen": 1795950041.4463687,
+    "ast_hash": "8f9b5bf3ee317ba59fed20877c0d305f",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Services/LegacySettingsSnapshot.php": {
+    "mtime": 1795946289.3048458,
+    "seen": 1795950041.4473696,
+    "ast_hash": "0cabdfd6629e8a56dcbc6990c156746e",
+    "semantic_hash": ""
+  },
+  "BackEnd/app/Services/SettingsStore.php": {
+    "mtime": 1795946289.3058438,
+    "seen": 1795950041.4473696,
+    "ast_hash": "b76b7415f0cef236bd5d1ee7c78ba53d",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_23_000001_add_translations_to_reward_items_table.php": {
+    "mtime": 1795946289.3068433,
+    "seen": 1795950041.458069,
+    "ast_hash": "fa334eb5999bcf54e1eb0becbeca9604",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_24_000001_create_app_settings_table.php": {
+    "mtime": 1795946289.3068433,
+    "seen": 1795950041.458069,
+    "ast_hash": "4f5dda3df87a7936be59fe02202b7e6c",
+    "semantic_hash": ""
+  },
+  "BackEnd/database/migrations/2026_11_30_000001_add_version_to_app_settings_table.php": {
+    "mtime": 1795946343.7285197,
+    "seen": 1795950041.458069,
+    "ast_hash": "4040aa94fcfd2611c0e3fb2aeac99daa",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Feature/AdminCarbonFactorsTest.php": {
+    "mtime": 1795946794.461307,
+    "seen": 1795950041.463577,
+    "ast_hash": "d42a66bfc4bd819082b37245f619160d",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Feature/CashOut/CashOutNotificationRaceTest.php": {
+    "mtime": 1795949105.4048564,
+    "seen": 1795950041.468081,
+    "ast_hash": "863b325b2bc76e6c3c4e06beb27344af",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Feature/CashOut/EmulatesTidbSnapshot.php": {
+    "mtime": 1795949089.3740616,
+    "seen": 1795950041.468081,
+    "ast_hash": "37da47ec0b784379da39799bb3bdce5d",
+    "semantic_hash": ""
+  },
+  "BackEnd/tests/Feature/SettingsStoreTest.php": {
+    "mtime": 1795946794.4603055,
+    "seen": 1795950041.4765258,
+    "ast_hash": "97f516c1fe3e4ccbdde95289d3305563",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/admin/machines/MachineDetailPanel.vue": {
+    "mtime": 1795946289.319845,
+    "seen": 1795950041.4825735,
+    "ast_hash": "09802bffd9a0408b6923075e56484c5d",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/admin/machines/MachineListStates.vue": {
+    "mtime": 1795946289.3208482,
+    "seen": 1795950041.4825735,
+    "ast_hash": "47997a0baf4a42adbb32df4028251139",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/admin/machines/MachineListToolbar.vue": {
+    "mtime": 1795946289.3208482,
+    "seen": 1795950041.4825735,
+    "ast_hash": "947f90bbef6831f0e8c7c387e3804839",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/admin/machines/MachineRow.vue": {
+    "mtime": 1795946289.3208482,
+    "seen": 1795950041.4825735,
+    "ast_hash": "43384e57df42ec16032945898040ba34",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/admin/machines/MachineSettingsPanel.vue": {
+    "mtime": 1795951276.452283,
+    "seen": 1795951754.6093576,
+    "ast_hash": "e662b480c4f4022d272b71da50587bb2",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/admin/machines/StationCard.vue": {
+    "mtime": 1795946289.3228476,
+    "seen": 1795950041.4825735,
+    "ast_hash": "fec5f78839a803981de9d377bd3382ab",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/components/admin/machines/StepperInput.vue": {
+    "mtime": 1795946289.3228476,
+    "seen": 1795950041.4825735,
+    "ast_hash": "bf9c4c1890016d4844b3cbd401279837",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/locales/machineCards.js": {
+    "mtime": 1795946289.3395536,
+    "seen": 1795950041.4889028,
+    "ast_hash": "65d1fe90f52dbc44b11f2f49abfff221",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/locales/machineCards.test.js": {
+    "mtime": 1795946289.3395536,
+    "seen": 1795950041.4889028,
+    "ast_hash": "27ac3bb0059c6a0a60bf540cec472417",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/locales/machineSettings.js": {
+    "mtime": 1795946289.3395536,
+    "seen": 1795950041.4889028,
+    "ast_hash": "4a1405b226dfbfcf92b317b109f5cef3",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/locales/machineSettings.test.js": {
+    "mtime": 1795946289.3395536,
+    "seen": 1795950041.4889028,
+    "ast_hash": "699d658d0ec77a93dd82cee9ed7119fe",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/utils/admin/cashOutNotifications.js": {
+    "mtime": 1795949756.2121546,
+    "seen": 1795950041.4929042,
+    "ast_hash": "93cd4b33c59b0003319daa605f847e1b",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/utils/admin/cashOutNotifications.test.js": {
+    "mtime": 1795949743.1412911,
+    "seen": 1795950041.4929042,
+    "ast_hash": "dcb422f9dcec822cd93e9ced82a0b069",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/utils/admin/machineSettings.js": {
+    "mtime": 1795949870.4341862,
+    "seen": 1795950041.4961348,
+    "ast_hash": "8a9c4f4313fa069374747aea8aac9226",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/utils/admin/machineSettings.test.js": {
+    "mtime": 1795949859.870771,
+    "seen": 1795950041.4961348,
+    "ast_hash": "2578cb18d75b0c8ce2cf272740b545e3",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/utils/admin/machineStations.js": {
+    "mtime": 1795946289.3420584,
+    "seen": 1795950041.4961348,
+    "ast_hash": "4fd24a38d4f11a58ad7ccad2199722bf",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/utils/admin/machineStations.test.js": {
+    "mtime": 1795946289.342574,
+    "seen": 1795950041.4961348,
+    "ast_hash": "e3e8f88e5e437cbaedbaa7a181726cde",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/utils/admin/rewardTranslations.js": {
+    "mtime": 1795946289.342574,
+    "seen": 1795950041.4961348,
+    "ast_hash": "8fc8fbaefc6ad5cfc86404d94b80b361",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/utils/admin/rewardTranslations.test.js": {
+    "mtime": 1795946289.342574,
+    "seen": 1795950041.4961348,
+    "ast_hash": "5f5a12dca271a48bf78e29866e910c14",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/utils/rewardText.js": {
+    "mtime": 1795946289.3442419,
+    "seen": 1795950041.5067601,
+    "ast_hash": "a50ffca403e3eb6ff0d1769158df724a",
+    "semantic_hash": ""
+  },
+  "FrontEnd/src/utils/rewardText.test.js": {
+    "mtime": 1795946289.3447533,
+    "seen": 1795950041.5067601,
+    "ast_hash": "19f39d336bed50d53a8b59a421010572",
     "semantic_hash": ""
   }
 }

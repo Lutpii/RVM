@@ -230,69 +230,14 @@
           </div>
         </template>
 
-        <!-- Redeem to e-wallet -->
+        <!-- Cash out to e-wallet or bank (Pending -> Paid, see docs/claude-codex/ewallet-cashout) -->
         <template v-else-if="view === 'redeem'">
-          <div class="rate-row">
-            <div class="rate-card">
-              <PhArrowsLeftRight class="rate-icon" aria-hidden="true" />
-              <div class="rate-info">
-                <strong>{{ $t('settings.conversionRate') }}</strong>
-                <span>{{ conversionRate.points }} pts = RM {{ conversionRate.rm.toFixed(2) }}</span>
-              </div>
-            </div>
-            <div class="rate-card">
-              <PhCoins class="rate-icon" aria-hidden="true" />
-              <div class="rate-info">
-                <strong>{{ $t('settings.available') }}</strong>
-                <span>{{ num(auth.user?.total_points || 0) }} pts</span>
-              </div>
-            </div>
-          </div>
-          <div class="form-card">
-            <h3 class="form-title">{{ $t('settings.redeemTitle') }}</h3>
-            <p class="form-hint">{{ $t('settings.redeemHint') }}</p>
-            <div class="form-group">
-              <label class="form-label" for="rd-pts">{{ $t('settings.pointsToRedeem') }}</label>
-              <input id="rd-pts" v-model.number="redeemPoints" type="number" class="form-input"
-                :min="minRedeem" :max="auth.user?.total_points || 0" :step="conversionRate.points" />
-              <span class="input-hint">{{ $t('settings.minRedeem') }}: {{ minRedeem }} pts</span>
-            </div>
-            <div class="redeem-preview" v-if="redeemPoints >= minRedeem && redeemPoints <= (auth.user?.total_points || 0)">
-              <div class="preview-col">
-                <span class="preview-num">{{ redeemPoints }}</span>
-                <span class="preview-lbl">{{ $t('settings.pts') }}</span>
-              </div>
-              <span class="preview-arrow" aria-hidden="true">→</span>
-              <div class="preview-col">
-                <span class="preview-num green">RM {{ pointsToMoney(redeemPoints) }}</span>
-                <span class="preview-lbl">{{ $t('settings.cash') }}</span>
-              </div>
-            </div>
-            <button class="save-btn full-btn redeem-btn" @click="openEwalletModal"
-              :disabled="redeemPoints < minRedeem || redeeming || redeemPoints > (auth.user?.total_points || 0)">
-              {{ $t('settings.redeemBtn') }}
-            </button>
-          </div>
+          <CashOutForm @changed="onCashOutChanged" />
         </template>
 
-        <!-- Redemption history -->
+        <!-- Cash-out history -->
         <template v-else-if="view === 'history'">
-          <div v-if="loadingHistory" class="loading-placeholder"><div class="spinner-sm"></div></div>
-          <div v-else-if="redemptionHistory.length === 0" class="empty-state">
-            <p>{{ $t('settings.noRedemptions') }}</p>
-          </div>
-          <div v-else class="activity-list">
-            <div v-for="r in redemptionHistory" :key="r.id" class="activity-item">
-              <div class="activity-info">
-                <span class="activity-desc">{{ r.points_used }} pts → RM {{ Number(r.amount).toFixed(2) }}</span>
-                <span class="activity-time">
-                  {{ formatTime(r.created_at) }}
-                  <span :class="['status-badge', `badge-${r.status}`]">{{ r.status }}</span>
-                </span>
-              </div>
-              <span class="activity-pts pts-green">RM {{ Number(r.amount).toFixed(2) }}</span>
-            </div>
-          </div>
+          <CashOutHistoryList :items="redemptionHistory" :loading="loadingHistory" />
         </template>
 
         <!-- Account info + danger zone -->
@@ -362,33 +307,6 @@
       </div>
     </div>
 
-    <!-- E-wallet modal -->
-    <div v-if="showEwalletModal" class="modal-overlay" @click.self="closeEwalletModal">
-      <div class="modal">
-        <button class="modal-close-btn" @click="closeEwalletModal" :disabled="redeeming" :aria-label="$t('settings.cancel')">
-          <PhX weight="bold" aria-hidden="true" />
-        </button>
-        <h3>{{ $t('settings.ewalletModalTitle') }}</h3>
-        <div class="form-group">
-          <label class="form-label" for="ew-prov">{{ $t('settings.ewalletProviderLabel') }}</label>
-          <AppSelect id="ew-prov" v-model="ewalletProvider" class="ew-provider-select"
-            :placeholder="$t('settings.ewalletProviderPlaceholder')"
-            :options="ewalletProviders.map(p => ({ value: p, label: p }))" />
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="ew-acc">{{ $t('settings.ewalletAccountLabel') }}</label>
-          <input id="ew-acc" v-model="ewalletAccount" type="text" class="form-input" :placeholder="$t('settings.ewalletAccountPlaceholder')" />
-        </div>
-        <div v-if="redeemMsg" class="msg msg-err">{{ redeemMsg }}</div>
-        <div class="confirm-btns">
-          <button class="cancel-btn-lg" @click="closeEwalletModal" :disabled="redeeming">{{ $t('settings.cancel') }}</button>
-          <button class="ewallet-confirm-btn" @click="redeemNow" :disabled="redeeming || !ewalletProvider || !ewalletAccount">
-            {{ redeeming ? $t('settings.processing') : $t('settings.redeemBtn') }}
-          </button>
-        </div>
-      </div>
-    </div>
-
     <!-- Delete account: the button stays disabled until the user types their
          own email exactly (GitHub's "type the repo name" pattern), because a
          plain "Are you sure?" is too easy to click through for a full delete. -->
@@ -421,18 +339,19 @@ import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/store/auth'
 import api from '@/services/api'
+import CashOutForm from '@/components/cashout/CashOutForm.vue'
+import CashOutHistoryList from '@/components/cashout/CashOutHistoryList.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import CarbonSourcesNote from '@/components/platform/CarbonSourcesNote.vue'
 import { platformMode } from '@/utils/featureFlags'
 import LanguageSwitch from '@/components/LanguageSwitch.vue'
-import AppSelect from '@/components/AppSelect.vue'
 import { AVATAR_ICONS, AVATAR_COLOURS, DEFAULT_AVATAR, parseAvatar, formatAvatar, maskEmail } from '@/utils/avatarIcons.js'
 import { version as appVersion } from '../../package.json'
 import {
   PhPencilSimple, PhCaretRight, PhCaretLeft, PhScan, PhClockCounterClockwise,
   PhCoins, PhRecycle, PhLeaf, PhArrowDown, PhArrowUp, PhTicket, PhWallet, PhReceipt,
   PhTranslate, PhMoonStars, PhUserCircle, PhInfo, PhShieldCheck, PhGear, PhSignOut,
-  PhLock, PhArrowsLeftRight, PhCaretDown, PhTrash, PhX,
+  PhLock, PhCaretDown, PhTrash, PhX,
 } from '@phosphor-icons/vue'
 
 const router      = useRouter()
@@ -618,59 +537,17 @@ async function changePassword() {
 
 // ── Rewards ───────────────────────────────────────────────────────────────────
 const conversionRate    = ref({ points: 100, rm: 0.10 })
-const minRedeem         = ref(500)
-const redeemPoints      = ref(500)
-const redeeming         = ref(false)
-const redeemMsg         = ref('')
 const redemptionHistory = ref([])
 const loadingHistory    = ref(true)
-const showEwalletModal  = ref(false)
-const ewalletProvider   = ref('')
-const ewalletAccount    = ref('')
-const ewalletProviders  = ["Touch 'n Go eWallet", 'GrabPay', 'Boost', 'ShopeePay']
 
+// Header summary "≈ RM" only; the cash-out form reads its own config.
 function pointsToMoney(pts) {
   const rate = conversionRate.value
   return (((Number(pts) || 0) / rate.points) * rate.rm).toFixed(2)
 }
 
-function openEwalletModal() {
-  ewalletProvider.value = ''
-  ewalletAccount.value = ''
-  redeemMsg.value = ''
-  showEwalletModal.value = true
-}
-
-function closeEwalletModal() {
-  if (redeeming.value) return
-  showEwalletModal.value = false
-}
-
-async function redeemNow() {
-  redeemMsg.value = ''
-  if (!ewalletProvider.value || !ewalletAccount.value) return
-  if (redeemPoints.value < minRedeem.value || redeemPoints.value > (auth.user?.total_points || 0)) return
-  redeeming.value = true
-  try {
-    const res = await api.post('/user/redeem', {
-      points: redeemPoints.value,
-      ewallet_provider: ewalletProvider.value,
-      ewallet_account: ewalletAccount.value,
-    })
-    if (res.data.success) {
-      auth.updatePoints(res.data.total_points)
-      showToast?.(res.data.message || t('settings.redeemOk'))
-      showEwalletModal.value = false
-      redeemPoints.value = minRedeem.value
-      await Promise.all([loadRedemptionHistory(), loadSummary()])
-    } else {
-      redeemMsg.value = res.data.message || t('settings.redeemFail')
-    }
-  } catch (e) {
-    redeemMsg.value = e.response?.data?.message || t('settings.redeemFail')
-  } finally {
-    redeeming.value = false
-  }
+async function onCashOutChanged() {
+  await Promise.all([loadRedemptionHistory(), loadSummary()])
 }
 
 async function loadRedemptionHistory() {
@@ -740,8 +617,6 @@ onMounted(async () => {
   try {
     const res = await api.get('/user/reward-rate')
     if (res.data?.rate) conversionRate.value = res.data.rate
-    if (res.data?.min_points) minRedeem.value = res.data.min_points
-    if (redeemPoints.value < minRedeem.value) redeemPoints.value = minRedeem.value
   } catch { /* use defaults */ }
 
   // Admins see the Admin Panel card instead of the points summary.

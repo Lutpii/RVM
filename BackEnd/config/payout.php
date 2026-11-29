@@ -1,0 +1,33 @@
+<?php
+
+return [
+    'ewallets' => ["Touch 'n Go eWallet", 'ShopeePay', 'GrabPay', 'Boost'],
+    'banks' => [
+        ['key' => 'maybank', 'name' => 'Maybank', 'popular' => true],
+        ['key' => 'cimb', 'name' => 'CIMB', 'popular' => true],
+        ['key' => 'public_bank', 'name' => 'Public Bank', 'popular' => true],
+        ['key' => 'rhb', 'name' => 'RHB', 'popular' => true],
+        ['key' => 'hong_leong', 'name' => 'Hong Leong Bank', 'popular' => false],
+        ['key' => 'ambank', 'name' => 'AmBank', 'popular' => false],
+        ['key' => 'bank_islam', 'name' => 'Bank Islam', 'popular' => false],
+        ['key' => 'bsn', 'name' => 'BSN', 'popular' => false],
+        ['key' => 'bank_rakyat', 'name' => 'Bank Rakyat', 'popular' => false],
+        ['key' => 'affin', 'name' => 'Affin Bank', 'popular' => false],
+        ['key' => 'alliance', 'name' => 'Alliance Bank', 'popular' => false],
+        ['key' => 'ocbc', 'name' => 'OCBC', 'popular' => false],
+        ['key' => 'uob', 'name' => 'UOB', 'popular' => false],
+        ['key' => 'hsbc', 'name' => 'HSBC', 'popular' => false],
+        ['key' => 'standard_chartered', 'name' => 'Standard Chartered', 'popular' => false],
+        ['key' => 'agrobank', 'name' => 'Agrobank', 'popular' => false],
+        ['key' => 'muamalat', 'name' => 'Bank Muamalat', 'popular' => false],
+        ['key' => 'mbsb', 'name' => 'MBSB Bank', 'popular' => false],
+        ['key' => 'bank_of_china', 'name' => 'Bank of China (Malaysia)', 'popular' => false],
+        ['key' => 'icbc', 'name' => 'ICBC', 'popular' => false],
+        ['key' => 'coopbank_pertama', 'name' => 'Co-opbank Pertama', 'popular' => false],
+        ['key' => 'gxbank', 'name' => 'GXBank', 'popular' => false],
+        ['key' => 'aeon_bank', 'name' => 'AEON Bank', 'popular' => false],
+        ['key' => 'boost_bank', 'name' => 'Boost Bank', 'popular' => false],
+        ['key' => 'kaf_digital', 'name' => 'KAF Digital Bank', 'popular' => false],
+        ['key' => 'ryt_bank', 'name' => 'Ryt Bank', 'popular' => false],
+    ],
+];

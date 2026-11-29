@@ -10,6 +10,8 @@ use App\Models\CompactorBatch;
 use App\Models\ComposterDeposit;
 use App\Services\CarbonService;
 use App\Services\UserImpactService;
+use App\Services\CashOut\CashOutService;
+use App\Services\CashOut\CashOutException;
 use App\Support\AvatarIcon;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -87,13 +89,18 @@ class UserController extends Controller
 
     // The frontend's "Danger Zone" delete-account confirmation already calls
     // this with no body (just the bearer token) — no extra password re-entry
-    // step exists in that UI, so none is required here either. recycling_
-    // sessions/transactions/points_history/reward_redemptions/admin_logs all
-    // cascade-delete with the user (see their migrations); detection_logs
-    // nulls its user_id instead so the exhibition/analytics data survives.
+    // step exists in that UI, so none is required here either. Active cash-outs
+    // prevent deletion; settled payout rows survive with their recipient snapshots.
     public function deleteAccount(Request $request): JsonResponse
     {
-        $request->user()->delete();
+        if ($request->attributes->get('via_kiosk_token')) {
+            return response()->json(['success' => false, 'message' => __('messages.account_delete_own_account_only')], 403);
+        }
+        try {
+            app(CashOutService::class)->deleteUser($request->user());
+        } catch (CashOutException $e) {
+            return response()->json(array_merge(['success' => false, 'code' => $e->errorCode, 'message' => $e->getMessage()], $e->payload), $e->httpStatus);
+        }
         return response()->json(['success' => true, 'message' => __('messages.account_deleted')]);
     }
 

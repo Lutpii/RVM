@@ -1,0 +1,151 @@
+<style>
+  .wrap{font-family:'DM Sans',sans-serif;color:#0f172a}
+  .row{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .desk{flex:1 1 640px;max-width:780px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;display:flex;overflow:hidden;box-shadow:0 4px 18px rgba(15,23,42,.08)}
+  .side{width:150px;background:#fff;border-right:1px solid #e2e8f0;padding:12px 8px;font-size:14px}
+  .side div{padding:10px;border-radius:8px;color:#475569;display:flex;justify-content:space-between;align-items:center}
+  .side .on{background:#f0fdf4;color:#15803d;font-weight:700}
+  .cnt{background:#b45309;color:#fff;border-radius:99px;font-size:12px;padding:1px 8px;font-weight:700}
+  .main{flex:1;padding:16px}
+  .main h4{font-family:'Plus Jakarta Sans',sans-serif;margin:0 0 10px;font-size:18px}
+  .tabs{display:flex;gap:8px;margin-bottom:12px}
+  .tab{padding:0 14px;min-height:36px;display:flex;align-items:center;border-radius:99px;font-size:14px;font-weight:600;border:1px solid #e2e8f0;background:#fff;color:#475569}
+  .tab.on{background:#16a34a;color:#fff;border-color:#16a34a}
+  .sum{display:flex;gap:8px;margin-bottom:12px}
+  .sum div{flex:1;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;font-size:13px;color:#64748b}
+  .sum b{display:block;font-size:18px;color:#0f172a}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;font-size:14px}
+  th{background:#f1f5f9;text-align:left;padding:10px;color:#475569;font-size:13px}
+  td{padding:10px;border-top:1px solid #f1f5f9;vertical-align:middle}
+  td img{height:20px;width:32px;object-fit:contain;vertical-align:middle}
+  .cpb{border:1px solid #cbd5e1;border-radius:8px;min-height:36px;min-width:36px;padding:0 10px;display:inline-flex;align-items:center;gap:4px;font-size:13px;color:#334155;margin-left:6px;background:#fff;font-weight:600}
+  .cpb.done{border-color:#16a34a;color:#15803d;background:#f0fdf4}
+  .late{color:#991b1b;font-weight:700;background:#fee2e2;border-radius:99px;padding:3px 9px;font-size:12.5px;white-space:nowrap}
+  .bp{background:#16a34a;color:#fff;border-radius:10px;min-height:40px;padding:0 14px;font-size:14px;font-weight:700;display:inline-flex;align-items:center}
+  .more{border:1px solid #cbd5e1;border-radius:10px;min-height:40px;min-width:40px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;color:#475569;margin-left:10px;background:#fff}
+  .menu{position:absolute;right:10px;top:46px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 8px 20px rgba(15,23,42,.12);font-size:14px;width:150px;z-index:2}
+  .menu div{padding:11px 12px;color:#b91c1c;font-weight:600}
+  .ph{width:310px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:24px;padding:14px;box-shadow:0 4px 18px rgba(15,23,42,.08)}
+  .ph h4{font-family:'Plus Jakarta Sans',sans-serif;margin:0 0 8px;font-size:16px}
+  .qc{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px;margin-bottom:10px}
+  .qrow{display:flex;justify-content:space-between;align-items:center;padding:7px 0;font-size:14px;gap:8px}
+  .copy{border:1px solid #cbd5e1;border-radius:10px;min-height:44px;padding:0 14px;display:flex;align-items:center;font-size:14px;font-weight:700;color:#334155;background:#fff}
+  .copy.done{border-color:#16a34a;color:#15803d;background:#f0fdf4}
+  .btn{background:#16a34a;color:#fff;border-radius:10px;min-height:48px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
+  .link{color:#b91c1c;font-weight:700;font-size:14px;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center}
+  .muted{color:#64748b;font-size:13px}
+  .lbl{font-size:14px;color:#334155;font-weight:600;margin:8px 0 6px;display:block}
+  .inp{border:1.5px solid #cbd5e1;border-radius:10px;min-height:46px;padding:0 12px;display:flex;align-items:center;font-size:16px;background:#fff}
+  .err{border-color:#dc2626}
+  .errt{color:#b91c1c;font-size:13px;margin-top:5px}
+  .sheet{background:#fff;border-radius:18px 18px 10px 10px;padding:14px;border:1px solid #e2e8f0;box-shadow:0 -6px 20px rgba(15,23,42,.10)}
+  .grab{width:40px;height:4px;border-radius:9px;background:#cbd5e1;margin:0 auto 10px}
+  .opt{border:1.5px solid #e2e8f0;border-radius:10px;min-height:46px;padding:0 12px;display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px;background:#fff}
+  .opt.on{border-color:#dc2626;background:#fef2f2}
+  .radio{width:16px;height:16px;border-radius:50%;border:2px solid #94a3b8;flex:none}
+  .opt.on .radio{border:5px solid #dc2626}
+  .cap{font-size:12px;font-weight:700;color:#16a34a;letter-spacing:.05em;text-transform:uppercase;text-align:center;margin:0 0 6px}
+  .info{background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:9px 11px;font-size:13px;color:#1e3a8a}
+  .toast{background:#0f172a;color:#fff;border-radius:12px;padding:12px 14px;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .toast b{color:#86efac;min-height:36px;display:flex;align-items:center}
+  .empty{background:#fff;border:1px dashed #cbd5e1;border-radius:12px;padding:22px;text-align:center}
+  .fix{display:inline-block;background:#dcfce7;color:#166534;font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:middle}
+</style>
+
+<div class="wrap">
+<h2>Admin side v3: claim first, then pay (no Undo)</h2>
+<p class="subtitle">Green "NEW" tags mark what changed from v2 (Codex review + Adi's answers).</p>
+
+<p class="cap">Laptop · oldest request on top</p>
+<div class="row">
+  <div class="desk">
+    <div class="side">
+      <div>Dashboard</div><div>Users</div><div>Rewards</div>
+      <div class="on">Cash-out <span class="cnt">3</span></div>
+      <div>Settings</div>
+    </div>
+    <div class="main" style="position:relative">
+      <h4>Cash-out requests</h4>
+      <div class="sum">
+        <div>Waiting<b>3 · RM 9.00</b></div>
+        <div>Paid this month<b>12 · RM 41.00</b></div>
+        <div>Overdue (&gt;1 working day)<b style="color:#991b1b">1</b></div>
+      </div>
+      <div class="tabs" style="flex-wrap:wrap"><span class="tab on">Awaiting (3)</span><span class="tab">In transfer (1)</span><span class="tab">Paid</span><span class="tab">Rejected</span><span class="tab">Failed</span><span class="fix">NEW</span></div>
+      <table>
+        <tr><th>User</th><th>Send to</th><th>Amount</th><th>Waiting</th><th></th></tr>
+        <tr><td>Ahmad Ali</td><td><img src="./tng.png" alt="Touch 'n Go"> 012-345 6789<span class="cpb done">✓ Copied</span></td><td><b>RM 5.00</b><span class="cpb">Copy</span></td><td><span class="late">⚠ Overdue · 1 d 4 h</span></td><td style="white-space:nowrap"><span class="bp">Start transfer</span><span class="more">⋯</span><span class="fix">NEW</span></td></tr>
+        <tr><td>Siti Nur</td><td><img src="./shopeepay.png" alt="ShopeePay"> 019-876 5432<span class="cpb">Copy</span></td><td><b>RM 2.00</b><span class="cpb">Copy</span></td><td>3 h</td><td style="white-space:nowrap"><span class="bp">Start transfer</span><span class="more">⋯</span></td></tr>
+        <tr><td>Lim Wei</td><td><img src="./grabpay.png" alt="GrabPay"> 011-2233 4455<span class="cpb">Copy</span></td><td><b>RM 2.00</b><span class="cpb">Copy</span></td><td>20 min</td><td style="white-space:nowrap"><span class="bp">Start transfer</span><span class="more">⋯</span></td></tr>
+      </table>
+      <div class="menu" style="top:236px;right:20px"><div>Reject…</div></div>
+      <div class="muted" style="margin-top:8px">Reject is inside the ⋯ menu. Another tab shows "In transfer by Adi" with buttons disabled. <span class="fix">NEW</span></div>
+    </div>
+  </div>
+</div>
+
+<p class="cap" style="margin-top:22px">Phone · request, mark paid, reject, after saving, empty</p>
+<div class="row">
+  <div class="ph">
+    <h4>Request from Ahmad Ali</h4>
+    <div class="qc">
+      <div class="qrow"><span class="muted">Send to</span><span><img src="./tng.png" alt="" style="height:20px;vertical-align:middle"> Touch 'n Go</span></div>
+      <div class="qrow"><b style="font-size:18px">012-345 6789</b><span class="copy done">✓ Copied</span></div>
+      <div class="qrow"><b style="font-size:18px;color:#16a34a">RM 5.00</b><span class="copy">Copy</span></div>
+      <div class="qrow"><span class="muted">RVM account name</span><span>Ahmad Ali</span></div>
+      <div class="qrow"><span class="muted">Requested</span><span class="late">⚠ Overdue · 1 d 4 h</span></div>
+    </div>
+    <div class="info" style="margin-bottom:8px"><b>How to pay:</b> Maybank → Transfer → e-wallet → Touch 'n Go → paste the number. <span class="fix">NEW</span></div>
+    <div class="info" style="margin-bottom:12px;background:#f8fafc;border-color:#e2e8f0;color:#334155">Name may differ in format (passport vs IC, short forms). Reject only if it is clearly another person. <span class="fix">NEW</span></div>
+    <div class="btn">Start transfer</div>
+    <div class="muted" style="text-align:center;margin-top:6px">Marks it "In transfer by you" so nobody pays it twice <span class="fix">NEW</span></div>
+    <div class="link" style="margin-top:2px">Reject request</div>
+  </div>
+
+  <div class="ph" style="padding:8px">
+    <div style="background:rgba(15,23,42,.35);border-radius:14px;padding:50px 8px 8px">
+      <div class="sheet">
+        <div class="grab"></div>
+        <h4>Mark RM 5.00 as paid</h4>
+        <span class="lbl">Bank reference number</span>
+        <div class="inp err">&nbsp;</div>
+        <div class="errt">Enter the reference from your bank receipt </div>
+        <div class="btn" style="margin-top:14px">Confirm paid</div>
+        <div class="muted" style="text-align:center;margin-top:8px">Ahmad gets an e-mail</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ph" style="padding:8px">
+    <div style="background:rgba(15,23,42,.35);border-radius:14px;padding:30px 8px 8px">
+      <div class="sheet">
+        <div class="grab"></div>
+        <h4>Reject this request?</h4>
+        <span class="lbl">Reason (Ahmad sees this)</span>
+        <div class="opt"><span class="radio"></span>Number not registered to an e-wallet</div>
+        <div class="opt"><span class="radio"></span>Name does not match the account</div>
+        <div class="opt on"><span class="radio"></span>Other</div>
+        <div class="inp" style="margin-bottom:4px">Number belongs to a business</div>
+        <div class="muted">Required when "Other" is chosen </div>
+        <div class="info" style="margin:10px 0">500 pts go back to Ahmad Ali.</div>
+        <div class="btn" style="background:#dc2626">Reject and return points</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ph">
+    <p class="cap" style="text-align:left">After "Start transfer" <span class="fix">NEW</span></p>
+    <div class="qc"><div class="qrow"><b>RM 5.00 · TNG</b><span class="late" style="background:#dbeafe;color:#1e3a8a">⇄ In transfer by you</span></div>
+      <div class="btn" style="margin:8px 0">Mark as paid</div>
+      <div class="link" style="color:#334155">Release (no money sent)</div></div>
+    <div class="toast" style="margin-bottom:16px"><span>✓ RM 5.00 saved as paid · e-mail: sent</span></div>
+    <div class="muted" style="margin:-10px 0 16px">No Undo: saved right after the reference. <span class="fix">NEW</span></div>
+    <p class="cap" style="text-align:left">Nothing waiting </p>
+    <div class="empty">
+      <div style="font-size:26px;color:#16a34a;font-weight:800">✓</div>
+      <b>All caught up</b>
+      <div class="muted" style="margin-top:4px">No cash-out requests waiting. New ones also arrive in Telegram (@DSMEBOT).</div>
+    </div>
+  </div>
+</div>
+</div>

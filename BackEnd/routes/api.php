@@ -9,6 +9,8 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\QrController;
 use App\Http\Controllers\RewardController;
+use App\Http\Controllers\CashOutController;
+use App\Http\Controllers\Admin\CashOutAdminController;
 
 /*
 |--------------------------------------------------------------------------
@@ -114,8 +116,11 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
     // redemption feature, which expects a plain array response.
     Route::get('/user/reward-redemptions', [RewardController::class, 'history']);
     Route::get('/user/reward-rate', [RewardController::class, 'rate']);
-    Route::post('/user/redeem', [RewardController::class, 'redeemCash']);
-    Route::get('/user/redemptions', [RewardController::class, 'cashHistory']);
+    Route::post('/user/redeem', [CashOutController::class, 'store']);
+    Route::get('/user/redemptions', [CashOutController::class, 'history']);
+    Route::get('/user/cash-out/config', [CashOutController::class, 'config']);
+    Route::get('/user/payout-accounts', [CashOutController::class, 'accounts']);
+    Route::delete('/user/payout-accounts/{id}', [CashOutController::class, 'deleteAccount'])->whereNumber('id');
 
     // Recycling Sessions
     Route::post('/sessions/start', [SessionController::class, 'start']);
@@ -177,8 +182,21 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
         Route::put('/reward-config', [AdminController::class, 'updateRewardConfig']);
         Route::get('/cash-redeem-settings', [AdminController::class, 'getCashRedeemSettings']);
         Route::put('/cash-redeem-settings', [AdminController::class, 'updateCashRedeemSettings']);
+        Route::get('/cash-out-settings', [AdminController::class, 'getCashOutSettings']);
+        Route::put('/cash-out-settings', [AdminController::class, 'updateCashOutSettings']);
+        Route::get('/cash-outs', [CashOutAdminController::class, 'index']);
+        Route::get('/cash-outs/{id}', [CashOutAdminController::class, 'show'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/claim', [CashOutAdminController::class, 'claim'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/release', [CashOutAdminController::class, 'release'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/needs-check', [CashOutAdminController::class, 'needsCheck'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/resolve', [CashOutAdminController::class, 'resolve'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/paid', [CashOutAdminController::class, 'paid'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/reject', [CashOutAdminController::class, 'reject'])->whereNumber('id');
+        Route::post('/cash-outs/{id}/resend-notification', [CashOutAdminController::class, 'resendNotification'])->whereNumber('id');
         Route::get('/compactor-settings', [AdminController::class, 'getCompactorSettings']);
         Route::put('/compactor-settings', [AdminController::class, 'updateCompactorSettings']);
+        Route::get('/carbon-factors', [AdminController::class, 'getCarbonFactors']);
+        Route::put('/carbon-factors', [AdminController::class, 'updateCarbonFactors']);
         Route::get('/reward-items', [AdminController::class, 'rewardItems']);
         Route::post('/reward-items', [AdminController::class, 'createRewardItem']);
         Route::put('/reward-items/{id}', [AdminController::class, 'updateRewardItem']);
