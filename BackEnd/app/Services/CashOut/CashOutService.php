@@ -178,10 +178,14 @@ class CashOutService
         return $this->adminAction($r, $admin, $actionId, 'resend', []);
     }
 
-    public function deleteUser(User $user, ?callable $beforeDelete = null): void
+    public function deleteUser(User $user, ?callable $beforeDelete = null, ?User $actor = null): void
     {
-        DB::transaction(function () use ($user, $beforeDelete) {
-            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+        DB::transaction(function () use ($user, $beforeDelete, $actor) {
+            // X79: an admin delete writes an audit row whose FK locks the actor. Lock target and actor together
+            // up front in ascending id order, like adminAction(), so delete and admin actions cannot deadlock.
+            $ids = array_values(array_unique(array_filter([$user->id, $actor?->id])));
+            $users = User::whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $locked = $users->get($user->id) ?? throw (new \Illuminate\Database\Eloquent\ModelNotFoundException())->setModel(User::class, [$user->id]);
             if ($this->active($locked, lock: true)) {
                 throw new CashOutException('active_exists', messageKey: 'messages.cash_out_delete_active');
             }

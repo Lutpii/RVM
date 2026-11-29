@@ -295,7 +295,7 @@ class AdminController extends Controller
         try {
             app(CashOutService::class)->deleteUser($user, function (User $locked) use ($request, $id) {
                 $this->log($request->user(), 'delete_user', 'user', $id, "Deleted user: {$locked->name}", [], ['deleteUser', ['name' => $locked->name]]);
-            });
+            }, $request->user());
         } catch (CashOutException $e) {
             return response()->json(array_merge(['success' => false, 'code' => $e->errorCode, 'message' => $e->getMessage()], $e->payload), $e->httpStatus);
         }

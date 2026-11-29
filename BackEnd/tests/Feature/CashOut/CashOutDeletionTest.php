@@ -205,6 +205,19 @@ class CashOutDeletionTest extends TestCase
         }
     }
 
+    // X79: the delete audit insert's FK locks the acting admin's row, so admin delete must lock the actor
+    // together with the target (ascending id, like admin cash-out actions) before anything else.
+    public function test_admin_delete_takes_actor_lock_up_front(): void
+    {
+        $admin = $this->user('admin');
+        $target = $this->user();
+        $request = Request::create('/api/admin/users/' . $target->id, 'DELETE');
+        $request->setUserResolver(fn () => $admin);
+        $this->withBlockedUser($admin, fn () => app(AdminController::class)->deleteUser($request, $target->id));
+        $this->assertDatabaseHas('users', ['id' => $target->id]);
+        $this->assertDatabaseCount('admin_logs', 0);
+    }
+
     // X66: the audit insert's FK locks the admin's user row, so a settings save must take that user lock
     // before touching app_settings (create() locks user, then settings).
     public function test_settings_save_takes_admin_user_lock_before_settings(): void
