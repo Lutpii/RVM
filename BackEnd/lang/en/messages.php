@@ -116,4 +116,9 @@ return [
     'cash_out_invalid_bank_account' => 'Enter a bank account number with 6 to 20 digits.',
     'cash_out_unknown_provider' => 'Choose a supported e-wallet or bank.',
     'cash_out_invalid_destination' => 'Choose a valid payout destination from your own account.',
+    'cash_out_stale_claim' => 'This transfer claim is no longer current. Refresh the request.',
+    'cash_out_invalid_state' => 'This action is not available in the current cash-out state.',
+    'cash_out_delete_active' => 'This account has an active cash-out and cannot be deleted yet.',
+    'cash_out_refund' => ':points points returned after a cash-out rejection.',
+    'account_delete_own_account_only' => 'Account deletion is only available from your own account, not a shared kiosk.',
 ];

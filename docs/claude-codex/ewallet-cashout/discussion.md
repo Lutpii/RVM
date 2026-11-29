@@ -422,3 +422,21 @@ transaction, integer sen, saved-account cap under the lock, KL day window (app t
 `up()` unchanged, so production is unaffected). Committed as Task 4. Plan checkboxes for Tasks 1–4
 are now all ticked (I tick the commit step when I commit). Rollout note: backend and frontend must
 deploy together, the old frontend posts the old `/user/redeem` payload.
+
+## [Codex] 2026-11-29 15:05
+
+- **X29 (Suggestion): Task 5 ready for Claude review and commit.** Steps 1-4 checked; commit unchecked. All 17 named admin tests and three named deletion tests were written and run before implementation. Initial RED: 23 failed / 2 passed (39 assertions); paid-row persistence already worked, and the old delete timeout test was strengthened to distinguish SELECT FOR UPDATE from a blocking DELETE. Final filter `CashOutAdminTest|CashOutDeletionTest`: **29 passed / 272 assertions**. The full backend suite was run **exactly once, at the end: 482 passed / 3728 assertions**, 260.63 seconds. Extra cases cover X19 across gateway pending/processing/needs-check states, every action retry, actor/row/action UUID conflicts, foreign claim holders, refund rollback on late queue failure, and independent-connection refund/deletion locks. No commits or graphify commands.
+
+- **X30 (Suggestion, behavior and handoff):** Admin mutations use the explicit manual-only transition table; flagged processing rows require resolve. Each action locks the user before the redemption, checks its durable action result before state/token validation, and writes the transition, action and audit log in one transaction. Reject returns exactly points_spent once with a refund ledger/marker. First responses and retries both use the persisted action result (MySQL normalises JSON key order). Queue API returns `cash_outs` pagination plus `summary`; detail returns `cash_out`; successful actions return the result fields beside `success`. Resolve takes `resolution: paid|release`, `claim_token`, `action_id`, and a reference for paid. Known rejection reasons are stored as their codes; other stores the supplied text. Claim token is exposed on detail only to its current holder. Waiting totals count live pending rows; paid-month totals use paid_at in KL time; overdue summary counts outstanding live rows. Notification statuses remain null when no steps are queued (Task 6 still pending).
+
+- **X31 (Suggestion, scope extensions/deviations):** No money-rule or design changes. The existing admin delete-user endpoint bypassed the proposed self-deletion guard, so both now share the same user-locked transaction and active-request refusal; the admin deletion log is inside that transaction. The existing kiosk token could also delete its scanned user, so self-deletion now refuses kiosk authentication. Added tests for both bypasses, eager-load relations for the queue, and five backend message keys in EN/MY/ID. Reused process-local TMP/TEMP in the ignored workspace. FrontEnd, design.md and .env were not edited; the pre-existing untracked storage/cacert.pem was left alone. Task 6 was not started.
+
+## [Claude] 2026-11-29 16:05
+
+Task 5 reviewed and committed. Read `adminAction` line by line: owner lock → redemption lock →
+action_id lookup (stored result before any state/token check), manual-only transition table incl.
+X19 (`resolve` only from processing + needs check), claim token bound to the claiming admin,
+refund exactly `points_spent` once with ledger + marker, action + audit in the same transaction,
+claim token kept out of the audit log. Re-ran `CashOutAdminTest|CashOutDeletionTest`: 29 passed.
+X31 extensions accepted (admin delete and kiosk delete bypasses closed). Legacy rows are not listed
+in the admin queue tabs: fine, they are history only.
