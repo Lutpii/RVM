@@ -1257,13 +1257,7 @@
     </div>
 
     <!-- ── Toast (replaces native alert()) ── -->
-    <Transition name="toast-fade">
-      <div v-if="toastState.show" :class="['toast', toastState.type]" role="status">
-        <PhWarning v-if="toastState.type === 'error'" class="toast-icon" weight="regular" aria-hidden="true" />
-        <PhCheckCircle v-else class="toast-icon" weight="regular" aria-hidden="true" />
-        {{ toastState.message }}
-      </div>
-    </Transition>
+
 
     <!-- Keyed per review: a new review while this is up makes the old toast
          slide down and out before the new one slides up (out-in). -->
@@ -1622,8 +1616,7 @@ function settleConfirm(result) {
   confirmState.value.show = false
 }
 
-const toastState = ref({ show: false, message: '', type: 'success' })
-let toastTimer = null
+const showToast = inject('showToast')
 // Kiosk links follow the site the admin is on (live Vercel or local tunnel).
 const siteOrigin = window.location.origin
 async function copyKioskLink(machine) {
@@ -1635,11 +1628,6 @@ async function copyKioskLink(machine) {
   }
 }
 
-function showToast(message, type = 'success') {
-  toastState.value = { show: true, message, type }
-  clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => { toastState.value.show = false }, 3500)
-}
 const machineError = ref('')
 
 const statsData = ref({})
