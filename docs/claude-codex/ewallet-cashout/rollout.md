@@ -67,7 +67,11 @@ direct API calls are not affected at all. So the old backend itself must refuse 
    The new backend does not use this file, and its cash-out stays closed until the admin saves the new
    cash-out settings (step 7), so the gate holds through the whole deploy.
 2. **Close the site.** On `main`, set `MAINTENANCE_ON = true` in `FrontEnd/src/utils/maintenance.js`,
-   commit, push. Wait for Vercel, then open the site, the admin page and a kiosk link in a fresh tab:
+   commit, push. The commit must change **only** `FrontEnd/`: Render auto-deploys `main` but its
+   `rootDir: BackEnd` (`render.yaml`) skips pushes that change nothing in `BackEnd/` (checked 29 Nov: the
+   frontend-only maintenance pushes `14939fe` and `4a18f53` started no Render deploy). A backend redeploy
+   here would wipe the disk and with it the step 1 gate, so check Render → Events that no deploy started;
+   if one did, redo step 1 after it is Live. Wait for Vercel, then open the site, the admin page and a kiosk link in a fresh tab:
    all must show "Under maintenance". This stops new page loads; kiosks that are already open keep
    running until step 3 pauses the machines.
 3. **Pause the machines, then take the backup (X78).** A backup restored after a failed migration
@@ -136,8 +140,7 @@ direct API calls are not affected at all. So the old backend itself must refuse 
    WHERE r.ewallet_provider IS NOT NULL AND r.payout_status IS NULL;
    ```
 7. **Re-enter the settings while the site is still closed** (may overlap the step 6 wait). The public frontend is in maintenance,
-   so use a local one: in `FrontEnd`, run `npm run dev` with `VITE_API_URL=https://<Render backend
-   URL>/api` and open `https://localhost:5173` (local dev ignores the maintenance switch, and the
+   so use a local one: in `FrontEnd`, run `npm run dev` with `VITE_API_URL=https://rvm-backend-utw7.onrender.com/api` and open `https://localhost:5173` (local dev ignores the maintenance switch, and the
    backend's CORS allows that origin). Log in as admin. In **Points & machine settings**, enter the
    values from the screenshots (section 2 step 2) and compare each card. Machines stay Inactive (step 3)
    until step 8, so no deposit can earn default points before the cards are re-entered. Then do
