@@ -195,11 +195,11 @@ Order inside `create` (one transaction, spec §6.2): lock user row → look up `
 - Produces: `normalizeMobile(input: string): string|null` (same rules as Task 3); `normalizeBankAccount(input: string): string|null`; `maskAccount(type, account): string`; `amountChips(settings, balancePoints, remainingSen): Array<{label, points, sen, disabled}>` for RM 1 / 5 / 10 / All, where All = largest multiple of `points_per_unit` within balance and remaining allowance; `pointsForSen(settings, sen): number`; `statusMeta(status): {labelKey, icon, tone}` for `pending→awaitingTransfer`, `processing→inTransfer`, `paid`, `rejected`, `failed`; `newOperationId(): string` (`crypto.randomUUID()`).
 - `parseAdminQuery` returns `cashOutId` (positive integer or null) when `tab === 'cashout'`; `buildAdminQuery({tab, detectionView, cashOutId})` writes `id`.
 
-- [ ] **Step 1: Failing tests:** mobile/bank cases mirroring Task 3; `amountChips` at 100 pts = RM 1 with 1,250 pts and RM 50 left → All = RM 12.00 (1,200 pts), RM 10 enabled, with 80 pts → all disabled; at 100 pts = RM 0.10 → RM 1 = 1,000 pts; `statusMeta('pending').labelKey === 'cashOut.status.awaitingTransfer'`; adminTabState `?tab=cashout&id=42` round-trips, `id=abc` → null.
-- [ ] **Step 2: Run** `npx vitest run src/utils/payout.test.js src/utils/admin` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(cash-out): frontend payout helpers`.
+- [x] **Step 1: Failing tests:** mobile/bank cases mirroring Task 3; `amountChips` at 100 pts = RM 1 with 1,250 pts and RM 50 left → All = RM 12.00 (1,200 pts), RM 10 enabled, with 80 pts → all disabled; at 100 pts = RM 0.10 → RM 1 = 1,000 pts; `statusMeta('pending').labelKey === 'cashOut.status.awaitingTransfer'`; adminTabState `?tab=cashout&id=42` round-trips, `id=abc` → null.
+- [x] **Step 2: Run** `npx vitest run src/utils/payout.test.js src/utils/admin` → FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat(cash-out): frontend payout helpers`.
 
 ### Task 8: User screens (redeem, destinations, confirm, status, history)
 

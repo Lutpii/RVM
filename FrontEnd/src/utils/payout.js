@@ -1,0 +1,64 @@
+// Cash-out helpers shared by the user and admin screens. The backend
+// (App\Services\CashOut\PayoutDestination) applies the same rules; these exist
+// so the form can validate and preview before a request is sent.
+
+export function normalizeMobile(input) {
+  let value = String(input ?? '').replace(/[\s-]+/g, '')
+  if (value.startsWith('+60')) value = value.slice(1)
+  else if (value.startsWith('0')) value = '60' + value.slice(1)
+  else if (value.startsWith('1')) value = '60' + value
+  return /^601[0-9]{8,9}$/.test(value) ? value : null
+}
+
+export function normalizeBankAccount(input) {
+  const value = String(input ?? '').replace(/[\s-]+/g, '')
+  return /^[0-9]{6,20}$/.test(value) ? value : null
+}
+
+export function maskAccount(type, account) {
+  const value = String(account ?? '')
+  if (type === 'bank') return '•••• ' + value.slice(-4)
+  return '+60 ' + value.slice(2, 4) + '-' + '•'.repeat(Math.max(0, value.length - 8)) + ' ' + value.slice(-4)
+}
+
+function senPerUnit(settings) {
+  return Math.round(Number(settings.rm_per_unit) * 100)
+}
+
+export function pointsForSen(settings, sen) {
+  return Math.ceil(sen / senPerUnit(settings)) * settings.points_per_unit
+}
+
+function senForPoints(settings, points) {
+  return Math.floor(points / settings.points_per_unit) * senPerUnit(settings)
+}
+
+// RM 1 / 5 / 10 / All. "All" is the largest multiple of points_per_unit that both
+// the balance and today's remaining allowance can cover.
+export function amountChips(settings, balancePoints, remainingSen) {
+  const fixed = [100, 500, 1000].map(sen => {
+    const points = pointsForSen(settings, sen)
+    return { label: `RM ${sen / 100}`, points, sen, disabled: points > balancePoints || sen > remainingSen }
+  })
+  const unitsByBalance = Math.floor(balancePoints / settings.points_per_unit)
+  const unitsByAllowance = Math.floor(remainingSen / senPerUnit(settings))
+  const allPoints = Math.min(unitsByBalance, unitsByAllowance) * settings.points_per_unit
+  const all = { label: 'All', points: allPoints, sen: senForPoints(settings, allPoints), disabled: allPoints <= 0 }
+  return [...fixed, all]
+}
+
+const STATUS = {
+  pending: { labelKey: 'cashOut.status.awaitingTransfer', icon: 'PhHourglassMedium', tone: 'amber' },
+  processing: { labelKey: 'cashOut.status.inTransfer', icon: 'PhArrowsLeftRight', tone: 'blue' },
+  paid: { labelKey: 'cashOut.status.paid', icon: 'PhCheckCircle', tone: 'green' },
+  rejected: { labelKey: 'cashOut.status.rejected', icon: 'PhXCircle', tone: 'red' },
+  failed: { labelKey: 'cashOut.status.failed', icon: 'PhWarningCircle', tone: 'red' },
+}
+
+export function statusMeta(status) {
+  return STATUS[status] ?? STATUS.pending
+}
+
+export function newOperationId() {
+  return crypto.randomUUID()
+}
