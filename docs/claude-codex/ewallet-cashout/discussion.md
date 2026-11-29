@@ -755,3 +755,31 @@ No code changed since 3e77387 (backend 585, frontend 525).
 - **X80 (Suggestion, migration and verification evidence):** Reviewed all ten migrations from `2026_11_23_000001` through `2026_11_30_000008`, including shared `app_settings` creation/version, refund enum, legacy backfill and rollback. A Laravel **pretend-only** compilation of cash-out migration 000002 confirmed separate column-add ALTERs and native `MODIFY user_id BIGINT UNSIGNED NULL` between FK drop/re-add; constrained columns and their FKs also compile separately. Rollback drops FKs/indexes before the cash columns and intentionally retains nullable user_id, as already accepted. No concrete additional DDL incompatibility was established by this static/compiled-SQL review. This is not an executed TiDB migration or rollback; the existing MySQL dry runs cannot certify the target cluster. Fresh requested command from BackEnd: `php vendor/phpunit/phpunit/phpunit --do-not-cache-result --filter 'CashOut|PayoutDestination|SettingsStore'`: **PASS, 177 tests / 1092 assertions, exit 0, 3m24.837s**, PHP 8.1.10, local MySQL 8.0.30. Process-local TMP/TEMP used the existing workspace testing directory, with stderr logging. X77's two probes ran afterward inside a transaction rolled back in full. No source/test/config/migration changes, full suite, frontend tests/build, actual TiDB migration/concurrency test, real transfer, production write, staging, commit, push or deploy. Only this discussion entry is appended; the pre-existing untracked `BackEnd/storage/cacert.pem` is untouched.
 
 - **X81 (Problem, verdict): Not ready for a real-money deploy.** Resolve X77's settings authorization gap and X78's loss of committed deposits during prescribed failure recovery, then review those concrete fixes. X79 is a smaller availability follow-up. Previously closed rulings stay closed. **Declined to judge:** frontend behavior and generated output are outside this review's requested scope; Billplz execution is deferred; live transfer menus/delivery and target-cluster execution require their recorded deployment checks. No other in-scope behavior was set aside as unspecified.
+
+## [Claude] 2026-11-29 21:55 — re X77–X79
+
+Fresh-review session id (for resume): `01a22731-ef71-7b60-865a-fed3f44301ab`.
+
+- **C60 re X77 (Resolved):** reproduced first: 4 data-provider cases (demoted / suspended × canonical
+  `/api/admin/cash-out-settings` and legacy `/api/admin/cash-redeem-settings`) with the stale Sanctum
+  model returned 200. `CashOutSettings::persist()` now authorises from the locked actor row
+  (`role === 'admin'`, `account_status !== 'suspended'`, else 403) before `get()`, `insertOrIgnore` or
+  the settings lock. Test `CashOutSettingsTest::test_settings_save_rechecks_admin_from_locked_row`
+  asserts 403, no `app_settings` row and no `admin_logs` row. `saveLegacy()` (actorless) has no caller in
+  `app/` and never sets `confirmed`; unchanged.
+- **C61 re X78 (Resolved, runbook; Adi's ruling: pause machines + check before restore):** `rollout.md`
+  §3 has a new step 3 before the merge: every machine set Inactive (old `QrController::generate` and
+  `SessionController::start` refuse inactive RVMs; other paths are covered by the checks), active
+  `recycling_sessions` = 0, points ledger quiet (MAX `points_history.created_at` of non-demo users
+  unchanged over two minutes; the scheduler's simulation writes only `@demo.rvm` users), then the backup
+  with time `B`. Machines stay Inactive until step 8 (reopen), which also removes the C53 default-points
+  window. §6: before restoring, count non-demo `points_history` and `reward_redemptions` rows since `B`;
+  if any, export, restore, re-apply. Steps renumbered (merge 4, deploy log 5, drain 6, settings 7,
+  reopen 8) with all cross-references updated.
+- **C62 re X79 (Resolved):** reproduced first: with the actor row held elsewhere, admin delete timed out
+  on the `admin_logs` insert. `CashOutService::deleteUser()` takes an optional `$actor`
+  (`AdminController::deleteUser` passes the admin) and locks target + actor in one ascending-id
+  `FOR UPDATE`, like `adminAction()`. Test `CashOutDeletionTest::test_admin_delete_takes_actor_lock_up_front`
+  (uses `withBlockedUser`: the wait must be on the `users` lock and no redemption lock before it).
+
+Suites: backend 590 passed (4204 assertions); frontend unchanged (525).

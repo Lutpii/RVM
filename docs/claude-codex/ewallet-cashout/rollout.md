@@ -23,15 +23,15 @@ creates `app_settings` (`2026_11_24_000001`); cash-out's `2026_11_30_000001` now
 1. **Back up TiDB.** Render runs `php artisan migrate --force` on every container start
    (`BackEnd/docker/start.sh`), so the new migrations (`2026_11_23_000001`, `2026_11_24_000001`,
    `2026_11_30_000001 … 000008`) run on TiDB as soon as the backend deploys.
-   Take a TiDB Cloud backup/export first. If possible, test the migrations once on a TiDB branch or
-   a copy: the dry run below used local MySQL 8.0, and two steps differ on TiDB (`->change()` that
+   The backup itself is taken in section 3 step 3, after the machines are paused (X78). Before the
+   deploy day, if possible, test the migrations once on a TiDB branch or a copy: the dry run below used local MySQL 8.0, and two steps differ on TiDB (`->change()` that
    makes `reward_redemptions.user_id` nullable, and dropping/re-adding its foreign key).
 2. **Write down the current admin settings (X37).** The Render disk is wiped on deploy and the
    settings move from JSON files into `app_settings`. `settings:export-legacy` / `import-legacy` exist
    only on this branch, not on the live backend, and the free tier has no Render shell, so they cannot
    be used for this deploy. Instead, on the live admin page take a screenshot of every settings card:
    points per material, compactor limits, CO₂ factors and the old cash rate. They are re-entered in
-   section 3 step 6, before the site reopens. The cash rate only pre-fills the new form; cash-out stays
+   section 3 step 7, before the site reopens. The cash rate only pre-fills the new form; cash-out stays
    closed until the admin saves it.
 3. **Render environment** (Dashboard → rvm-backend → Environment), paste yourself, never in git:
    - `TELEGRAM_BOT_TOKEN` = the @DSMEBOT token from BotFather
@@ -42,7 +42,7 @@ creates `app_settings` (`2026_11_24_000001`); cash-out's `2026_11_30_000001` now
 4. **Deploy backend and frontend together** (merge to `main` → Render + Vercel). The old frontend
    posts the old `/user/redeem` payload, which the new backend refuses. Section 3 puts the whole site
    in maintenance during the deploy, so neither old nor new frontend sends requests in between.
-5. Agree the rate with Prof K before section 3 step 6. Local file today: 100 pts = RM 1.00;
+5. Agree the rate with Prof K before section 3 step 7. Local file today: 100 pts = RM 1.00;
    plastic bottle = 15 pts.
 
 ## 3. Deploy (with a write gate, X38)
@@ -63,25 +63,39 @@ direct API calls are not affected at all. So the old backend itself must refuse 
    - Check it works: in a tab that was already open and logged in, try a cash redeem; it must be refused.
    - Write down the time you saved (`T`). A redeem that read the old minimum just before `T` may still
      finish later; this step stops every NEW one. Proving that the earlier ones are gone is done in
-     step 5, after the old process no longer exists (X70).
+     step 6, after the old process no longer exists (X70).
    The new backend does not use this file, and its cash-out stays closed until the admin saves the new
-   cash-out settings (step 6), so the gate holds through the whole deploy.
+   cash-out settings (step 7), so the gate holds through the whole deploy.
 2. **Close the site.** On `main`, set `MAINTENANCE_ON = true` in `FrontEnd/src/utils/maintenance.js`,
    commit, push. Wait for Vercel, then open the site, the admin page and a kiosk link in a fresh tab:
-   all must show "Under maintenance". This stops new page loads; open kiosks keep running, which is
-   fine for deposits because step 1 already blocks cash.
-3. **Merge** `feat/cash-out` into `main` (Adi does this; commits have no co-author lines). Before
+   all must show "Under maintenance". This stops new page loads; kiosks that are already open keep
+   running until step 3 pauses the machines.
+3. **Pause the machines, then take the backup (X78).** A backup restored after a failed migration
+   would erase every deposit made after it, so stop deposits before taking it.
+   - Admin page → Machines: set **every** machine (Ultra RVM, Compactor, Composter) to **Inactive**.
+     For Ultra RVM the old code then refuses new QR codes and new sessions (`QrController::generate`,
+     `SessionController::start`). Other paths are covered by the checks below.
+   - Wait until `SELECT COUNT(*) FROM recycling_sessions WHERE status = 'active';` is `0` (stale
+     sessions expire on their own).
+   - Check that the points ledger is quiet: run this twice, two minutes apart; the value must not change
+     (demo users written by the scheduler's simulation are excluded):
+     ```sql
+     SELECT MAX(ph.created_at) FROM points_history ph JOIN users u ON u.id = ph.user_id
+     WHERE u.email NOT LIKE '%@demo.rvm';
+     ```
+   - **Take the TiDB Cloud backup now** and write down its time `B`.
+4. **Merge** `feat/cash-out` into `main` (Adi does this; commits have no co-author lines). Before
    pushing, check that `FrontEnd/src/utils/maintenance.js` on `main` still says `true` (the branch does
    not touch it, so the merge keeps `main`'s value). Push.
-4. **Watch the Render deploy log:** the 10 migrations `2026_11_23_000001`, `2026_11_24_000001` and
-   `2026_11_30_000001 … 000008` must say `DONE`. If one fails, stop, keep maintenance on and restore
-   the backup (section 6). Write down the time the deploy shows **Live**.
-5. **Wait until the old process is gone, then check that no cash row was missed.** Render moves traffic
+5. **Watch the Render deploy log:** the 10 migrations `2026_11_23_000001`, `2026_11_24_000001` and
+   `2026_11_30_000001 … 000008` must say `DONE`. If one fails, stop, keep maintenance on and the machines
+   Inactive, and follow section 6. Write down the time the deploy shows **Live**.
+6. **Wait until the old process is gone, then check that no cash row was missed.** Render moves traffic
    to the new instance, sends `SIGTERM` to the old one 60 seconds later, and `SIGKILL` when the shutdown
    delay ends (default 30 seconds, maximum 300; this service does not set it)
    ([Render: zero-downtime deploys](https://render.com/docs/deploys)). So wait **6 minutes after Live**.
    (Render's pages do not say whether the free tier uses zero-downtime deploys; if it does not, the old
-   instance stops before the new one starts, and the 6-minute wait is only more conservative.) Step 6
+   instance stops before the new one starts, and the 6-minute wait is only more conservative.) Step 7
    can be done during this wait.
    After that no process running the old code exists: anything it committed is in the table, and any
    transaction it left open was rolled back by TiDB when its connection closed. The new code never
@@ -112,22 +126,22 @@ direct API calls are not affected at all. So the old backend itself must refuse 
        r.amount_sen = ROUND(r.cash_amount_rm * 100), r.user_name_snapshot = u.name, r.user_email_snapshot = u.email
    WHERE r.ewallet_provider IS NOT NULL AND r.payout_status IS NULL;
    ```
-6. **Re-enter the settings while the site is still closed** (may overlap the step 5 wait). The public frontend is in maintenance,
+7. **Re-enter the settings while the site is still closed** (may overlap the step 6 wait). The public frontend is in maintenance,
    so use a local one: in `FrontEnd`, run `npm run dev` with `VITE_API_URL=https://<Render backend
    URL>/api` and open `https://localhost:5173` (local dev ignores the maintenance switch, and the
    backend's CORS allows that origin). Log in as admin. In **Points & machine settings**, enter the
-   values from the screenshots (section 2 step 2) and compare each card. Do this right after the deploy
-   is Live: open kiosks keep accepting deposits, and until the cards are re-entered they earn the
-   default points. Then do section 4 step 1
+   values from the screenshots (section 2 step 2) and compare each card. Machines stay Inactive (step 3)
+   until step 8, so no deposit can earn default points before the cards are re-entered. Then do
+   section 4 step 1
    (cash-out settings). If Edge refuses the local self-signed certificate (it did on 29 Nov), try
    another browser. Plain `http://` does not work: CORS only allows `https://localhost:5173` and
    `:4173`. The in-process scheduler may have stored defaults after the deploy; saving
    from the admin page overwrites them.
-7. **Open the site,** only after the step 5 count is `0` and step 6 is done. Set `MAINTENANCE_ON = false`, commit, push, wait for Vercel.
+8. **Open the site,** only after the step 6 count is `0` and step 7 is done. First set every machine back to **Active** in the admin page (local frontend), then set `MAINTENANCE_ON = false`, commit, push, wait for Vercel.
 
 ## 4. After deploying
 
-1. (Done in section 3 step 6, before reopening.) Admin → **Cash-out** → Cash-out settings: set points
+1. (Done in section 3 step 7, before reopening.) Admin → **Cash-out** → Cash-out settings: set points
    per unit, RM per unit, minimum points, daily maximum (RM 50) → **Save settings**. The notice must
    change to "Cash-out is open".
 2. Live RM 1 tests to Adi's own accounts, one at a time (one active request per user):
@@ -154,6 +168,15 @@ direct API calls are not affected at all. So the old backend itself must refuse 
 - Before any real cash-out exists: restore the TiDB backup and redeploy the previous `main`
   commit. (`php artisan migrate:rollback --step=10` also works, see dry run 8, but restoring the
   backup is safer on TiDB.)
+  **Before restoring, check that nothing real happened after the backup time `B` (X78):**
+  ```sql
+  SELECT COUNT(*) FROM points_history ph JOIN users u ON u.id = ph.user_id
+  WHERE ph.created_at >= '<B>' AND u.email NOT LIKE '%@demo.rvm';
+  SELECT COUNT(*) FROM reward_redemptions WHERE created_at >= '<B>';
+  ```
+  Both `0`: restore. Otherwise export those rows first (the SQL editor can download results), restore,
+  then re-apply each user's points change (admin points adjustment) and re-insert the redemptions.
+  Keep maintenance on and the machines Inactive until this is done.
 - After real cash-outs exist: do not roll back the database; fix forward.
 
 ## 7. Dry run (Task 10), 29 Nov 2026
