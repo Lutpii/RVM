@@ -1,16 +1,16 @@
 # Graph Report - RVM  (2026-11-29)
 
 ## Corpus Check
-- 483 files · ~321,969 words
+- 489 files · ~323,220 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 3487 nodes · 7767 edges · 224 communities (119 shown, 55 thin omitted)
-- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 233 edges (avg confidence: 0.85)
+- 3519 nodes · 7813 edges · 239 communities (126 shown, 59 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 234 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b8206487`
+- Built from commit: `44cc08a5`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -22,10 +22,10 @@
 - ai_service/app.py
 - Illuminate\Database\Migrations\Migration
 - UserSettingsView.vue
-- User
-- AdminController
+- TestCase
+- Illuminate\Http\Request
 - RewardItem
-- RewardRedemption
+- RewardController
 - GpioDriver
 - ScanView.vue
 - FormalReportService
@@ -50,23 +50,23 @@
 - SessionSummaryView.vue
 - transactionDisplay.js
 - Backend Build Config
-- DemoDataGenerator
-- SessionFloat.vue
+- Carbon\Carbon
+- ActiveSessionSheet.vue
 - App & Broadcast Providers
 - dependencies
 - KioskQrView.vue
-- vue
+- api.js
 - CashOutSettingsTest
 - DemoKioskSessionView.vue
-- useLanguage.js
+- vue
 - RecyclingSession
 - detectionDateRange.js
 - ai_service_4bin/app.py
 - Event Service Provider
-- ActiveSessionSheet.vue
-- Illuminate\Http\Request
+- SessionDetailModal.vue
+- Closure
 - Console Kernel Scheduling
-- Illuminate\Database\Eloquent\Model
+- RvmMachine
 - auth.js
 - Exception Handler
 - Logging Configuration
@@ -76,7 +76,7 @@
 - Auth Service Provider
 - Database Seeder
 - E-wallet cash-out with real money (manual payout now, Billplz later): design
-- @phosphor-icons/vue
+- ImageCropper.vue
 - HTTP Kernel
 - Cookie Encryption Middleware
 - Maintenance Mode Middleware
@@ -89,10 +89,10 @@
 - correctDisabledReason
 - Machine
 - PlatformSimulation
-- CarbonSourcesNote.vue
+- carbonSources.test.js
 - Review Focus
 - swipe.js
-- LanguageSwitch.vue
+- MaintenanceHistoryModal.vue
 - toDatetimeLocalValue
 - FrontEnd/package.json
 - MachineApiTest
@@ -100,8 +100,8 @@
 - AppSelect.vue
 - AdminCompactorSettingsTest
 - Discussion: e-wallet cash-out
-- MaintenanceHistoryModal.vue
-- AdminLog
+- PayoutDestination
+- PointsHistory
 - PlaceholderDriver
 - Illuminate\Console\Command
 - vue-i18n
@@ -129,8 +129,8 @@
 - DashboardView.vue
 - normalize_material
 - compactorFlow.js
-- AdminTableExportTest
-- Carbon\Carbon
+- QrSession
+- PlatformTelemetry
 - Handler
 - rvm-kiosk-launch.sh
 - submitMaintenance
@@ -143,13 +143,13 @@
 - normalizeMachine
 - PlatformOverview.vue
 - Illuminate\Database\Schema\Blueprint
-- startPoll
-- privacyContent.js
+- isDemoKioskPath
+- brandLocales.test.js
 - AdminPlatformSettingsTest
 - AdminKioskMaintenanceTest
 - PlatformCreditService
-- simulateInsert
-- qrRetry.js
+- MapsLinkField.vue
+- UserController
 - ai_service_4bin/README.md
 - start.sh
 - devDependencies
@@ -157,43 +157,54 @@
 - RewardConfigService
 - RVM Web Application: Test Plan Results (T01–T09) and Issue Register
 - awardPoints
-- GoogleCallbackAccountLinkTest
-- AdminMapsLinkTest
-- QrSession
-- scrollReveal.js
+- LastLoginTest.php
+- User
+- DemoSessionMachineTest
+- VoucherView.vue
 - countMachinesInScope
-- machineStatus.js
+- LocationCard.vue
 - depositAndWait
 - Illuminate\Support\Facades\Schema
 - kioskLink
 - heartbeat.js
-- autoStartFlow
-- scanOutcome
+- startCameraMode
+- MaintenanceRecordsTest
 - machineCodes.js
 - Claude ↔ Codex shared folder
 - setRewardImageFile
 - 2026_11_15_000001_add_display_no_to_users_table.php
+- MachineTypeIsolationTest
 - startLimitEnd
-- RvmMachine
-- qrToken.js
+- TransactionCompleteAtomicityTest.php
+- VoucherModal.vue
+- kioskDemo.js
+- AdminAuditLogTest
+- CountUp.vue
+- voucher.js
 - platformNavGroups
 - formatAuditLog
-- PointsHistory
-- AdminCarbonStatsTest
+- RewardRedemption
+- EnforceIdleTimeoutTest.php
+- PlatformSettingsCard.vue
+- PlatformController
+- PlatformCreditTest
+- FrontEnd/vite.config.js
+- scripts
 - LandingView.vue
-- AdminCashRedeemSettingsTest
+- Authenticate.php
 - rewardCategory.test.js
-- User.php
-- AdminRewardConfigTest
-- GoogleRedirectFrontendOriginTest
-- ExampleTest
+- IdleOverlay.vue
+- PlatformRequest.php
+- index.php
+- changePassword
+- num
 - localeChecks.test.js
 - AGENTS.md
 
 ## God Nodes (most connected - your core abstractions)
 1. `User` - 242 edges
 2. `RvmMachine` - 205 edges
-3. `TestCase` - 161 edges
+3. `TestCase` - 163 edges
 4. `RecyclingSession` - 112 edges
 5. `t` - 101 edges
 6. `Transaction` - 84 edges
@@ -217,7 +228,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (224 total, 55 thin omitted)
+## Communities (239 total, 59 thin omitted)
 
 ### Community 0 - "AdminView.vue"
 Cohesion: 0.01
@@ -241,43 +252,43 @@ Nodes (11): capture(), classify(), _generate_mjpeg(), health(), _PiCameraWrapper
 
 ### Community 6 - "UserSettingsView.vue"
 Cohesion: 0.04
-Nodes (42): auth, cancelEditPassword(), carbonText, changePassword(), confirmDelete, conversionRate, deleteConfirmText, deletingAccount (+34 more)
+Nodes (38): auth, carbonText, confirmDelete, conversionRate, deleteConfirmText, deletingAccount, draft, draftHex (+30 more)
 
-### Community 7 - "User"
-Cohesion: 0.05
-Nodes (30): User, AdminRedemptionsListTest, AuthControllerLocaleTest, IndonesianLocaleTest, MachineOrderTest, PointsHistoryOrderTest, PointsHistoryRedeemedTypeTest, QrControllerLocaleTest (+22 more)
+### Community 7 - "TestCase"
+Cohesion: 0.04
+Nodes (26): AdminCashRedeemSettingsTest, AdminRedemptionsListTest, AdminRewardConfigTest, AuthControllerLocaleTest, ExampleTest, GoogleRedirectFrontendOriginTest, IndonesianLocaleTest, MachineOrderTest (+18 more)
+
+### Community 8 - "Illuminate\Http\Request"
+Cohesion: 0.09
+Nodes (3): AdminController, AdminTableExport, Illuminate\Http\Request
 
 ### Community 9 - "RewardItem"
 Cohesion: 0.07
 Nodes (8): RewardItem, RewardItemImage, AdminRewardItemsCrudTest, RewardCatalogTest, RewardItemAvailabilityTest, RewardRedeemTest, RewardVoucherTest, UploadedFile
-
-### Community 10 - "RewardRedemption"
-Cohesion: 0.13
-Nodes (3): RewardController, RewardRedemption, CashRedeemSettingsService
 
 ### Community 11 - "GpioDriver"
 Cohesion: 0.06
 Nodes (22): GpioDriver, HardwareError, Real GPIO driver for the 2-bin DSME machine (HW_DRIVER=gpio). Ported from…, Stop every motor and close the flap. Called after any failure., Open the flap and hold it so the item drops into the compactor., Press the batch, then bring the compactor back., Tilt to the material's bin, hold, then return to the limit switch., Release the pins (tests and shutdown). (+14 more)
 
 ### Community 12 - "ScanView.vue"
-Cohesion: 0.08
-Nodes (26): activeMachines, activeStore, auth, cameraActive, cameraError, cameraSupported, canvasRef, elsewhere (+18 more)
+Cohesion: 0.07
+Nodes (31): extractQrToken(), scanOutcome(), activeMachines, activeStore, auth, cameraActive, cameraError, cameraSupported (+23 more)
 
 ### Community 13 - "FormalReportService"
 Cohesion: 0.06
-Nodes (17): FormalReportService, ReadsExcelDownloads, AdminDataScopeTest, LastLoginTest, UserDisplayNumberTest, FormalReportServiceTest, Illuminate\Testing\TestResponse, PhpOffice\PhpSpreadsheet\Cell\Coordinate (+9 more)
+Nodes (16): FormalReportService, ReadsExcelDownloads, AdminDataScopeTest, AdminTableExportTest, LastLoginTest, UserDisplayNumberTest, FormalReportServiceTest, Illuminate\Testing\TestResponse (+8 more)
 
 ### Community 14 - "♻️ Reverse Vending Machine (RVM) — Full Stack Web System"
 Cohesion: 0.05
 Nodes (38): 0. Prasyarat ✅ (sudah diverifikasi), 10. Opsional — HTTPS dengan sertifikat terpercaya (Let's Encrypt), 1. Install paket sistem, 2. Permission GPIO & kamera, 3. Clone project & setup database, 4. Backend (Laravel), 5. AI service (kamera + YOLO + servo), 6. Frontend (build production) (+30 more)
 
 ### Community 15 - "RegisterView.vue"
-Cohesion: 0.10
-Nodes (23): RegisterView(), auth, clearDraft(), error, form, handleRegister(), handleResendOtp(), handleVerifyOtp() (+15 more)
+Cohesion: 0.11
+Nodes (22): auth, clearDraft(), error, form, handleRegister(), handleResendOtp(), handleVerifyOtp(), loading (+14 more)
 
 ### Community 17 - "AuthController"
 Cohesion: 0.12
-Nodes (6): AuthController, FonnteService, SecurityLog, Illuminate\Http\RedirectResponse, Illuminate\Support\Facades\Validator, Illuminate\Validation\Rule
+Nodes (5): AuthController, FonnteService, SecurityLog, Illuminate\Http\RedirectResponse, Illuminate\Validation\Rule
 
 ### Community 20 - "fetchTabData"
 Cohesion: 0.06
@@ -288,28 +299,28 @@ Cohesion: 0.10
 Nodes (5): OrganizeDetectionCaptures, DetectionLog, DetectionCaptureStorage, AdminDetectionLogsTest, OrganizeDetectionCapturesTest
 
 ### Community 23 - "CarbonService"
-Cohesion: 0.06
-Nodes (14): PublicStatsController, CarbonService, GoogleMapsLinkService, UserFactory, ActiveSessionTest, CarbonSourcesTest, CarbonServiceTest, ExampleTest (+6 more)
+Cohesion: 0.08
+Nodes (9): PublicStatsController, CarbonService, GoogleMapsLinkService, ActiveSessionTest, CarbonSourcesTest, CarbonServiceTest, ExampleTest, GoogleMapsLinkParseTest (+1 more)
 
 ### Community 24 - "machineAlerts.test.js"
-Cohesion: 0.25
-Nodes (10): buildMachineAlerts(), connectivitySummary(), now, machineAvailability(), machineConnectivity(), ONLINE_WINDOW_MS, now, machineAlerts (+2 more)
+Cohesion: 0.27
+Nodes (9): buildMachineAlerts(), connectivitySummary(), now, machineAvailability(), machineConnectivity(), ONLINE_WINDOW_MS, now, machineAlerts (+1 more)
 
 ### Community 25 - "LoginView.vue"
 Cohesion: 0.10
 Nodes (20): LoginView(), auth, error, form, handleEmailLogin(), handleResendLoginOtp(), handleSendOtp(), handleVerifyLoginOtp() (+12 more)
 
 ### Community 26 - "ActivityView.vue"
-Cohesion: 0.09
-Nodes (20): clock(), dayLabel(), filters, hasLoadError, loading, materialList(), MATERIALS, openSessionCode (+12 more)
+Cohesion: 0.08
+Nodes (21): ActivityView(), clock(), dayLabel(), filters, hasLoadError, loading, materialList(), MATERIALS (+13 more)
 
 ### Community 27 - "Illuminate\Http\JsonResponse"
-Cohesion: 0.12
-Nodes (5): MachineController, QrController, TransactionController, Illuminate\Http\JsonResponse, SimpleSoftwareIO\QrCode\Facades\QrCode
+Cohesion: 0.14
+Nodes (3): MachineController, TransactionController, Illuminate\Http\JsonResponse
 
 ### Community 28 - "router/index.js"
 Cohesion: 0.05
-Nodes (46): ActivityView(), AdminView(), DemoKioskSessionView(), demoMachineGuard(), GoodbyeView(), GoogleCallbackView(), NotFoundView(), PrivacyView() (+38 more)
+Nodes (41): AdminView(), DemoKioskSessionView(), GoodbyeView(), GoogleCallbackView(), KioskLandingView(), KioskQrView(), LandingView(), NotFoundView() (+33 more)
 
 ### Community 29 - "RewardsView.vue"
 Cohesion: 0.12
@@ -317,15 +328,15 @@ Nodes (19): RewardsView(), activeCategory, activeVoucher, auth, categories, deta
 
 ### Community 30 - "App.vue"
 Cohesion: 0.15
-Nodes (15): auth, route, showAppNav, showKioskDemo, showToast(), theme, toastState, toggleTheme() (+7 more)
+Nodes (14): auth, route, showAppNav, showKioskDemo, showToast(), theme, toastState, toggleTheme() (+6 more)
 
 ### Community 31 - "t"
 Cohesion: 0.07
 Nodes (44): cleanParams(), downloadExcel(), excelFilename(), buildRewardUpdatePayload(), formatUserId(), addRewardItem(), askConfirm(), auditActionLabel() (+36 more)
 
 ### Community 32 - "SessionSummaryView.vue"
-Cohesion: 0.08
-Nodes (30): shouldAutoReturn(), startCountdown(), KioskLandingView(), SessionSummaryView(), isDemoKioskPath(), kioskBase(), pathOf(), transactionPoints() (+22 more)
+Cohesion: 0.13
+Nodes (12): SessionSummaryView(), transactionPoints(), auth, countdown, demoCounts, earnedPoints, finalPoints, route (+4 more)
 
 ### Community 33 - "transactionDisplay.js"
 Cohesion: 0.17
@@ -335,13 +346,13 @@ Nodes (15): AI_CONFIDENCE_MIN, BIN_LETTERS, cap(), confidenceLevel(), isKnown(),
 Cohesion: 0.14
 Nodes (12): devDependencies, axios, laravel-vite-plugin, vite, axios, vite, private, scripts (+4 more)
 
-### Community 35 - "DemoDataGenerator"
-Cohesion: 0.19
-Nodes (3): DemoDataGenerator, Carbon, Carbon\CarbonInterface
+### Community 35 - "Carbon\Carbon"
+Cohesion: 0.22
+Nodes (4): DemoDataGenerator, Carbon, Carbon\Carbon, Carbon\CarbonInterface
 
-### Community 36 - "SessionFloat.vue"
-Cohesion: 0.12
-Nodes (17): summary, auth, isUserRoute, mode, route, shape, store, summary (+9 more)
+### Community 36 - "ActiveSessionSheet.vue"
+Cohesion: 0.06
+Nodes (33): cancelBtn, closeBtn, confirming, dialogEl, emit, endBtn, endError, ending (+25 more)
 
 ### Community 37 - "App & Broadcast Providers"
 Cohesion: 0.20
@@ -352,28 +363,28 @@ Cohesion: 0.14
 Nodes (14): dependencies, axios, chart.js, jsqr, leaflet, lenis, @phosphor-icons/vue, pinia (+6 more)
 
 ### Community 39 - "KioskQrView.vue"
-Cohesion: 0.12
-Nodes (16): KioskQrView(), base, currentToken, elsewhereMsg, expiresInSec, loadingQr, qrSvgSrc, retryingQr (+8 more)
-
-### Community 40 - "vue"
 Cohesion: 0.10
-Nodes (27): busy, error, found, { t }, url, IDLE_COUNTDOWN_MS, IDLE_MS, mount() (+19 more)
+Nodes (30): DELAYS_MS, isTemporaryQrError(), qrRetryDelay(), afterQrExpiry(), QR_LIFETIME_SECONDS, QR_MAX_REFRESHES, base, clearIntervals() (+22 more)
+
+### Community 40 - "api.js"
+Cohesion: 0.11
+Nodes (23): IDLE_COUNTDOWN_MS, IDLE_MS, mount(), useIdleTimer(), SESSION_ENDED_MS, useKioskSessionGuard(), onEnded(), mount() (+15 more)
 
 ### Community 41 - "CashOutSettingsTest"
-Cohesion: 0.14
-Nodes (3): AppSetting, CashOutSettings, CashOutSettingsTest
+Cohesion: 0.11
+Nodes (5): AppSetting, CashOutSettings, CashRedeemSettingsService, CashOutSettingsTest, Illuminate\Support\Facades\Validator
 
 ### Community 42 - "DemoKioskSessionView.vue"
-Cohesion: 0.06
-Nodes (43): progress, props, seconds, DEMO_ITEMS, itemCounts(), itemSaveOutcome(), RESUME_TO_CHOOSE, resumeStep() (+35 more)
+Cohesion: 0.07
+Nodes (32): aiConfidence, auth, autoStartFlow(), awardPoints(), cameraCountdown, cameraFlash, chooseItem(), chosenId (+24 more)
 
-### Community 43 - "useLanguage.js"
-Cohesion: 0.16
-Nodes (16): applyLanguage(), browserStorage(), CODES, htmlLang(), INTL, isLanguage(), LANGUAGES, resolveStoredLanguage() (+8 more)
+### Community 43 - "vue"
+Cohesion: 0.14
+Nodes (19): applyLanguage(), browserStorage(), CODES, htmlLang(), INTL, isLanguage(), LANGUAGES, resolveStoredLanguage() (+11 more)
 
 ### Community 44 - "RecyclingSession"
-Cohesion: 0.09
-Nodes (6): RecyclingSession, AdminExportExcelTest, DetectionLogTest, ExpireStaleSessionsTest, SessionSummaryReceiptTest, WeighAwardsConfiguredPointsTest
+Cohesion: 0.08
+Nodes (7): RecyclingSession, AdminExportExcelTest, DetectionLogTest, ExpireStaleSessionsTest, MachineDeleteGuardTest, PointsHistoryLocaleTest, Illuminate\Support\Carbon
 
 ### Community 45 - "detectionDateRange.js"
 Cohesion: 0.48
@@ -387,25 +398,25 @@ Nodes (27): capture(), classify(), _drop(), drop_back_left(), drop_back_right(),
 Cohesion: 0.29
 Nodes (5): EventServiceProvider, Illuminate\Auth\Events\Registered, Illuminate\Auth\Listeners\SendEmailVerificationNotification, Illuminate\Foundation\Support\Providers\EventServiceProvider, Illuminate\Support\Facades\Event
 
-### Community 48 - "ActiveSessionSheet.vue"
-Cohesion: 0.06
-Nodes (29): cancelBtn, closeBtn, confirming, dialogEl, emit, endBtn, endError, ending (+21 more)
+### Community 48 - "SessionDetailModal.vue"
+Cohesion: 0.14
+Nodes (11): closeBtn, emit, items, loadError, loading, materialLabel(), props, summary (+3 more)
 
-### Community 49 - "Illuminate\Http\Request"
-Cohesion: 0.06
-Nodes (21): UserController, AdminMiddleware, Authenticate, EnforceIdleTimeout, EnsureAccountActive, EnsurePlatformMode, KioskAuthMiddleware, MachineAuthMiddleware (+13 more)
+### Community 49 - "Closure"
+Cohesion: 0.08
+Nodes (16): AdminMiddleware, EnforceIdleTimeout, EnsureAccountActive, EnsurePlatformMode, MachineAuthMiddleware, RedirectIfAuthenticated, SetLocaleFromHeader, RouteServiceProvider (+8 more)
 
 ### Community 50 - "Console Kernel Scheduling"
 Cohesion: 0.47
 Nodes (3): Kernel, Illuminate\Console\Scheduling\Schedule, Illuminate\Foundation\Console\Kernel
 
-### Community 51 - "Illuminate\Database\Eloquent\Model"
+### Community 51 - "RvmMachine"
 Cohesion: 0.05
-Nodes (15): CashOutAction, CashOutNotification, CompactorBatch, ComposterDeposit, Location, UserPayoutAccount, UserImpactService, PlatformPublicTest (+7 more)
+Nodes (17): CompactorBatch, ComposterDeposit, Location, RvmMachine, UserImpactService, PlatformPublicTest, PlatformTickTest, PublicStatsTest (+9 more)
 
 ### Community 52 - "auth.js"
-Cohesion: 0.16
-Nodes (20): ACTIVITY_EVENTS, useIdleLogout(), arm(), attachListeners(), clearTimer(), detachListeners(), disarm(), expire() (+12 more)
+Cohesion: 0.14
+Nodes (22): ACTIVITY_EVENTS, useIdleLogout(), arm(), attachListeners(), clearTimer(), detachListeners(), disarm(), expire() (+14 more)
 
 ### Community 53 - "Exception Handler"
 Cohesion: 0.50
@@ -427,9 +438,9 @@ Nodes (8): About Laravel, Code of Conduct, Contributing, Laravel Sponsors, Learn
 Cohesion: 0.10
 Nodes (20): 10. Open items, 11. Calls Claude made (please check), 12. Left to the builder, 1. Intent and why, 2. Goals, non-goals, anti-goals, 3. Constraints found in the code, 4. Approaches considered, 5. Decisions (Adi) (+12 more)
 
-### Community 61 - "@phosphor-icons/vue"
-Cohesion: 0.06
-Nodes (54): baseName(), exportFile(), frame, frameEl, framePoint(), imageStyle, imageUrl, load() (+46 more)
+### Community 61 - "ImageCropper.vue"
+Cohesion: 0.11
+Nodes (35): baseName(), exportFile(), frame, frameEl, framePoint(), imageStyle, imageUrl, load() (+27 more)
 
 ### Community 72 - "correctDisabledReason"
 Cohesion: 0.24
@@ -439,10 +450,6 @@ Nodes (12): closeDetectionViewer(), correctDisabledReason(), isReviewable(), isU
 Cohesion: 0.15
 Nodes (5): chamber_capacity(), Machine, Ask the driver whether the machine is safe to run (flap closed, tilt at its…, Chamber material/count once the running and queued jobs finish, plus the…, A deposit's capacity: a whole number 1..MAX_CHAMBER_CAPACITY, else the default.
 
-### Community 94 - "CarbonSourcesNote.vue"
-Cohesion: 0.22
-Nodes (6): displayedSource(), error, loading, sources, { t }, formatSourceLine()
-
 ### Community 95 - "Review Focus"
 Cohesion: 0.14
 Nodes (13): Cash-out to e-wallet or bank (manual payout) Implementation Plan, Global Constraints, Review Focus, Task 10: Rollout runbook and dry run, Task 1: Data model and migrations, Task 2: Cash-out settings in the database, Task 3: Destination rules (e-wallets, banks, normalising, masking), Task 4: Create a cash-out request (user side API) (+5 more)
@@ -451,17 +458,17 @@ Nodes (13): Cash-out to e-wallet or bank (manual payout) Implementation Plan, Gl
 Cohesion: 0.19
 Nodes (19): applyTouchAction(), isEnabled(), mounted(), prefersReducedMotion(), setFeedback(), setOffset(), snapBack(), updated() (+11 more)
 
-### Community 97 - "LanguageSwitch.vue"
-Cohesion: 0.13
-Nodes (19): act(), emit, onClick(), onKey(), onPointer(), open, props, root (+11 more)
+### Community 97 - "MaintenanceHistoryModal.vue"
+Cohesion: 0.06
+Nodes (39): actionTaken, closeBtn, closeError, closeRecord(), closingId, emit, errorMessage(), form (+31 more)
 
 ### Community 98 - "toDatetimeLocalValue"
 Cohesion: 0.29
 Nodes (6): toDatetimeLocalValue(), applyRewardCrop(), openAddRewardItem(), openEditRewardItem(), resetRewardImage(), setRewardImagePreview()
 
 ### Community 99 - "FrontEnd/package.json"
-Cohesion: 0.09
-Nodes (20): axios, vite, name, private, scripts, build, dev, preview (+12 more)
+Cohesion: 0.15
+Nodes (12): axios, vite, name, private, version, autoprefixer, chart.js, jsqr (+4 more)
 
 ### Community 100 - "MachineApiTest"
 Cohesion: 0.13
@@ -472,16 +479,16 @@ Cohesion: 0.16
 Nodes (19): button, choose(), close(), emit, enabled, focusItem(), hasValue, label (+11 more)
 
 ### Community 105 - "Discussion: e-wallet cash-out"
-Cohesion: 0.13
-Nodes (14): [Claude] 2026-11-29 12:45, [Claude] 2026-11-29 12:50, [Claude] 2026-11-29 13:05, [Claude] 2026-11-29 13:25, [Claude] 2026-11-29 13:35, [Claude] 2026-11-29 13:50, [Claude] 2026-11-29 14:05, [Claude] 2026-11-29 14:40 (+6 more)
+Cohesion: 0.12
+Nodes (15): [Claude] 2026-11-29 12:45, [Claude] 2026-11-29 12:50, [Claude] 2026-11-29 13:05, [Claude] 2026-11-29 13:25, [Claude] 2026-11-29 13:35, [Claude] 2026-11-29 13:50, [Claude] 2026-11-29 14:05, [Claude] 2026-11-29 14:40 (+7 more)
 
-### Community 106 - "MaintenanceHistoryModal.vue"
-Cohesion: 0.11
-Nodes (18): actionTaken, closeBtn, closeError, closeRecord(), closingId, emit, errorMessage(), form (+10 more)
+### Community 106 - "PayoutDestination"
+Cohesion: 0.12
+Nodes (3): PayoutDestination, PayoutDestinationTest, PHPUnit\Framework\Attributes\DataProvider
 
-### Community 107 - "AdminLog"
-Cohesion: 0.08
-Nodes (5): AdminLog, MaintenanceRecord, AdminAuditLogTest, AdminEmailFormalReportTest, MaintenanceRecordsTest
+### Community 107 - "PointsHistory"
+Cohesion: 0.06
+Nodes (10): AdminLog, CashOutAction, CashOutNotification, MaintenanceRecord, PointsHistory, UserPayoutAccount, AdminUpdateUserTest, Illuminate\Database\Eloquent\Model (+2 more)
 
 ### Community 108 - "PlaceholderDriver"
 Cohesion: 0.18
@@ -492,11 +499,11 @@ Cohesion: 0.21
 Nodes (5): DemoData, ExpireStaleSessions, MachineKey, PlatformTick, Illuminate\Console\Command
 
 ### Community 110 - "vue-i18n"
-Cohesion: 0.09
-Nodes (17): activity, error, page, pending, props, { t }, error, saved (+9 more)
+Cohesion: 0.08
+Nodes (22): activity, error, page, pending, props, { t }, activeKey, route (+14 more)
 
 ### Community 112 - "Transaction"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (4): Transaction, DemoDataGeneratorTest, Carbon, TransactionCompleteAtomicityTest
 
 ### Community 115 - "Controller"
@@ -508,8 +515,8 @@ Cohesion: 0.26
 Nodes (9): installGhostClickGuard(), mounted(), GHOST_CLICK_MS, GHOST_CLICK_RADIUS_PX, isGhostClick(), isTap(), TAP_MAX_MOVE_PX, TAP_MAX_MS (+1 more)
 
 ### Community 118 - "vitest"
-Cohesion: 0.11
-Nodes (13): adminUi, SOURCES, used, LANGS, flattenKeys(), __dirname, leaves(), messages (+5 more)
+Cohesion: 0.16
+Nodes (9): flattenKeys(), __dirname, leaves(), messages, platformMessages, COMPACTOR_KEYS, __dirname, KEYS (+1 more)
 
 ### Community 120 - "saveDetectionReview"
 Cohesion: 0.16
@@ -524,8 +531,8 @@ Cohesion: 0.18
 Nodes (13): iconSize, initial, picked, props, style, AVATAR_COLOURS, AVATAR_ICONS, DEFAULT_AVATAR (+5 more)
 
 ### Community 125 - "AdminPagination.vue"
-Cohesion: 0.24
-Nodes (10): bounds, changePage(), changePerPage(), emit, pageItems, props, { t, locale }, paginationBounds() (+2 more)
+Cohesion: 0.22
+Nodes (11): bounds, changePage(), changePerPage(), emit, numberFormatter, pageItems, props, { t, locale } (+3 more)
 
 ### Community 126 - "intl"
 Cohesion: 0.29
@@ -537,7 +544,7 @@ Nodes (7): drop_back_left(), drop_back_right(), drop_front_left(), drop_front_ri
 
 ### Community 128 - "PlatformMachineDashboard.vue"
 Cohesion: 0.08
-Nodes (28): fields, fields, across, avgOf(), barOptions, co2Week, color, donutData (+20 more)
+Nodes (26): fields, fields, across, avgOf(), barOptions, co2Week, color, donutData (+18 more)
 
 ### Community 130 - "dataScope.test.js"
 Cohesion: 0.17
@@ -549,19 +556,19 @@ Nodes (6): buildAdminQuery(), DEFAULT_ADMIN_TAB, DEFAULT_DETECTION_VIEW, DETECTI
 
 ### Community 132 - "DashboardView.vue"
 Cohesion: 0.08
-Nodes (19): DashboardView(), demoDataLabel, googleLoginEnabled, platformMode, splitColumns(), auth, AVAILABILITY_LABEL, binTypes (+11 more)
+Nodes (20): DashboardView(), demoDataLabel, googleLoginEnabled, platformMode, splitColumns(), auth, AVAILABILITY_LABEL, binTypes (+12 more)
 
 ### Community 134 - "normalize_material"
 Cohesion: 0.31
 Nodes (3): normalize_material(), Material slugs for the 2-bin DSME machine. Only tin (aluminum) and plastic have…, NormalizeMaterialTest
 
 ### Community 135 - "compactorFlow.js"
-Cohesion: 0.24
-Nodes (13): ACCEPTED_2BIN, AUTO_END_SECONDS, limitEndsSession(), limitFor(), oneDecision(), readDepositResult(), SESSION_LIMIT_PER_MATERIAL, sessionLimitReached() (+5 more)
+Cohesion: 0.22
+Nodes (15): ACCEPTED_2BIN, AUTO_END_SECONDS, limitEndsSession(), limitFor(), oneDecision(), readDepositResult(), SESSION_LIMIT_PER_MATERIAL, sessionLimitReached() (+7 more)
 
-### Community 137 - "Carbon\Carbon"
-Cohesion: 0.36
-Nodes (3): PlatformController, PlatformTelemetry, Carbon\Carbon
+### Community 136 - "QrSession"
+Cohesion: 0.18
+Nodes (5): QrController, KioskAuthMiddleware, QrSession, Laravel\Sanctum\TransientToken, SimpleSoftwareIO\QrCode\Facades\QrCode
 
 ### Community 138 - "Handler"
 Cohesion: 0.33
@@ -580,8 +587,8 @@ Cohesion: 0.33
 Nodes (6): deleteAccount(), loadRedemptionHistory(), loadSummary(), redeemNow(), saveAvatar(), showToast
 
 ### Community 145 - "intlLocale"
-Cohesion: 0.21
-Nodes (10): numberFormatter, fmt(), barData, date(), number(), { t, locale }, number(), { t, locale } (+2 more)
+Cohesion: 0.27
+Nodes (9): fmt(), barData, nf(), shownValue(), date(), number(), { t, locale }, intlLocale() (+1 more)
 
 ### Community 146 - "vercel.json"
 Cohesion: 0.50
@@ -595,29 +602,29 @@ Nodes (5): BIN_LEVEL_KEYS, normalizeMachine(), validateMachineName(), addMachine
 Cohesion: 0.20
 Nodes (11): chart, colors, error, format(), kpis, options, overview, props (+3 more)
 
-### Community 153 - "startPoll"
-Cohesion: 0.50
-Nodes (8): clearIntervals(), generateQr(), handleExpiry(), returnToKiosk(), setTheme, startAsGuest(), startPoll(), startTimer()
+### Community 153 - "isDemoKioskPath"
+Cohesion: 0.25
+Nodes (10): shouldAutoReturn(), startCountdown(), isDemoKioskPath(), kioskBase(), pathOf(), confirmEndSession(), { showOverlay: showIdleOverlay, msLeft: idleMsLeft, poke: pokeIdle, sessionEnded, endingSession }, clearCountdown() (+2 more)
 
-### Community 159 - "simulateInsert"
+### Community 154 - "brandLocales.test.js"
+Cohesion: 0.14
+Nodes (8): adminUi, SOURCES, used, LANGS, PrivacyView(), content, doc, { locale }
+
+### Community 158 - "PlatformCreditService"
 Cohesion: 0.20
-Nodes (11): emit, onPaste(), resolve(), captureFromCamera(), captureFromHardware(), drawBoundingBoxes(), openCamera(), recordInvalidItem() (+3 more)
+Nodes (5): self, PlatformCreditService, PlatformSettingsService, Illuminate\Filesystem\Filesystem, InvalidArgumentException
 
-### Community 160 - "qrRetry.js"
-Cohesion: 0.47
-Nodes (4): DELAYS_MS, isTemporaryQrError(), qrRetryDelay(), scheduleQrRetry()
+### Community 159 - "MapsLinkField.vue"
+Cohesion: 0.22
+Nodes (10): busy, emit, error, found, onPaste(), resolve(), { t }, url (+2 more)
 
 ### Community 163 - "devDependencies"
 Cohesion: 0.25
 Nodes (8): devDependencies, autoprefixer, postcss, tailwindcss, vite, @vitejs/plugin-basic-ssl, @vitejs/plugin-vue, vitest
 
 ### Community 164 - "SessionController"
-Cohesion: 0.11
-Nodes (7): SessionController, RouteServiceProvider, PlatformFlagTest, Illuminate\Cache\RateLimiting\Limit, Illuminate\Foundation\Support\Providers\RouteServiceProvider, Illuminate\Support\Facades\RateLimiter, Illuminate\Support\Facades\Route
-
-### Community 168 - "RewardConfigService"
-Cohesion: 0.19
-Nodes (3): PlatformSettingsService, RewardConfigService, Illuminate\Filesystem\Filesystem
+Cohesion: 0.16
+Nodes (3): SessionController, PlatformFlagTest, Illuminate\Support\Facades\Route
 
 ### Community 169 - "RVM Web Application: Test Plan Results (T01–T09) and Issue Register"
 Cohesion: 0.40
@@ -627,29 +634,37 @@ Nodes (4): Issue Register (§8), Not covered by this run, Results, RVM Web Appli
 Cohesion: 0.43
 Nodes (6): isNetworkError(), newIdempotencyKey(), retryOnce(), saveUserItem(), awardPoints(), randomPointsFallback()
 
-### Community 176 - "QrSession"
-Cohesion: 0.18
-Nodes (3): QrSession, DemoSessionMachineTest, EnforceIdleTimeoutTest
+### Community 173 - "LastLoginTest.php"
+Cohesion: 0.35
+Nodes (4): GoogleCallbackAccountLinkTest, Laravel\Socialite\Facades\Socialite, Laravel\Socialite\Two\User, Mockery
+
+### Community 175 - "User"
+Cohesion: 0.06
+Nodes (14): self, User, UserFactory, AdminCarbonStatsTest, AdminEmailFormalReportTest, AdminMapsLinkTest, TransactionControllerLocaleTest, CollidingUser (+6 more)
+
+### Community 177 - "VoucherView.vue"
+Cohesion: 0.15
+Nodes (11): VoucherView(), auth, error, load(), loading, markError, marking, markUsed() (+3 more)
 
 ### Community 178 - "countMachinesInScope"
 Cohesion: 0.43
 Nodes (5): countMachinesInScope(), machinesInScope(), machines, scopedMachines, statsCards
 
-### Community 180 - "machineStatus.js"
-Cohesion: 0.48
-Nodes (5): isRvmMachine(), pillTone(), statusPill(), tones, isRvmCard()
+### Community 180 - "LocationCard.vue"
+Cohesion: 0.29
+Nodes (7): icons, { t }, isRvmMachine(), pillTone(), statusPill(), tones, isRvmCard()
 
 ### Community 182 - "depositAndWait"
 Cohesion: 0.38
-Nodes (7): depositItem(), claimSwitchDecision(), continueSwitch, depositAndWait(), openMaterialSwitch(), stopSwitchTimer(), takeBackSwitch()
+Nodes (7): claimSwitchDecision(), continueSwitch, depositAndWait(), openMaterialSwitch(), recordInvalidItem(), stopSwitchTimer(), takeBackSwitch()
 
 ### Community 186 - "heartbeat.js"
 Cohesion: 0.32
 Nodes (5): HEARTBEAT_INTERVAL_MS, startHeartbeat(), tick(), isMachineFault(), machineLocked()
 
-### Community 187 - "autoStartFlow"
-Cohesion: 0.47
-Nodes (6): isFlapEmpty(), autoStartFlow(), delay(), ensureFlapEmpty(), recycleAgain(), refreshChamber()
+### Community 187 - "startCameraMode"
+Cohesion: 0.24
+Nodes (10): isFlapEmpty(), autoStartFlow(), captureFromHardware(), delay(), ensureFlapEmpty(), openCamera(), recycleAgain(), refreshChamber() (+2 more)
 
 ### Community 189 - "machineCodes.js"
 Cohesion: 0.50
@@ -664,55 +679,79 @@ Cohesion: 0.67
 Nodes (3): handleRewardImageChange(), handleRewardImageDrop(), setRewardImageFile()
 
 ### Community 198 - "startLimitEnd"
-Cohesion: 0.50
-Nodes (5): flushChamber(), confirmEndSession(), materialLimit(), { showOverlay: showIdleOverlay, msLeft: idleMsLeft, poke: pokeIdle, sessionEnded, endingSession }, startLimitEnd()
+Cohesion: 0.67
+Nodes (4): flushChamber(), confirmEndSession(), { showOverlay: showIdleOverlay, msLeft: idleMsLeft, poke: pokeIdle, sessionEnded, endingSession }, startLimitEnd()
 
-### Community 201 - "RvmMachine"
-Cohesion: 0.07
-Nodes (11): RvmMachine, MachineDeleteGuardTest, MachineTypeIsolationTest, PublicStatsTest, SecurityLogTest, PlatformTelemetryTest, Illuminate\Support\Facades\Cache, Illuminate\Support\Facades\DB (+3 more)
+### Community 201 - "TransactionCompleteAtomicityTest.php"
+Cohesion: 0.12
+Nodes (5): SecurityLogTest, Illuminate\Foundation\Inspiring, Illuminate\Support\Facades\Artisan, Illuminate\Support\Facades\Http, Illuminate\Support\Facades\Log
 
-### Community 202 - "qrToken.js"
-Cohesion: 0.43
-Nodes (6): afterQrExpiry(), extractQrToken(), QR_LIFETIME_SECONDS, QR_MAX_REFRESHES, handleScan(), onQrDetected()
+### Community 202 - "VoucherModal.vue"
+Cohesion: 0.25
+Nodes (8): formatDate(), isUsed, props, qrDataUrl, saveError, saveImage(), saving, { t }
+
+### Community 203 - "kioskDemo.js"
+Cohesion: 0.39
+Nodes (7): DEMO_ITEMS, itemCounts(), itemSaveOutcome(), RESUME_TO_CHOOSE, resumeStep(), sessionMatchesMachine(), simulatedConfidence()
+
+### Community 205 - "CountUp.vue"
+Cohesion: 0.29
+Nodes (7): el, props, reducedMotion(), run(), seen, shown, text
+
+### Community 206 - "voucher.js"
+Cohesion: 0.39
+Nodes (6): loadImage(), voucherImageDataUrl(), voucherLink(), voucherQrDataUrl(), wrapLines(), qrcode
 
 ### Community 208 - "formatAuditLog"
 Cohesion: 0.48
 Nodes (5): AUDIT_ACTION_LABELS, detailsMessage(), formatAuditLog(), base, titleCase()
 
-### Community 209 - "PointsHistory"
-Cohesion: 0.10
-Nodes (6): PointsHistory, AccountSummaryTest, AdminUpdateUserTest, CashOutMigrationTest, PlatformCreditTest, PointsHistoryLocaleTest
+### Community 209 - "RewardRedemption"
+Cohesion: 0.12
+Nodes (4): RewardRedemption, AccountSummaryTest, CashOutMigrationTest, RewardRedemptionCashColumnsTest
+
+### Community 213 - "PlatformSettingsCard.vue"
+Cohesion: 0.29
+Nodes (5): error, saved, saving, settings, { t }
+
+### Community 216 - "FrontEnd/vite.config.js"
+Cohesion: 0.33
+Nodes (3): AI_SERVICE_API_KEY, @vitejs/plugin-basic-ssl, @vitejs/plugin-vue
+
+### Community 217 - "scripts"
+Cohesion: 0.40
+Nodes (5): scripts, build, dev, preview, test
 
 ### Community 219 - "LandingView.vue"
-Cohesion: 0.06
-Nodes (31): el, props, reducedMotion(), run(), seen, shown, text, getLenis() (+23 more)
+Cohesion: 0.09
+Nodes (23): getLenis(), acceptedChips, barLabel, heroEl, intlLocale, itemsText(), { locale, t }, machineTypes (+15 more)
 
 ### Community 222 - "rewardCategory.test.js"
 Cohesion: 0.53
 Nodes (3): KNOWN, rewardCategoryKey(), rewardCategoryLabel()
 
-### Community 223 - "User.php"
-Cohesion: 0.40
-Nodes (4): Illuminate\Database\UniqueConstraintViolationException, Illuminate\Foundation\Auth\User, Illuminate\Notifications\Notifiable, Laravel\Sanctum\HasApiTokens
+### Community 223 - "IdleOverlay.vue"
+Cohesion: 0.50
+Nodes (3): progress, props, seconds
 
 ## Knowledge Gaps
-- **804 isolated node(s):** `name`, `type`, `description`, `keywords`, `license` (+799 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1265 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **55 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **805 isolated node(s):** `name`, `type`, `description`, `keywords`, `license` (+800 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1281 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **59 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `User` connect `User` to `AdminController`, `RewardItem`, `AdminTableExportTest`, `FormalReportService`, `AdminPlatformTest`, `AdminCachingTest`, `AuthController`, `AdminBinCollectionEmailTest`, `AdminPaginationTest`, `AuthVerificationGateTest`, `SessionStatusAndGraceTest`, `DetectionLog`, `CarbonService`, `AdminPlatformSettingsTest`, `AdminKioskMaintenanceTest`, `PlatformCreditService`, `DemoDataGenerator`, `SessionController`, `CashOutSettingsTest`, `RecyclingSession`, `GoogleCallbackAccountLinkTest`, `AdminMapsLinkTest`, `QrSession`, `Illuminate\Http\Request`, `Illuminate\Database\Eloquent\Model`, `RvmMachine`, `PointsHistory`, `AdminCarbonStatsTest`, `AdminCashRedeemSettingsTest`, `PlatformSimulation`, `User.php`, `AdminRewardConfigTest`, `DemoFlagTest`, `AdminCompactorSettingsTest`, `AdminLog`, `MachineHeartbeatTest`, `Transaction`, `CashRedeemTest`, `AccountSuspensionTest`, `AdminTransactionFiltersTest`, `OneMachineRuleTest`?**
-  _High betweenness centrality (0.046) - this node is a cross-community bridge._
-- **Why does `TestCase` connect `User` to `HardwareCompactorProxyTest`, `AdminTableExportTest`, `RewardItem`, `FormalReportService`, `AdminPlatformTest`, `AdminCachingTest`, `AuthVerificationGateTest`, `AdminBinCollectionEmailTest`, `AdminPaginationTest`, `SessionStatusAndGraceTest`, `DetectionLog`, `CarbonService`, `AdminPlatformSettingsTest`, `AdminKioskMaintenanceTest`, `SessionController`, `CashOutSettingsTest`, `RecyclingSession`, `GoogleCallbackAccountLinkTest`, `AdminMapsLinkTest`, `QrSession`, `Illuminate\Database\Eloquent\Model`, `Test Application Bootstrap`, `RvmMachine`, `PointsHistory`, `AdminCarbonStatsTest`, `AdminCashRedeemSettingsTest`, `AdminRewardConfigTest`, `GoogleRedirectFrontendOriginTest`, `DemoFlagTest`, `AdminCompactorSettingsTest`, `ExampleTest`, `AdminLog`, `MachineHeartbeatTest`, `Transaction`, `CashRedeemTest`, `AiService`, `AccountSuspensionTest`, `AdminTransactionFiltersTest`, `OneMachineRuleTest`?**
-  _High betweenness centrality (0.028) - this node is a cross-community bridge._
-- **Why does `vue` connect `vue` to `PlatformMachineDashboard.vue`, `AdminView.vue`, `RvmSessionView.vue`, `DashboardView.vue`, `UserSettingsView.vue`, `ScanView.vue`, `RegisterView.vue`, `PlatformOverview.vue`, `LoginView.vue`, `ActivityView.vue`, `router/index.js`, `RewardsView.vue`, `App.vue`, `SessionSummaryView.vue`, `SessionFloat.vue`, `KioskQrView.vue`, `DemoKioskSessionView.vue`, `useLanguage.js`, `ActiveSessionSheet.vue`, `auth.js`, `@phosphor-icons/vue`, `LandingView.vue`, `CarbonSourcesNote.vue`, `LanguageSwitch.vue`, `FrontEnd/package.json`, `AppSelect.vue`, `MaintenanceHistoryModal.vue`, `vue-i18n`, `UserAvatar.vue`, `AdminPagination.vue`?**
-  _High betweenness centrality (0.025) - this node is a cross-community bridge._
+- **Why does `TestCase` connect `TestCase` to `HardwareCompactorProxyTest`, `RewardItem`, `FormalReportService`, `AdminPlatformTest`, `AdminCachingTest`, `AuthVerificationGateTest`, `AdminBinCollectionEmailTest`, `AdminPaginationTest`, `SessionStatusAndGraceTest`, `DetectionLog`, `CarbonService`, `AdminPlatformSettingsTest`, `AdminKioskMaintenanceTest`, `SessionController`, `CashOutSettingsTest`, `RecyclingSession`, `LastLoginTest.php`, `User`, `DemoSessionMachineTest`, `RvmMachine`, `Test Application Bootstrap`, `MaintenanceRecordsTest`, `MachineTypeIsolationTest`, `TransactionCompleteAtomicityTest.php`, `AdminAuditLogTest`, `RewardRedemption`, `EnforceIdleTimeoutTest.php`, `PlatformCreditTest`, `DemoFlagTest`, `AdminCompactorSettingsTest`, `PayoutDestination`, `PointsHistory`, `MachineHeartbeatTest`, `Transaction`, `CashRedeemTest`, `AiService`, `AccountSuspensionTest`, `AdminTransactionFiltersTest`, `OneMachineRuleTest`?**
+  _High betweenness centrality (0.038) - this node is a cross-community bridge._
+- **Why does `User` connect `User` to `TestCase`, `Illuminate\Http\Request`, `QrSession`, `RewardItem`, `FormalReportService`, `AdminPlatformTest`, `AdminCachingTest`, `AuthController`, `AdminBinCollectionEmailTest`, `AdminPaginationTest`, `AuthVerificationGateTest`, `SessionStatusAndGraceTest`, `DetectionLog`, `CarbonService`, `AdminPlatformSettingsTest`, `AdminKioskMaintenanceTest`, `PlatformCreditService`, `Carbon\Carbon`, `SessionController`, `CashOutSettingsTest`, `RecyclingSession`, `LastLoginTest.php`, `DemoSessionMachineTest`, `RvmMachine`, `MaintenanceRecordsTest`, `MachineTypeIsolationTest`, `TransactionCompleteAtomicityTest.php`, `AdminAuditLogTest`, `RewardRedemption`, `EnforceIdleTimeoutTest.php`, `PlatformCreditTest`, `PlatformSimulation`, `DemoFlagTest`, `AdminCompactorSettingsTest`, `PointsHistory`, `MachineHeartbeatTest`, `Transaction`, `CashRedeemTest`, `AccountSuspensionTest`, `AdminTransactionFiltersTest`, `OneMachineRuleTest`?**
+  _High betweenness centrality (0.034) - this node is a cross-community bridge._
+- **Why does `vue` connect `vue` to `PlatformMachineDashboard.vue`, `AdminView.vue`, `RvmSessionView.vue`, `DashboardView.vue`, `UserSettingsView.vue`, `ScanView.vue`, `RegisterView.vue`, `PlatformOverview.vue`, `LoginView.vue`, `ActivityView.vue`, `brandLocales.test.js`, `router/index.js`, `RewardsView.vue`, `App.vue`, `MapsLinkField.vue`, `SessionSummaryView.vue`, `ActiveSessionSheet.vue`, `KioskQrView.vue`, `api.js`, `DemoKioskSessionView.vue`, `SessionDetailModal.vue`, `VoucherView.vue`, `auth.js`, `ImageCropper.vue`, `VoucherModal.vue`, `CountUp.vue`, `PlatformSettingsCard.vue`, `LandingView.vue`, `IdleOverlay.vue`, `MaintenanceHistoryModal.vue`, `FrontEnd/package.json`, `AppSelect.vue`, `vue-i18n`, `UserAvatar.vue`, `AdminPagination.vue`?**
+  _High betweenness centrality (0.029) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `RvmMachine` (e.g. with `.booted()` and `.booted()`) actually correct?**
   _`RvmMachine` has 2 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `name`, `type`, `description` to the rest of the system?**
-  _804 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _805 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `AdminView.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.010416666666666666 - nodes in this community are weakly interconnected._
 - **Should `BinCollectionRequested` be split into smaller, more focused modules?**
