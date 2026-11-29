@@ -9,6 +9,7 @@ export function platformNavGroups(t) {
     { group: 'manage', items: [
       { id: 'machines', label: t('adminUi.navMachines') },
       { id: 'rewards', label: t('adminUi.navRewards') },
+      { id: 'cashout', label: t('adminUi.cashOut.nav') },
       { id: 'users', label: t('adminUi.navUsers') },
       { id: 'transactions', label: t('adminUi.navTransactions') },
       { id: 'sessions', label: t('adminUi.navSessions') },

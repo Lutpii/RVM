@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  amountChips, formatMobile, maskAccount, newOperationId, normalizeBankAccount, normalizeMobile, pointsForSen, statusMeta,
+  amountChips, formatMobile, waitingLabel, maskAccount, newOperationId, normalizeBankAccount, normalizeMobile, pointsForSen, statusMeta,
 } from './payout.js'
 
 const RM1 = { points_per_unit: 100, rm_per_unit: 1 }
@@ -110,5 +110,15 @@ describe('formatMobile', () => {
   it('spaces a normalised number for reading', () => {
     expect(formatMobile('60123456789')).toBe('+60 12-345 6789')
     expect(formatMobile('601112345678')).toBe('+60 11-1234 5678')
+  })
+})
+
+describe('waitingLabel', () => {
+  const now = new Date('2026-11-30T10:00:00Z')
+  it('shows minutes, hours, then days and hours', () => {
+    expect(waitingLabel('2026-11-30T09:40:00Z', now)).toBe('20 min')
+    expect(waitingLabel('2026-11-30T07:00:00Z', now)).toBe('3 h')
+    expect(waitingLabel('2026-11-29T06:00:00Z', now)).toBe('1 d 4 h')
+    expect(waitingLabel('2026-11-30T10:00:30Z', now)).toBe('0 min')
   })
 })

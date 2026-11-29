@@ -69,3 +69,12 @@ export function statusMeta(status) {
 export function newOperationId() {
   return crypto.randomUUID()
 }
+
+// Admin queue "waiting" column: 20 min, 3 h, 1 d 4 h (wall-clock time since the request).
+export function waitingLabel(createdAt, now = new Date()) {
+  const minutes = Math.max(0, Math.floor((now - new Date(createdAt)) / 60000))
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} h`
+  return `${Math.floor(hours / 24)} d ${hours % 24} h`
+}

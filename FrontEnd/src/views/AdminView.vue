@@ -17,6 +17,7 @@
             @click="switchTab(item.id)">
             <component :is="item.icon" class="nav-icon" weight="regular" aria-hidden="true" />
             <span class="nav-label">{{ item.label }}</span>
+            <span v-if="item.id === 'cashout' && cashOutPending" class="nav-count">{{ cashOutPending }}</span>
           </button>
         </div>
       </nav>
@@ -26,6 +27,7 @@
           @click="switchTab(item.id)">
           <component :is="item.icon" class="nav-icon" weight="regular" aria-hidden="true" />
           <span class="nav-label">{{ item.id === 'detection' ? $t('admin.detectionReview.title') : item.label }}</span>
+          <span v-if="item.id === 'cashout' && cashOutPending" class="nav-count">{{ cashOutPending }}</span>
         </button>
       </nav>
       <div class="sidebar-footer">
@@ -879,18 +881,11 @@
         </div>
       </div>
 
+      <!-- ── CASH-OUT (manual payout queue, docs/claude-codex/ewallet-cashout) ── -->
+      <CashOutTab v-if="activeTab === 'cashout'" class="tab-content" @pending="cashOutPending = $event" />
+
       <!-- ── REWARDS ── -->
       <div v-if="activeTab === 'rewards'" class="tab-content">
-        <div class="section-card">
-          <h3 class="card-title-bar"><span class="title-sq title-sq-yellow"></span> {{ $t('adminUi.cashRedeemSettings') }}</h3>
-          <div class="form-group"><label>{{ $t('adminUi.pointsPerUnit') }}</label><input v-model.number="cashRedeemSettings.points_per_unit" type="number" min="1" /></div>
-          <div class="form-group"><label>{{ $t('adminUi.rmPerUnit') }}</label><input v-model.number="cashRedeemSettings.rm_per_unit" type="number" min="0.01" step="0.01" /></div>
-          <div class="form-group"><label>{{ $t('adminUi.minimumPoints') }}</label><input v-model.number="cashRedeemSettings.min_points" type="number" min="1" /></div>
-          <button class="add-btn" :disabled="savingCashRedeemSettings" @click="saveCashRedeemSettings">
-            {{ savingCashRedeemSettings ? $t('adminUi.saving') : $t('adminUi.save') }}
-          </button>
-        </div>
-
         <div class="section-card">
           <div class="card-header">
             <h3 class="card-title-bar"><span class="title-sq"></span> {{ $t('adminUi.rewardCatalog') }}</h3>
@@ -1391,6 +1386,7 @@ import jsQR from 'jsqr'
 import { extractQrToken } from '@/utils/qrToken'
 import { materialIconSvg } from '@/utils/materialIcons'
 import AdminPagination from '@/components/admin/AdminPagination.vue'
+import CashOutTab from '@/components/admin/cashout/CashOutTab.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import DemoDataBadge from '@/components/DemoDataBadge.vue'
 import PlatformOverview from '@/components/admin/platform/PlatformOverview.vue'
@@ -1412,7 +1408,7 @@ import MaintenanceHistoryModal from '@/components/admin/MaintenanceHistoryModal.
 import {
   PhRecycle, PhSun, PhMoon, PhUser, PhList, PhArrowsClockwise, PhWarning, PhX,
   PhCaretLeft, PhCaretRight,
-  PhChartBar, PhReceipt, PhUsers, PhFactory, PhClipboardText, PhListChecks, PhMagnifyingGlass, PhGift,
+  PhChartBar, PhReceipt, PhUsers, PhFactory, PhClipboardText, PhListChecks, PhMagnifyingGlass, PhGift, PhHandCoins,
   PhGlobe, PhStar, PhPackage, PhRobot, PhWarningOctagon, PhGear, PhWifiSlash,
   PhDownloadSimple, PhEnvelopeSimple, PhBellSlash, PhTrash,
   PhCheckCircle, PhXCircle, PhCamera, PhCheck, PhMapPin, PhPencilSimple, PhUploadSimple, PhCrop,
@@ -1634,8 +1630,8 @@ const detectionMaterials = computed(() => [
   { value: 'other',    label: t('admin.detectionReview.materials.other') },
 ])
 
-const cashRedeemSettings = ref({ points_per_unit: 100, rm_per_unit: 0.10, min_points: 500 })
-const savingCashRedeemSettings = ref(false)
+// Awaiting cash-out requests, shown as a count on the Cash-out menu item.
+const cashOutPending = ref(0)
 const compactorSettings = ref({ plastic: 3, aluminum: 3 })
 const savingCompactorSettings = ref(false)
 const rewardItems = ref([])
@@ -1861,6 +1857,7 @@ const navItems = [
   { id: 'dashboard',    icon: PhChartBar,        get label() { return t('adminUi.navDashboard') } },
   { id: 'machines',     icon: PhFactory,         get label() { return t('adminUi.navMachines') } },
   { id: 'rewards',      icon: PhGift,            get label() { return t('adminUi.navRewards') } },
+  { id: 'cashout',      icon: PhHandCoins,       get label() { return t('adminUi.cashOut.nav') } },
   { id: 'users',        icon: PhUsers,           get label() { return t('adminUi.navUsers') } },
   { id: 'transactions', icon: PhReceipt,         get label() { return t('adminUi.navTransactions') } },
   { id: 'sessions',     icon: PhClipboardText,   get label() { return t('adminUi.navSessions') } },
@@ -2437,24 +2434,11 @@ async function exportTable(key) {
   }
 }
 
-async function fetchCashRedeemSettings() {
+async function fetchCashOutPending() {
   try {
-    const res = await api.get('/admin/cash-redeem-settings')
-    cashRedeemSettings.value = { ...cashRedeemSettings.value, ...res.data.settings }
-  } catch {}
-}
-
-async function saveCashRedeemSettings() {
-  savingCashRedeemSettings.value = true
-  try {
-    const res = await api.put('/admin/cash-redeem-settings', cashRedeemSettings.value)
-    cashRedeemSettings.value = res.data.settings
-    showToast(t('adminUi.cashSaved'))
-  } catch (e) {
-    showToast(e.response?.data?.message || t('adminUi.cashFailed'), 'error')
-  } finally {
-    savingCashRedeemSettings.value = false
-  }
+    const res = await api.get('/admin/cash-outs', { params: { status: 'awaiting', per_page: 1 } })
+    cashOutPending.value = res.data.summary?.waiting_count ?? 0
+  } catch { /* the menu just shows no count */ }
 }
 
 async function fetchCompactorSettings() {
@@ -3319,7 +3303,7 @@ onMounted(async () => {
     // A refresh can land on a tab outside that set (restored from the URL).
     ...(preloadTabs.includes(activeTab.value) ? [] : [fetchTabData(activeTab.value, true)]),
     fetchRewardConfig(),
-    fetchCashRedeemSettings(),
+    fetchCashOutPending(),
     fetchCompactorSettings(),
     fetchChartData(),
   ])
@@ -3438,6 +3422,7 @@ onUnmounted(() => {
 .nav-item.active { background: rgba(78, 110, 242, 0.15); color: var(--accent-blue); font-weight: 600; }
 .nav-icon { font-size: 18px; flex-shrink: 0; }
 .nav-label { white-space: nowrap; overflow: hidden; }
+.nav-count { margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; text-align: center; }
 
 /* min-width on the two inner blocks below keeps them at their natural
    expanded-width layout even while the 60px-collapsed .sidebar clips them

@@ -8,7 +8,7 @@ describe('platformNavGroups', () => {
     expect(groups.map(group => group.items.map(item => item.id))).toEqual([
       ['platform-overview'],
       ['dashboard', 'compactor', 'composter'],
-      ['machines', 'rewards', 'users', 'transactions', 'sessions', 'audit', 'detection'],
+      ['machines', 'rewards', 'cashout', 'users', 'transactions', 'sessions', 'audit', 'detection'],
     ])
     expect(groups[1].items[0]).toMatchObject({ id: 'dashboard', label: 'Ultra RVM' })
   })
