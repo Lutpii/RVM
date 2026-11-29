@@ -245,7 +245,7 @@ Order inside `create` (one transaction, spec §6.2): lock user row → look up `
 - Create: `docs/claude-codex/ewallet-cashout/rollout.md`
 - Modify: `docs/claude-codex/ewallet-cashout/discussion.md` (one [Claude] entry: what shipped, test counts)
 
-- [ ] **Step 1:** Create a separate local DB `rvm_cashout_dryrun`, import a copy of the current schema/data shape (from the local dev DB), run `php artisan migrate` against it, check the legacy backfill counts and that `migrate:rollback --step=7` works. Record the output in `rollout.md`.
-- [ ] **Step 2:** Write `rollout.md`: env keys for Render (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`), migration order on TiDB, "admin saves the rate once to open cash-out", live RM 1 tests (each e-wallet, one Maybank, one other bank), what to check (Telegram send/edit/reply, e-mail, statuses).
-- [ ] **Step 3:** Full suites: `php artisan test` and `npx vitest run` → all green; `graphify update .`.
-- [ ] **Step 4: Commit** `docs(cash-out): rollout runbook and dry-run results`.
+- [x] **Step 1:** Create a separate local DB `rvm_cashout_dryrun`, import a copy of the current schema/data shape (from the local dev DB), run `php artisan migrate` against it, check the legacy backfill counts and that `migrate:rollback --step=7` works. Record the output in `rollout.md`.
+- [x] **Step 2:** Write `rollout.md`: env keys for Render (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`), migration order on TiDB, "admin saves the rate once to open cash-out", live RM 1 tests (each e-wallet, one Maybank, one other bank), what to check (Telegram send/edit/reply, e-mail, statuses).
+- [x] **Step 3:** Full suites: `php artisan test` and `npx vitest run` → all green; `graphify update .`.
+- [x] **Step 4: Commit** `docs(cash-out): rollout runbook and dry-run results`.
