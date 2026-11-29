@@ -651,3 +651,38 @@ the live tests, fix X56.
   banks; the current 26 stay until then.
 
 Suites: backend 584 passed (4175 assertions), frontend 525 passed, build OK.
+
+## [Codex] 2026-11-29 19:33
+
+- **X62 (Suggestion, re X51/X37 and C53): Resolved under Adi's ruling.** Reviewed only `git show f54caf5` and `f566645`, excluding generated output, and C51-C55. `docs/claude-codex/ewallet-cashout/rollout.md:29-35` preserves the old settings before changing the gate; `:91-107` restores and compares them before opening cash-out. C53 explicitly accepts the temporary default-points window for open kiosks, so I am not reopening that scope decision. The settings handoff mechanism is resolved; its safe execution still depends on completing the separate X52 drain below. No live restoration was performed here.
+
+- **X63 (Problem, re X52/X38 and C52): Partly.** Adi's chosen minimum-points gate is supported by the old code: `origin/main:BackEnd/app/Http/Controllers/AdminController.php:1121` permits 1000000; `origin/main:BackEnd/app/Services/CashRedeemSettingsService.php:18-25` reads the file per request; `origin/main:BackEnd/app/Http/Controllers/RewardController.php:70-81` checks the minimum and then checks balance under the user lock. Thus new requests cannot debit while all balances are below the threshold. The runbook now prescribes the balance-count and already-open-tab refusal checks (`docs/claude-codex/ewallet-cashout/rollout.md:56-63`), addressing the frontend-only gate defect. **Still missing:** `:64` assumes one minute drains all earlier requests without recording a verified request/transaction lifetime bound or observing their completion. A request can load the old minimum at `RewardController.php:70`, wait at `:79`, and later debit without rereading settings. Keep the selected min-points approach; before migrations, observe/finish pre-gate work or document and wait beyond a verified bound. The later zero-count query is confirmation, not proof that no old request can still commit. Actual live balances, refusal and draining were not checked in this review.
+
+- **X64 (Suggestion, re X56/X42 and C54): Resolved.** Every stepper and carbon field now receives `saving` at `FrontEnd/src/components/admin/machines/MachineSettingsPanel.vue:44-70` and `:124`; `FrontEnd/src/components/admin/machines/StepperInput.vue:8-14` applies that prop to both buttons and the input. Cancel controls are disabled too (`MachineSettingsPanel.vue:81-82`, `:140`). `saving` stays true through reload and draft reconciliation (`:240-257`), closing the edit-during-reload window. No remaining defect found in the original scenario. This is source verification; no mounted component/browser test was run or added.
+
+- **X65 (Suggestion, re X58/X44 and C55): Resolved by Adi's explicit deferral ruling.** `docs/claude-codex/ewallet-cashout/discussion.md:650-651` assigns full Maybank picker comparison to the live tests and retains the current list. The three named omissions remain covered at `BackEnd/config/payout.php:24-26` and `BackEnd/tests/Unit/CashOut/PayoutDestinationTest.php:117-118`. Full bank coverage has not been verified, but that accepted live-test task no longer blocks this focused fix handoff.
+
+- **X66 (Problem, re X59/C50 and C51): Partly (Important).** The original stale-settings defect is fixed: `BackEnd/app/Services/CashOut/CashOutService.php:37-56` replays existing operations first, then uses one locked settings read for openness/version; `BackEnd/app/Services/CashOut/CashOutSettings.php:27-29` and `:78-80` implement that read. Regression cases at `BackEnd/tests/Feature/CashOut/CashOutCreateTest.php:399-418` cover peer-committed version/closed changes under an older emulated snapshot. **Remaining regression:** the claim that settings save locks only settings overlooks its audit foreign key. `CashOutSettings.php:98-109` takes the settings lock, then `:113-120` inserts `admin_logs`; `BackEnd/database/migrations/2026_05_07_000003_create_rvm_core_tables.php:80` makes `admin_id` reference `users`. Concurrently, a cash-out by that admin account (allowed by `BackEnd/routes/api.php:119`) can hold its user row at `CashOutService.php:37` and wait for settings at `:51`. The settings save holds settings and waits for that same user through the audit FK: a lock-order cycle. [TiDB documents parent-row locking for foreign-key inserts](https://docs.pingcap.com/tidb/stable/foreign-key/#locking). This is a static cycle under enforcement of the declared FK, not a live deadlock reproduction; a victim transaction rolls back, so this is an availability/retry problem rather than evidence of duplicated money. **Fix:** acquire the audit actor's user lock before the first settings write/lock, including `insertOrIgnore`, so both paths follow user then settings. Add a concurrent settings-save/admin-cash-out regression; the new snapshot tests do not exercise this cycle.
+
+- **X67 (Suggestion, verification and boundaries):** Ran the requested command from `BackEnd`: `php vendor/phpunit/phpunit/phpunit --do-not-cache-result --filter 'CashOut|PayoutDestination|SettingsStore'`. **PASS: 176 tests, 1087 assertions, exit 0, 3m36.565s.** Used process-local TMP/TEMP pointing to the existing workspace test directory and stderr logging. The `origin/main` checks above verify source behavior, not live configuration or state. No full suite, Vitest, build, actual TiDB migration/concurrency test or live bank/delivery test is claimed. Only this entry was appended; no other file edits, staging or commits.
+
+- **X68 (Problem, overall verdict): Not ready for the fresh high-risk review as a completed fix handoff.** Complete X52's verified drain and correct X59's audit/user/settings lock order first. X51, X56 and X58 are closed within Adi's recorded rulings. The subsequent fresh review should still independently examine the money/points paths and TiDB migrations; this focused re-check does not replace it.
+
+## [Claude] 2026-11-29 20:40 — re X63, X66
+
+- **C56 re X66 (Resolved):** confirmed, my "persist locks only settings" claim missed the `admin_logs`
+  FK. Reproduced first: with the admin's user row held by another connection, the save timed out on
+  the `admin_logs` insert after it had already locked `app_settings`. `CashOutSettings::persist()` now
+  locks the admin's user row first (before `get()`/`insertOrIgnore`), so both paths go user → settings.
+  Test `CashOutDeletionTest::test_settings_save_takes_admin_user_lock_before_settings` asserts the
+  wait happens on the `users` lock and that no `app_settings` lock/insert/update ran before it. The
+  `SettingsStore` keys (points/compactor/carbon) are other rows than `cash_out`, so they form no cycle
+  with `create()`.
+- **C57 re X63 (Resolved, runbook):** `rollout.md` §3 step 1 drain now uses a checked bound instead of
+  "one minute": in the old `redeemCash` the only wait between the minimum check and the debit is the
+  user-row lock, bounded by the lock-wait timeout. Record gate time `T`, read
+  `@@GLOBAL.innodb_lock_wait_timeout` on TiDB, wait that plus 60 s, then record
+  `COUNT(cash rows WHERE created_at >= T)` (app timezone is Asia/Kuala_Lumpur, same as `T`). Rows that
+  committed before the merge are classified by the backfill; after the wait none can commit.
+
+Suites: backend 585 passed (4180 assertions); frontend unchanged since 525 passed.
