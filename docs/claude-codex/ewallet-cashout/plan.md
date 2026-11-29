@@ -213,12 +213,12 @@ Order inside `create` (one transaction, spec §6.2): lock user row → look up `
 - Consumes: Task 4 endpoints, Task 7 helpers, logos in `src/assets/ewallet/` (tng.png, shopeepay.png, grabpay.png, boost.svg); bank icon `PhBank`.
 - Behaviour pinned by the spec: Continue disabled shows its reason; confirm sheet shows number large, amount, points used, points left, wrong-number warning; on `settings_changed` 409 the sheet updates the amount and asks to confirm again; on network error the retry reuses the same `operation_id`; active request / daily limit / closed shown before the form.
 
-- [ ] **Step 1: Failing test** `cashOutLocales.test.js`.
-- [ ] **Step 2: Run** `npx vitest run src/locales` → FAIL.
-- [ ] **Step 3: Implement** components, view changes and strings.
-- [ ] **Step 4: Run** `npx vitest run` → PASS; `npm run build` → no errors.
-- [ ] **Step 5: Manual check on localhost** (backend `php artisan serve`, frontend `npm run dev`) at 390 px and 1280 px: add e-wallet, add bank, odd number formats reuse one entry, 6th destination unsaved, confirm, status tracker, history badges with icon + text, kiosk session cannot open it. Run the ui-ux-pro-max checks from Global Constraints and note results in the commit message body.
-- [ ] **Step 6: Commit** `feat(cash-out): user cash-out screens`.
+- [x] **Step 1: Failing test** `cashOutLocales.test.js`.
+- [x] **Step 2: Run** `npx vitest run src/locales` → FAIL.
+- [x] **Step 3: Implement** components, view changes and strings.
+- [x] **Step 4: Run** `npx vitest run` → PASS; `npm run build` → no errors.
+- [x] **Step 5: Manual check on localhost** (backend `php artisan serve`, frontend `npm run dev`) at 390 px and 1280 px: add e-wallet, add bank, odd number formats reuse one entry, 6th destination unsaved, confirm, status tracker, history badges with icon + text, kiosk session cannot open it. Run the ui-ux-pro-max checks from Global Constraints and note results in the commit message body.
+- [x] **Step 6: Commit** `feat(cash-out): user cash-out screens`.
 
 ### Task 9: Admin Cash-out tab
 

@@ -2,6 +2,7 @@
 import id from './id.js'
 import { adminUi } from './adminUi.js'
 import { platformMessages } from './platform.js'
+import { cashOutMessages } from './cashOut.js'
 
 export const messages = {
   en: {
@@ -508,7 +509,7 @@ export const messages = {
       cash: 'Cash',
       processing: 'Processing...',
       redeemBtn: 'Redeem Now',
-      redemptionHistory: 'Redemption History',
+      redemptionHistory: 'Cash-out history',
       noRedemptions: 'No redemptions yet',
       ewalletModalTitle: 'Choose E-Wallet',
       ewalletProviderLabel: 'E-Wallet Provider',
@@ -556,7 +557,7 @@ export const messages = {
       sectionAccount: 'Account',
       myVouchers: 'My vouchers',
       activeVouchers: '{n} active',
-      redeemEwallet: 'Redeem to e-wallet',
+      redeemEwallet: 'Cash out to e-wallet or bank',
       darkMode: 'Dark mode',
       editProfile: 'Edit profile & password',
       privacyPolicy: 'Privacy policy',
@@ -1188,7 +1189,7 @@ export const messages = {
       cash: 'Tunai',
       processing: 'Memproses...',
       redeemBtn: 'Tebus Sekarang',
-      redemptionHistory: 'Sejarah Tebusan',
+      redemptionHistory: 'Sejarah tunai',
       noRedemptions: 'Belum ada tebusan',
       ewalletModalTitle: 'Pilih E-Wallet',
       ewalletProviderLabel: 'Penyedia E-Wallet',
@@ -1236,7 +1237,7 @@ export const messages = {
       sectionAccount: 'Akaun',
       myVouchers: 'Baucar saya',
       activeVouchers: '{n} aktif',
-      redeemEwallet: 'Tebus ke e-dompet',
+      redeemEwallet: 'Tunaikan ke e-dompet atau bank',
       darkMode: 'Mod gelap',
       editProfile: 'Edit profil & kata laluan',
       privacyPolicy: 'Dasar privasi',
@@ -1371,4 +1372,5 @@ export const messages = {
 for (const lang of ['en', 'my', 'id']) {
   messages[lang].adminUi = adminUi[lang]
   messages[lang].platform = platformMessages[lang]
+  messages[lang].cashOut = cashOutMessages[lang]
 }

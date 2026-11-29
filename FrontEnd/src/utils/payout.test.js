@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  amountChips, maskAccount, newOperationId, normalizeBankAccount, normalizeMobile, pointsForSen, statusMeta,
+  amountChips, formatMobile, maskAccount, newOperationId, normalizeBankAccount, normalizeMobile, pointsForSen, statusMeta,
 } from './payout.js'
 
 const RM1 = { points_per_unit: 100, rm_per_unit: 1 }
@@ -103,5 +103,12 @@ describe('newOperationId', () => {
     const a = newOperationId()
     expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
     expect(newOperationId()).not.toBe(a)
+  })
+})
+
+describe('formatMobile', () => {
+  it('spaces a normalised number for reading', () => {
+    expect(formatMobile('60123456789')).toBe('+60 12-345 6789')
+    expect(formatMobile('601112345678')).toBe('+60 11-1234 5678')
   })
 })
