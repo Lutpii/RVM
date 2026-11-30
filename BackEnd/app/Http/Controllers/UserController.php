@@ -45,7 +45,6 @@ class UserController extends Controller
         $user = $request->user();
         $request->validate([
             'name'     => 'sometimes|string|max:100',
-            'password' => 'sometimes|string|min:8|confirmed',
             'preferred_language' => 'sometimes|in:en,my,id',
             'theme_preference'   => 'sometimes|in:dark,light',
             // null = back to the initial-letter avatar
@@ -56,9 +55,7 @@ class UserController extends Controller
         if ($request->exists('avatar_icon')) {
             $data['avatar_icon'] = $request->input('avatar_icon');
         }
-        if ($request->filled('password')) {
-            $data['password_hash'] = Hash::make($request->password);
-        }
+        // #6: a password never changes here (no current-password check); only updatePassword() does.
 
         $user->update($data);
         return response()->json(['success' => true, 'user' => $user]);
@@ -71,9 +68,14 @@ class UserController extends Controller
     // already sends (current_password/new_password/new_password_confirmation).
     public function updatePassword(Request $request): JsonResponse
     {
+        // #6: a kiosk grant proves "near the machine after a scan", not the account holder; it is
+        // refused even when a bearer token is sent too (KioskAuthMiddleware resolves the kiosk user).
+        if ($request->attributes->get('via_kiosk_token')) {
+            return response()->json(['success' => false, 'message' => __('messages.password_change_own_device_only')], 403);
+        }
         $request->validate([
             'current_password' => 'required|string',
-            'new_password'      => 'required|string|min:6|confirmed',
+            'new_password'      => 'required|string|min:8|confirmed',
         ]);
 
         $user = $request->user();

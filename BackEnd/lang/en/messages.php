@@ -25,6 +25,7 @@ return [
     'account_not_found'         => 'Account not found.',
     'otp_sent'                  => 'OTP sent for verification.',
     'otp_delivery_failed'       => 'We could not send your verification code. Please try again in a moment.',
+    'password_change_own_device_only' => 'Change your password from your own phone or computer, not from the recycling machine.',
     'too_many_otp_attempts'     => 'Too many attempts. Try again in :seconds seconds.',
     'invalid_otp'               => 'Invalid OTP.',
     'otp_expired'                => 'OTP has expired.',

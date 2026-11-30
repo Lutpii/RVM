@@ -25,6 +25,7 @@ return [
     'account_not_found'         => 'Akun tidak ditemukan.',
     'otp_sent'                  => 'Kode OTP telah dikirim untuk verifikasi.',
     'otp_delivery_failed'       => 'Kami tidak dapat mengirim kode verifikasi Anda. Silakan coba lagi sebentar lagi.',
+    'password_change_own_device_only' => 'Ubah kata sandi dari HP atau komputer Anda sendiri, bukan dari mesin daur ulang.',
     'too_many_otp_attempts'     => 'Terlalu banyak percobaan. Coba lagi dalam :seconds detik.',
     'invalid_otp'               => 'Kode OTP salah.',
     'otp_expired'               => 'Kode OTP sudah kedaluwarsa.',
