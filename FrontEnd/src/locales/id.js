@@ -541,7 +541,7 @@ export default {
     savedOk: 'Berhasil disimpan!',
     savedFail: 'Gagal menyimpan. Silakan coba lagi.',
     pwMismatch: 'Kata sandi baru dan konfirmasinya tidak cocok',
-    pwTooShort: 'Kata sandi minimal 6 karakter',
+    pwTooShort: 'Kata sandi minimal 8 karakter',
     pwUpdated: 'Kata sandi berhasil diperbarui!',
     pwWrong: 'Kata sandi saat ini salah',
     redeemOk: 'berhasil ditukar!',

@@ -214,17 +214,23 @@
             <div v-else class="edit-form">
               <div class="form-group">
                 <label class="form-label" for="pw-cur">{{ $t('settings.currentPassword') }}</label>
-                <input id="pw-cur" v-model="pwForm.current" type="password" class="form-input" autocomplete="current-password" />
+                <input id="pw-cur" v-model="pwForm.current" :type="showPw ? 'text' : 'password'" class="form-input" autocomplete="current-password" />
               </div>
               <div class="form-group">
                 <label class="form-label" for="pw-new">{{ $t('settings.newPassword') }}</label>
-                <input id="pw-new" v-model="pwForm.newPw" type="password" class="form-input" autocomplete="new-password" />
+                <input id="pw-new" v-model="pwForm.newPw" :type="showPw ? 'text' : 'password'" class="form-input" autocomplete="new-password" aria-describedby="pw-new-hint" />
+                <p id="pw-new-hint" class="pw-hint">{{ $t('auth.passwordHint') }}</p>
               </div>
               <div class="form-group">
                 <label class="form-label" for="pw-conf">{{ $t('settings.confirmNewPassword') }}</label>
-                <input id="pw-conf" v-model="pwForm.confirm" type="password" class="form-input" autocomplete="new-password" />
+                <input id="pw-conf" v-model="pwForm.confirm" :type="showPw ? 'text' : 'password'" class="form-input" autocomplete="new-password" />
               </div>
-              <div v-if="pwMsg" :class="['msg', pwSuccess ? 'msg-ok' : 'msg-err']">{{ pwMsg }}</div>
+              <button type="button" class="pw-show-toggle" :aria-pressed="showPw" @click="showPw = !showPw">
+                <PhEyeSlash v-if="showPw" :size="18" aria-hidden="true" />
+                <PhEye v-else :size="18" aria-hidden="true" />
+                {{ showPw ? $t('auth.hidePassword') : $t('auth.showPassword') }}
+              </button>
+              <div v-if="pwMsg" :class="['msg', pwSuccess ? 'msg-ok' : 'msg-err']" :role="pwSuccess ? 'status' : 'alert'">{{ pwMsg }}</div>
               <button class="save-btn full-btn" @click="changePassword" :disabled="savingPw">
                 {{ savingPw ? $t('settings.saving') : $t('settings.updatePassword') }}
               </button>
@@ -333,6 +339,7 @@ import { useAuthStore } from '@/store/auth'
 import api, { isKioskMode } from '@/services/api'
 import { resolveLegacyAccountView } from '@/utils/accountViews'
 import { latestUnseenResult, loadSeen } from '@/utils/cashOutNotice'
+import { passwordChangeErrorKey } from '@/utils/passwordRules'
 import UserAvatar from '@/components/UserAvatar.vue'
 import CarbonSourcesNote from '@/components/platform/CarbonSourcesNote.vue'
 import { platformMode } from '@/utils/featureFlags'
@@ -343,7 +350,7 @@ import {
   PhPencilSimple, PhCaretRight, PhCaretLeft, PhScan, PhClockCounterClockwise,
   PhCoins, PhRecycle, PhLeaf, PhArrowDown, PhArrowUp, PhTicket, PhWallet, PhReceipt,
   PhTranslate, PhMoonStars, PhUserCircle, PhInfo, PhShieldCheck, PhGear, PhSignOut,
-  PhLock, PhCaretDown, PhTrash, PhX,
+  PhLock, PhCaretDown, PhTrash, PhX, PhEye, PhEyeSlash,
 } from '@phosphor-icons/vue'
 
 const router      = useRouter()
@@ -482,6 +489,7 @@ async function saveProfile() {
 // ── Password ──────────────────────────────────────────────────────────────────
 const editingPassword = ref(false)
 const pwForm    = reactive({ current: '', newPw: '', confirm: '' })
+const showPw    = ref(false)
 const savingPw  = ref(false)
 const pwMsg     = ref('')
 const pwSuccess = ref(false)
@@ -491,19 +499,16 @@ function cancelEditPassword() {
   pwForm.current = ''
   pwForm.newPw   = ''
   pwForm.confirm = ''
+  showPw.value   = false
   pwMsg.value    = ''
 }
 
 async function changePassword() {
   pwMsg.value = ''
-  if (pwForm.newPw !== pwForm.confirm) {
+  const pwProblem = passwordChangeErrorKey(pwForm)
+  if (pwProblem) {
     pwSuccess.value = false
-    pwMsg.value = t('settings.pwMismatch')
-    return
-  }
-  if (pwForm.newPw.length < 6) {
-    pwSuccess.value = false
-    pwMsg.value = t('settings.pwTooShort')
+    pwMsg.value = t(pwProblem)
     return
   }
   savingPw.value = true
@@ -940,4 +945,7 @@ onMounted(async () => {
     padding-inline: var(--recycler-desktop-gutter);
   }
 }
+.pw-hint { margin: 6px 0 0; font-size: 13px; color: var(--text-secondary); }
+.pw-show-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; margin-bottom: 8px; border: 0; background: transparent; color: var(--text-secondary); font-size: 14px; cursor: pointer; }
+.pw-show-toggle:focus-visible { outline: 2px solid #15803d; outline-offset: 2px; border-radius: 6px; }
 </style>
