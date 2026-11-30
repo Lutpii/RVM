@@ -55,7 +55,14 @@ class AdminTableExport
         foreach ($rows as $values) {
             $row++;
             foreach (array_values($values) as $i => $value) {
-                $sheet->setCellValue(Coordinate::stringFromColumnIndex($i + 1) . $row, $value);
+                $cell = Coordinate::stringFromColumnIndex($i + 1) . $row;
+                // #2: text is always written as text, so a member-chosen value like "=HYPERLINK(...)"
+                // can never become a live formula; numbers (incl. DB decimals like "5.00") stay numeric.
+                if (is_string($value) && !is_numeric($value)) {
+                    $sheet->setCellValueExplicit($cell, $value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                } else {
+                    $sheet->setCellValue($cell, $value);
+                }
             }
         }
 
