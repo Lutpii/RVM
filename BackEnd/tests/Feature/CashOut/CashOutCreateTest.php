@@ -347,6 +347,22 @@ class CashOutCreateTest extends TestCase
         $this->assertSame('active_exists', $code);
     }
 
+    public function test_create_refuses_user_suspended_while_waiting(): void
+    {
+        // The request passed EnsureAccountActive; an admin suspends the user before the lock is taken.
+        [$code, $rows, $points] = $this->afterStaleSnapshot(
+            fn ($peer) => $peer->table('users')->where('id', $this->user->id)->update(['account_status' => 'suspended']),
+            fn () => [
+                $this->cashOutError(fn () => app(CashOutService::class)->create($this->user, $this->input())),
+                RewardRedemption::where('user_id', $this->user->id)->lockForUpdate()->count(),
+                (int) User::whereKey($this->user->id)->lockForUpdate()->value('total_points'),
+            ],
+        );
+        $this->assertSame('account_suspended', $code);
+        $this->assertSame(0, $rows);
+        $this->assertSame((int) $this->user->total_points, $points);
+    }
+
     public function test_daily_total_committed_during_lock_wait_is_counted(): void
     {
         $code = $this->afterStaleSnapshot(

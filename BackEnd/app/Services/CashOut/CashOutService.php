@@ -35,6 +35,10 @@ class CashOutService
         return DB::transaction(function () use ($user, $input) {
             // This must be the first query: create/refund/deletion share the same lock order.
             $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            // EnsureAccountActive ran before the lock wait; a suspension committed meanwhile must still win.
+            if ($lockedUser->account_status === 'suspended') {
+                throw new CashOutException('account_suspended', 403, messageKey: 'messages.account_suspended');
+            }
             $operationId = is_string($input['operation_id'] ?? null) ? $input['operation_id'] : '';
             $existing = RewardRedemption::where('user_id', $lockedUser->id)->where('operation_id', $operationId)
                 ->lockForUpdate()->first();
