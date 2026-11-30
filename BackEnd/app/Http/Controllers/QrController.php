@@ -133,8 +133,9 @@ class QrController extends Controller
         return response()->json([
             'success'          => true,
             'status'           => $qrSession->status,
-            'user_name'        => $qrSession->scannedUser?->name,
-            'theme_preference' => $qrSession->scannedUser?->theme_preference,
+            // #9: who scanned is only told while the grant is live; an expired QR reveals nothing.
+            'user_name'        => $qrSession->status === 'scanned' ? $qrSession->scannedUser?->name : null,
+            'theme_preference' => $qrSession->status === 'scanned' ? $qrSession->scannedUser?->theme_preference : null,
             // Only handed out while the session is actually live — once it flips
             // to 'expired' above, the kiosk has no further use for this value and
             // there's no reason to keep echoing a dead (or brute-forced) token.

@@ -94,6 +94,53 @@ class AdminTableExportTest extends TestCase
         $this->assertSame(120, $table[1][4]);
     }
 
+    public function test_formula_like_name_is_exported_as_text(): void
+    {
+        // #2: a member-chosen name must never become a live spreadsheet formula in an admin export.
+        $this->makeUser('=HYPERLINK("http://evil.test","x")', 'user', 5);
+        $this->asAdmin();
+
+        $sheet = $this->excelSheet($this->get('/api/admin/users/export'));
+
+        $cell = null;
+        foreach ($sheet->getRowIterator() as $row) {
+            foreach ($row->getCellIterator() as $c) {
+                if ($c->getValue() === '=HYPERLINK("http://evil.test","x")') {
+                    $cell = $c;
+                }
+            }
+        }
+        $this->assertNotNull($cell, 'the name must be exported verbatim');
+        $this->assertSame(\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING, $cell->getDataType());
+    }
+
+    public function test_numbers_stay_numeric(): void
+    {
+        $this->makeUser('Alice', 'user', 120);
+        $this->asAdmin();
+
+        $table = $this->excelTable($this->get('/api/admin/users/export?search=Ali'));
+
+        $this->assertSame(120, $table[1][4]);
+
+    }
+
+    public function test_decimal_strings_stay_numeric_and_text_stays_text(): void
+    {
+        // DB decimal columns (e.g. cash_amount_rm) arrive as strings like "5.00".
+        $response = app(\App\Services\AdminTableExport::class)->download('T', 'test', [], ['Amount', 'Name'], [['5.00', '+60123']]);
+        $sheet = $this->excelSheet(\Illuminate\Testing\TestResponse::fromBaseResponse($response));
+
+        $values = [];
+        foreach ($sheet->getRowIterator() as $row) {
+            foreach ($row->getCellIterator() as $c) {
+                $values[(string) $c->getValue()] = $c->getDataType();
+            }
+        }
+        $this->assertSame(\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_NUMERIC, $values['5']);
+        $this->assertSame(\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_NUMERIC, $values['60123']);
+    }
+
     public function test_sessions_export_lists_sessions(): void
     {
         $m = $this->makeMachine('RVM DSME');
