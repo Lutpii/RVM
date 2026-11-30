@@ -24,6 +24,7 @@ return [
     'too_many_otp_requests'     => 'Terlalu banyak permintaan OTP. Cuba lagi dalam :seconds saat.',
     'account_not_found'         => 'Akaun tidak dijumpai.',
     'otp_sent'                  => 'OTP telah dihantar untuk pengesahan.',
+    'otp_delivery_failed'       => 'Kami tidak dapat menghantar kod pengesahan anda. Sila cuba lagi sebentar lagi.',
     'too_many_otp_attempts'     => 'Terlalu banyak percubaan. Cuba lagi dalam :seconds saat.',
     'invalid_otp'               => 'OTP tidak sah.',
     'otp_expired'                => 'OTP telah tamat tempoh.',

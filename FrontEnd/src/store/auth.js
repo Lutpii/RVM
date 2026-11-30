@@ -89,9 +89,9 @@ export const useAuthStore = defineStore('auth', () => {
   // account is usable at all (see AuthController::register(), which
   // intentionally stopped issuing a token here). verifyOtp() below is what
   // actually starts the session, whether reached from the register or login
-  // flow. EXCEPT: the backend includes a token when its OTP-send failed and
-  // it skipped verification instead (see AuthController::register()) — log
-  // straight in when that happens.
+  // flow. EXCEPT: the backend includes a token when OTP is switched off by
+  // policy (OTP_ENABLED=false, see AuthController::register()) — log straight
+  // in then. A failed OTP delivery is a 503 with no token.
   async function register(data) {
     const res = await api.post('/auth/register', data)
     if (res.data.token) {

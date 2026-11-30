@@ -203,8 +203,8 @@ async function handleRegister() {
     })
 
     if (res.success && res.token) {
-      // Backend's OTP send failed and skipped verification — already logged
-      // in, so go straight in instead of showing the OTP step.
+      // OTP is switched off by policy (OTP_ENABLED=false): already logged in,
+      // so go straight in instead of showing the OTP step.
       clearDraft()
       router.push({ path: '/welcome', query: { redirect: route.query.redirect || '/dashboard' } })
     } else if (res.success) {
