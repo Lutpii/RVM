@@ -265,6 +265,9 @@ class AdminController extends Controller
                 // Suspending ends every session the user has, right away.
                 if (($changes['account_status'][1] ?? null) === 'suspended') {
                     $user->tokens()->delete();
+                    // #11: kiosk grants die too, so reinstating the account later cannot revive them.
+                    \App\Models\QrSession::where('scanned_by', $user->id)->where('status', 'scanned')
+                        ->update(['status' => 'expired', 'expires_at' => now()]);
                 }
 
                 if (isset($changes['total_points'])) {
