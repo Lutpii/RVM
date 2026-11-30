@@ -30,6 +30,11 @@ class CashOutService
 
     public function __construct(private CashOutSettings $settings, private CashOutNotifier $notifier) {}
 
+    private function deliverAfterResponse(int $redemptionId): void
+    {
+        DB::afterCommit(fn () => app()->terminating(fn () => $this->notifier->dispatch($redemptionId)));
+    }
+
     public function create(User $user, array $input): RewardRedemption
     {
         return DB::transaction(function () use ($user, $input) {
@@ -107,7 +112,7 @@ class CashOutService
             ]);
             $this->rememberDestination($lockedUser, $destination, $save);
             $this->notifier->queueFor($redemption, 'created');
-            DB::afterCommit(fn () => $this->notifier->dispatch($redemption->id));
+            $this->deliverAfterResponse($redemption->id);
 
             return $redemption->setRelation('user', $lockedUser);
         });
@@ -130,6 +135,26 @@ class CashOutService
     public function payoutAccounts(User $user): Collection
     {
         return UserPayoutAccount::where('user_id', $user->id)->orderByDesc('last_used_at')->orderByDesc('id')->get();
+    }
+
+    public function savePayoutAccount(User $user, array $input): UserPayoutAccount
+    {
+        return DB::transaction(function () use ($user, $input) {
+            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ($locked->account_status === 'suspended') {
+                throw new CashOutException('account_suspended', 403, messageKey: 'messages.account_suspended');
+            }
+            // Only raw destination fields are accepted here, never another account's id.
+            [$destination] = $this->resolveDestination($locked, array_intersect_key($input, array_flip(['destination_type', 'provider', 'account'])));
+            $identity = ['user_id' => $locked->id, 'destination_type' => $destination->type,
+                'provider' => $destination->bankCode ?? $destination->provider, 'account' => $destination->account];
+            $existing = UserPayoutAccount::where($identity)->lockForUpdate()->first();
+            if ($existing) return $existing;
+            if (UserPayoutAccount::where('user_id', $locked->id)->lockForUpdate()->pluck('id')->count() >= 5) {
+                throw new CashOutException('saved_account_limit');
+            }
+            return UserPayoutAccount::create(array_merge($identity, ['bank_code' => $destination->bankCode, 'last_used_at' => now()]));
+        });
     }
 
     public function deletePayoutAccount(User $user, int $id): void
@@ -299,7 +324,7 @@ class CashOutService
                         'payload' => $auditPayload, 'status' => $r->payout_status], JSON_THROW_ON_ERROR)]);
                 if ($event) {
                     $this->notifier->queueFor($r, $event);
-                    DB::afterCommit(fn () => $this->notifier->dispatch($r->id));
+                    $this->deliverAfterResponse($r->id);
                 } elseif ($action === 'resend') {
                     DB::afterCommit(fn () => $this->notifier->resend($r));
                 }

@@ -63,6 +63,7 @@ class AiService
                     'material'   => $data['material'] ?? 'unknown',
                     'confidence' => $data['confidence'] ?? 0.0,
                     'all_predictions' => $data['predictions'] ?? [],
+                    'mock'       => (bool) ($data['mock'] ?? false),
                 ];
             }
 

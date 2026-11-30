@@ -136,3 +136,6 @@ describe('waitingLabel', () => {
     expect(waitingLabel('2026-11-30T10:00:30Z', now)).toBe('0 min')
   })
 })
+
+import {maxCashOutSen} from './payout'
+it.each([[1750,5000,1700],[300,5000,null],[9000,0,null],[9000,5000,5000]])('maximum cash-out for balance %i and remaining %i', (balance,remaining,want)=>expect(maxCashOutSen({points_per_unit:100,rm_per_unit:1,min_points:500},balance,remaining)).toBe(want))

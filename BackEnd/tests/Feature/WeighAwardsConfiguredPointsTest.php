@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\RecyclingSession;
 use App\Models\RvmMachine;
+use App\Models\SessionItem;
 use App\Models\User;
 use App\Services\RewardConfigService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,6 +26,8 @@ class WeighAwardsConfiguredPointsTest extends TestCase
             'machine_code' => 'RVM-TEST-' . uniqid(), 'name' => 'Test Machine',
             'location_name' => 'Test Lobby', 'status' => 'active',
         ]);
+        $machine->forceFill(['api_key_hash' => hash('sha256', 'weigh-test-key')])->save();
+        $this->withHeader('X-Machine-Key', 'weigh-test-key');
         $session = RecyclingSession::create([
             'session_code' => 'SESS-' . uniqid(), 'user_id' => $user->id,
             'machine_id' => $machine->id, 'status' => 'active', 'start_points' => 0,
@@ -39,28 +42,34 @@ class WeighAwardsConfiguredPointsTest extends TestCase
             'plastic' => 10, 'aluminum' => 12, 'glass' => 7, 'paper' => 4,
         ]);
         $session = $this->makeActiveSession();
+        $item = $session->items()->create(['machine_id' => $session->machine_id,
+            'user_id' => $session->user_id, 'status' => SessionItem::CLASSIFIED, 'material' => 'aluminum']);
 
         $this->postJson('/api/transactions/weigh', [
             'session_code' => $session->session_code,
+            'item_id' => $item->id,
             'ai_detected_type' => 'aluminum',
         ])
             ->assertOk()
-            ->assertJsonPath('points_earned', 12);
+            ->assertJsonPath('quoted_points', 12);
     }
 
-    public function test_weigh_falls_back_to_the_random_range_for_an_unconfigured_material(): void
+    public function test_weigh_refuses_unknown_material_instead_of_quoting_random_points(): void
     {
         app(RewardConfigService::class)->save([
             'plastic' => 10, 'aluminum' => 12, 'glass' => 7, 'paper' => 4,
         ]);
         $session = $this->makeActiveSession();
+        $item = $session->items()->create(['machine_id' => $session->machine_id,
+            'user_id' => $session->user_id, 'status' => SessionItem::REJECTED, 'material' => 'unknown',
+            'reject_reason' => 'not_recognised']);
 
-        $res = $this->postJson('/api/transactions/weigh', [
+        $this->postJson('/api/transactions/weigh', [
             'session_code' => $session->session_code,
+            'item_id' => $item->id,
             'ai_detected_type' => 'unknown',
-        ])->assertOk();
+        ])->assertStatus(409);
 
-        $this->assertGreaterThanOrEqual(15, $res->json('points_earned'));
-        $this->assertLessThanOrEqual(20, $res->json('points_earned'));
+        $this->assertNull($item->fresh()->quoted_points);
     }
 }

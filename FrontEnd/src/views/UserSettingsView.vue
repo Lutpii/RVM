@@ -82,7 +82,8 @@
                 <span v-if="hasUnseenCashOut" class="cash-out-dot" :aria-label="$t('cashOut.notice.unseen')"></span>
                 <PhCaretRight class="menu-chevron" :size="18" aria-hidden="true" />
               </RouterLink>
-              <RouterLink to="/cash-out" class="menu-row">
+              <button v-if="!isKioskMode()" type="button" class="menu-row" @click="openView('recipients')"><PhWallet class="menu-icon icon-green" :size="22" aria-hidden="true" /><span class="menu-label">{{ $t('settings.cashOutRecipients') }}</span><PhCaretRight class="menu-chevron" :size="18" aria-hidden="true" /></button>
+              <RouterLink :to="CASH_OUT_HISTORY_LINK" class="menu-row">
                 <PhReceipt class="menu-icon icon-orange" :size="22" aria-hidden="true" />
                 <span class="menu-label">{{ $t('settings.redemptionHistory') }}</span>
                 <span v-if="hasUnseenCashOut" class="cash-out-dot" :aria-label="$t('cashOut.notice.unseen')"></span>
@@ -130,11 +131,16 @@
               <span class="menu-label">{{ $t('settings.accountInfo') }}</span>
               <PhCaretRight class="menu-chevron" :size="18" aria-hidden="true" />
             </button>
+            <button v-if="contact" data-help-contact type="button" class="menu-row" @click="openView('help')"><PhInfo class="menu-icon icon-teal" :size="22" aria-hidden="true" /><span class="menu-label">{{ $t('settings.helpContact') }}</span><PhCaretRight class="menu-chevron" :size="18" aria-hidden="true" /></button>
             <RouterLink to="/privacy" class="menu-row">
               <PhShieldCheck class="menu-icon icon-muted" :size="22" aria-hidden="true" />
               <span class="menu-label">{{ $t('settings.privacyPolicy') }}</span>
               <PhCaretRight class="menu-chevron" :size="18" aria-hidden="true" />
             </RouterLink>
+            <button type="button" class="menu-row" data-logout-all @click="openLogoutAll">
+              <PhDevices class="menu-icon icon-muted" :size="22" aria-hidden="true" />
+              <span class="menu-label">{{ $t('settings.logoutAll') }}</span>
+            </button>
             <button type="button" class="menu-row logout-row" @click="handleLogout">
               <PhSignOut class="menu-icon" :size="22" aria-hidden="true" />
               <span class="menu-label">{{ $t('nav.logout') }}</span>
@@ -196,48 +202,14 @@
             </div>
           </div>
 
-          <!-- Hidden for Google-only accounts: they never set a current password. -->
-          <div v-if="auth.user?.has_password" class="form-card">
-            <div class="card-header">
-              <h3 class="form-title">{{ $t('settings.changePassword') }}</h3>
-              <button v-if="!editingPassword" class="edit-btn" @click="editingPassword = true">
-                <PhLock :size="14" aria-hidden="true" /> {{ $t('settings.change') }}
-              </button>
-              <button v-else class="cancel-btn" @click="cancelEditPassword">{{ $t('settings.cancel') }}</button>
-            </div>
-            <div v-if="!editingPassword" class="info-rows">
-              <div class="info-row">
-                <span class="info-label">{{ $t('settings.password') }}</span>
-                <span class="info-value muted">••••••••</span>
-              </div>
-            </div>
-            <div v-else class="edit-form">
-              <div class="form-group">
-                <label class="form-label" for="pw-cur">{{ $t('settings.currentPassword') }}</label>
-                <input id="pw-cur" v-model="pwForm.current" :type="showPw ? 'text' : 'password'" class="form-input" autocomplete="current-password" />
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="pw-new">{{ $t('settings.newPassword') }}</label>
-                <input id="pw-new" v-model="pwForm.newPw" :type="showPw ? 'text' : 'password'" class="form-input" autocomplete="new-password" aria-describedby="pw-new-hint" />
-                <p id="pw-new-hint" class="pw-hint">{{ $t('auth.passwordHint') }}</p>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="pw-conf">{{ $t('settings.confirmNewPassword') }}</label>
-                <input id="pw-conf" v-model="pwForm.confirm" :type="showPw ? 'text' : 'password'" class="form-input" autocomplete="new-password" />
-              </div>
-              <button type="button" class="pw-show-toggle" :aria-pressed="showPw" @click="showPw = !showPw">
-                <PhEyeSlash v-if="showPw" :size="18" aria-hidden="true" />
-                <PhEye v-else :size="18" aria-hidden="true" />
-                {{ showPw ? $t('auth.hidePassword') : $t('auth.showPassword') }}
-              </button>
-              <div v-if="pwMsg" :class="['msg', pwSuccess ? 'msg-ok' : 'msg-err']" :role="pwSuccess ? 'status' : 'alert'">{{ pwMsg }}</div>
-              <button class="save-btn full-btn" @click="changePassword" :disabled="savingPw">
-                {{ savingPw ? $t('settings.saving') : $t('settings.updatePassword') }}
-              </button>
-            </div>
-          </div>
+          <PasswordSettings :has-password="auth.user?.has_password === true" />
         </template>
 
+        <CashOutRecipients v-else-if="view === 'recipients'" @back="goBack" />
+        <section v-else-if="view === 'help' && contact" class="form-card">
+          <h2>{{ $t('settings.helpContact') }}</h2>
+          <ContactDetails :contact="contact" />
+        </section>
         <!-- Account info + danger zone -->
         <template v-else-if="view === 'info'">
           <div class="menu-card">
@@ -259,6 +231,21 @@
     </template>
 
     <div class="bottom-space"></div>
+
+    <!-- ══ Sign out of all devices ══ -->
+    <div v-if="showLogoutAll" class="sheet-overlay" @click.self="closeLogoutAll">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="logout-all-title" @keydown.esc="closeLogoutAll">
+        <div class="sheet-head">
+          <h2 id="logout-all-title" class="sheet-title">{{ $t('settings.logoutAllTitle') }}</h2>
+        </div>
+        <p class="logout-all-note">{{ $t('settings.logoutAllBody') }}</p>
+        <p v-if="logoutAllError" class="logout-all-error" role="alert">{{ $t('settings.logoutAllFailed') }}</p>
+        <div class="logout-all-actions">
+          <button ref="logoutAllCancel" type="button" class="la-secondary" :disabled="loggingOutAll" @click="closeLogoutAll">{{ $t('settings.cancel') }}</button>
+          <button type="button" class="la-danger" data-logout-all-confirm :disabled="loggingOutAll" @click="logoutAllDevices">{{ $t(loggingOutAll ? 'settings.saving' : 'settings.logoutAllConfirm') }}</button>
+        </div>
+      </div>
+    </div>
 
     <!-- ══ Profile picture sheet ══ -->
     <div v-if="showAvatarSheet" class="sheet-overlay" @click.self="closeAvatarSheet">
@@ -332,14 +319,17 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, inject, watch } from 'vue'
+import ContactDetails from '@/components/ContactDetails.vue'
+import { supportContact } from '@/config/supportContact'
+import { ref, reactive, computed, onMounted, inject, watch, nextTick } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/store/auth'
 import api, { isKioskMode } from '@/services/api'
-import { resolveLegacyAccountView } from '@/utils/accountViews'
+import { resolveLegacyAccountView, CASH_OUT_HISTORY_LINK } from '@/utils/accountViews'
 import { latestUnseenResult, loadSeen } from '@/utils/cashOutNotice'
-import { passwordChangeErrorKey } from '@/utils/passwordRules'
+import CashOutRecipients from '@/components/cashout/CashOutRecipients.vue'
+import PasswordSettings from '@/components/PasswordSettings.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import CarbonSourcesNote from '@/components/platform/CarbonSourcesNote.vue'
 import { platformMode } from '@/utils/featureFlags'
@@ -349,7 +339,7 @@ import { version as appVersion } from '../../package.json'
 import {
   PhPencilSimple, PhCaretRight, PhCaretLeft, PhScan, PhClockCounterClockwise,
   PhCoins, PhRecycle, PhLeaf, PhArrowDown, PhArrowUp, PhTicket, PhWallet, PhReceipt,
-  PhTranslate, PhMoonStars, PhUserCircle, PhInfo, PhShieldCheck, PhGear, PhSignOut,
+  PhTranslate, PhMoonStars, PhUserCircle, PhInfo, PhShieldCheck, PhGear, PhSignOut, PhDevices,
   PhLock, PhCaretDown, PhTrash, PhX, PhEye, PhEyeSlash,
 } from '@phosphor-icons/vue'
 
@@ -366,11 +356,13 @@ watch(() => route.query.view, value => {
   const target = resolveLegacyAccountView(value)
   if (target) router.replace(target)
 }, { immediate: true })
-const SUB_VIEWS = ['profile', 'info']
+const SUB_VIEWS = ['profile', 'info', 'recipients', 'help']
 const view = computed(() => (SUB_VIEWS.includes(route.query.view) ? route.query.view : 'main'))
 const subTitle = computed(() => ({
   profile: t('settings.editProfile'),
   info: t('settings.accountInfo'),
+  recipients: t('settings.cashOutRecipients'),
+  help: t('settings.helpContact'),
 }[view.value] || ''))
 
 function openView(v) {
@@ -399,6 +391,13 @@ function num(n) { return (Number(n) || 0).toLocaleString('en-MY') }
 // "+513" / "−100", but a plain "0" (a sign on zero reads like a change).
 function signed(n, sign) { return (Number(n) || 0) > 0 ? sign + num(n) : '0' }
 
+const contact = ref(null)
+async function loadContact() {
+  if (isKioskMode()) return
+  // DSME's published contact is always available; an admin-set phone/email overrides it.
+  contact.value = supportContact(null)
+  try { contact.value = supportContact((await api.get('/user/support-contact')).data.contact) } catch { /* keep DSME */ }
+}
 async function loadSummary() {
   try {
     const res = await api.get('/user/account-summary')
@@ -487,54 +486,6 @@ async function saveProfile() {
 }
 
 // ── Password ──────────────────────────────────────────────────────────────────
-const editingPassword = ref(false)
-const pwForm    = reactive({ current: '', newPw: '', confirm: '' })
-const showPw    = ref(false)
-const savingPw  = ref(false)
-const pwMsg     = ref('')
-const pwSuccess = ref(false)
-
-function cancelEditPassword() {
-  editingPassword.value = false
-  pwForm.current = ''
-  pwForm.newPw   = ''
-  pwForm.confirm = ''
-  showPw.value   = false
-  pwMsg.value    = ''
-}
-
-async function changePassword() {
-  pwMsg.value = ''
-  const pwProblem = passwordChangeErrorKey(pwForm)
-  if (pwProblem) {
-    pwSuccess.value = false
-    pwMsg.value = t(pwProblem)
-    return
-  }
-  savingPw.value = true
-  try {
-    const res = await api.put('/user/password', {
-      current_password:          pwForm.current,
-      new_password:              pwForm.newPw,
-      new_password_confirmation: pwForm.confirm,
-    })
-    if (res.data.success) {
-      pwSuccess.value = true
-      pwMsg.value = t('settings.pwUpdated')
-      setTimeout(() => cancelEditPassword(), 1500)
-    } else {
-      pwSuccess.value = false
-      pwMsg.value = res.data.message || t('settings.savedFail')
-    }
-  } catch (e) {
-    pwSuccess.value = false
-    pwMsg.value = e.response?.data?.message || t('settings.pwWrong')
-  } finally {
-    savingPw.value = false
-  }
-}
-
-// ── Rewards ───────────────────────────────────────────────────────────────────
 const conversionRate    = ref({ points: 100, rm: 0.10 })
 const redemptionHistory = ref([])
 const hasUnseenCashOut = computed(() => !!latestUnseenResult(redemptionHistory.value, loadSeen(auth.user?.id)))
@@ -566,6 +517,33 @@ function closeDeleteModal() {
   if (deletingAccount.value) return
   confirmDelete.value = false
   deleteConfirmText.value = ''
+}
+
+// Sign out everywhere (lost phone, shared computer): server revokes every token of the account.
+const showLogoutAll = ref(false)
+const loggingOutAll = ref(false)
+const logoutAllError = ref(false)
+const logoutAllCancel = ref(null)
+async function openLogoutAll() {
+  logoutAllError.value = false
+  showLogoutAll.value = true
+  await nextTick(); logoutAllCancel.value?.focus()
+}
+function closeLogoutAll() { if (!loggingOutAll.value) showLogoutAll.value = false }
+async function logoutAllDevices() {
+  loggingOutAll.value = true
+  logoutAllError.value = false
+  try {
+    await api.post('/auth/logout-all')
+    const name = auth.user?.name
+    showLogoutAll.value = false
+    auth.clearAuth()
+    router.push({ path: '/thank-you', query: { redirect: '/', name, theme: theme.value } })
+  } catch {
+    logoutAllError.value = true
+  } finally {
+    loggingOutAll.value = false
+  }
 }
 
 async function handleLogout() {
@@ -614,11 +592,12 @@ onMounted(async () => {
   } catch { /* use defaults */ }
 
   // Admins see the Admin Panel card instead of the points summary.
-  await Promise.all([loadSummary(), loadRedemptionHistory()])
+  await Promise.all([loadSummary(), loadRedemptionHistory(), loadContact()])
 })
 </script>
 
 <style scoped>
+.contact-link { display:flex; align-items:center; min-height:44px; color:var(--text-primary); overflow-wrap:anywhere; }
 .cash-out-dot { width: 8px; height: 8px; border-radius: 50%; background: #dc2626; flex: none; }
 /* Corner radius follows the DANA reference: 10px cards and buttons, pills
    and avatars fully round. */
@@ -640,7 +619,7 @@ onMounted(async () => {
 .hero-role {
   position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%);
   padding: 2px 8px; border-radius: 999px; background: #fff; color: #15803d;
-  font-size: 11px; font-weight: 700; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+  font-size: 12px; font-weight: 700; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,0.2);
 }
 .hero-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
 .hero-name {
@@ -768,7 +747,7 @@ onMounted(async () => {
 .form-title { font-size: 14px; font-weight: 700; color: var(--text-primary); margin: 0; }
 .form-hint { font-size: 12px; color: var(--text-muted); margin: 6px 0 14px; }
 .form-group { margin-bottom: 12px; }
-.form-label { display: block; font-size: 11px; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px; }
+.form-label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px; }
 .form-input {
   width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 12px; border-radius: 10px;
   background: var(--bg-primary); border: 1px solid var(--border); color: var(--text-primary); font-size: 14px;
@@ -948,4 +927,12 @@ onMounted(async () => {
 .pw-hint { margin: 6px 0 0; font-size: 13px; color: var(--text-secondary); }
 .pw-show-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; margin-bottom: 8px; border: 0; background: transparent; color: var(--text-secondary); font-size: 14px; cursor: pointer; }
 .pw-show-toggle:focus-visible { outline: 2px solid #15803d; outline-offset: 2px; border-radius: 6px; }
+.logout-all-note { margin: 12px 0 16px; color: var(--text-secondary); line-height: 1.5; font-size: 15px; }
+.logout-all-error { margin: 0 0 12px; color: var(--accent-red); font-size: 14px; }
+.logout-all-actions { display: flex; gap: 8px; }
+.la-secondary, .la-danger { flex: 1; min-height: 48px; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; }
+.la-secondary { border: 1px solid var(--border); background: var(--bg-card); color: var(--text-primary); }
+.la-danger { border: none; background: var(--danger-button, #dc2626); color: #fff; }
+.la-secondary:disabled, .la-danger:disabled { opacity: .6; cursor: not-allowed; }
+.la-secondary:focus-visible, .la-danger:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 </style>

@@ -1,0 +1,20 @@
+import {it,expect,vi,afterEach} from 'vitest'
+import {nextTick} from 'vue'
+import {createI18n} from 'vue-i18n'
+import {readFileSync} from 'node:fs'
+import {mountHost,withClientRender} from '@/test-utils/mountHost'
+import {messages} from '@/locales'
+import Activity from './ActivityView.vue'
+import Voucher from '@/components/VoucherModal.vue'
+vi.mock('@/components/DemoDataBadge.vue',async()=>({default:(await import('vue')).defineComponent({render:()=>null})}))
+vi.mock('@/services/api',()=>({isKioskMode:()=>false,default:{get:async url=>({data:url.endsWith('reward-redemptions')?{redemptions:{data:[{id:7,reward_name:'Test voucher',voucher_code:'QR-TEST',points_spent:100,created_at:'2026-11-30T01:00:00Z'}]}}:{}})}}))
+vi.mock('@/utils/voucher',()=>({voucherQrDataUrl:async()=> 'data:image/png;base64,test',voucherImageDataUrl:vi.fn()}))
+Voucher.render=withClientRender(Voucher,readFileSync(new URL('../components/VoucherModal.vue',import.meta.url),'utf8')).render
+let wrapper
+afterEach(()=>{wrapper?.unmount();vi.unstubAllGlobals()})
+it('redeemed Activity voucher opens the Rewards QR sheet',async()=>{
+ vi.stubGlobal('document',{activeElement:null});vi.stubGlobal('window',{location:{origin:'https://example.test',pathname:'/'}})
+ wrapper=mountHost(withClientRender(Activity,readFileSync(new URL('./ActivityView.vue',import.meta.url),'utf8')),{plugins:[createI18n({legacy:false,locale:'en',messages})]})
+ for(let i=0;i<12;i++)await nextTick()
+ const row=wrapper.find(n=>n.type==='button'&&String(n.props.class).includes('activity-item'));expect(row).toBeTruthy();row.props.onClick();for(let i=0;i<4;i++)await nextTick();expect(wrapper.text()).toContain('QR-TEST')
+})

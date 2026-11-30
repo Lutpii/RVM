@@ -22,7 +22,11 @@
 import { ref, computed, provide, onMounted, onUnmounted, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
-import api from '@/services/api'
+import api, { readCashOutUpdate, isKioskMode, identityGuard } from '@/services/api'
+import { createCashOutWatch } from '@/utils/cashOutWatch'
+import { isKioskFlowRoute } from '@/utils/kioskFlow'
+import { EWALLET_SHORT, rm } from '@/components/cashout/providers'
+import { useI18n } from 'vue-i18n'
 import AppNav from '@/components/AppNav.vue'
 import KioskDemoBanner from '@/components/KioskDemoBanner.vue'
 import SessionFloat from '@/components/SessionFloat.vue'
@@ -44,6 +48,53 @@ const { toastState, showToast, hideToast } = createToast()
 onUnmounted(hideToast)
 
 useIdleLogout(showToast)
+
+const { t, te } = useI18n()
+const cashOutItems = ref(null)
+const cashOutRevision = ref(0)
+let cashOutWatcher = null
+provide('cashOutItems', cashOutItems)
+provide('cashOutRevision', cashOutRevision)
+provide('cashOutCreated', item => {
+  if (!cashOutWatcher || isKioskMode()) return
+  cashOutWatcher.update([item])
+  cashOutWatcher.check()
+})
+watch([() => auth.isLoggedIn, () => auth.user?.id, () => isKioskFlowRoute(route)], ([loggedIn, userId, kioskRoute], _, onCleanup) => {
+  cashOutWatcher?.stop(); cashOutWatcher = null; cashOutItems.value = null
+  if (!loggedIn || kioskRoute || isKioskMode()) return
+  let current = true
+  const ticket = identityGuard.current()
+  const watcher = createCashOutWatch({
+    userId,
+    fetchItems: async () => {
+      const {data} = await readCashOutUpdate()
+      if (!current || !identityGuard.isCurrent(ticket)) throw new Error('Identity changed')
+      return data.redemptions || []
+    },
+    onItems: items => { if (current && identityGuard.isCurrent(ticket)) cashOutItems.value = items },
+    onResult: (item, key) => {
+      if (!identityGuard.isCurrent(ticket)) return
+      const reason = item.reject_reason && te(`cashOut.reasons.${item.reject_reason}`) ? t(`cashOut.reasons.${item.reject_reason}`) : (item.reject_reason || '')
+      const title = t(item.status === 'paid' ? 'cashOut.notice.paidTitle' : 'cashOut.notice.returnedTitle')
+      showToast(`${title}: ${t(key, {rm:rm(item.amount_sen),provider:EWALLET_SHORT[item.destination?.provider] || item.destination?.provider || '',masked:item.destination?.masked || '',ref:item.payout_reference || '',points:item.points_spent,reason})}`)
+    },
+    onReconcile: () => {
+      if (!current || !identityGuard.isCurrent(ticket)) return
+      cashOutRevision.value++
+      readCashOutUpdate('/auth/me').then(({data}) => {
+        if (current && identityGuard.isCurrent(ticket) && data.user) auth.updatePoints(data.user.total_points)
+      }).catch(() => {})
+    },
+  })
+  cashOutWatcher = watcher
+  const visible = () => watcher.visibilityChanged()
+  document.addEventListener('visibilitychange', visible)
+  onCleanup(() => { current = false; watcher.stop(); document.removeEventListener('visibilitychange', visible) })
+  // The watcher retries unresolved discovery and rejects reads older than a creation seed.
+  watcher.start()
+}, { immediate: true })
+onUnmounted(() => cashOutWatcher?.stop())
 
 function toggleTheme() {
   theme.value = theme.value === 'dark' ? 'light' : 'dark'

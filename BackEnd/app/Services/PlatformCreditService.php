@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\CompactorBatch;
 use App\Models\ComposterDeposit;
-use App\Models\PointsHistory;
 use App\Models\RvmMachine;
 use App\Models\User;
 use Carbon\Carbon;
@@ -41,7 +40,6 @@ class PlatformCreditService
                 'is_demo' => true,
                 'created_at' => $at ?? now(),
             ]);
-            $this->award($user, 'compactor', $batch->id, $points, $batch->created_at);
 
             return $batch;
         }, 3);
@@ -69,7 +67,6 @@ class PlatformCreditService
                 'is_demo' => true,
                 'created_at' => $at ?? now(),
             ]);
-            $this->award($user, 'composter', $deposit->id, $points, $deposit->created_at);
 
             return $deposit;
         }, 3);
@@ -82,20 +79,4 @@ class PlatformCreditService
         }
     }
 
-    private function award(User $user, string $source, int $sourceId, int $points, Carbon $at): void
-    {
-        $balance = User::query()->lockForUpdate()->findOrFail($user->id);
-        $balance->increment('total_points', $points);
-
-        $entry = new PointsHistory([
-            'user_id' => $user->id,
-            'points_change' => $points,
-            'balance_after' => $balance->total_points,
-            'type' => 'earned',
-            'source' => $source,
-            'source_id' => $sourceId,
-        ]);
-        $entry->created_at = $at;
-        $entry->save();
-    }
 }

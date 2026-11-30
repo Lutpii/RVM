@@ -78,6 +78,11 @@ export function amountChips(settings, balancePoints, remainingSen) {
     .map(({ error, ...chip }) => chip)
 }
 
+export function maxCashOutSen(settings, balancePoints, remainingSen) {
+  if (!settings || !(settings.points_per_unit > 0) || !(senPerUnit(settings) > 0)) return null
+  return amountChips(settings, balancePoints, remainingSen).find(chip => chip.key === 'all')?.sen ?? null
+}
+
 const STATUS = {
   pending: { labelKey: 'cashOut.status.awaitingTransfer', icon: 'PhHourglassMedium', tone: 'amber' },
   processing: { labelKey: 'cashOut.status.inTransfer', icon: 'PhArrowsLeftRight', tone: 'blue' },

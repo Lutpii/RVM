@@ -16,6 +16,7 @@ return [
 
     // AuthController
     'register_success'          => 'Pendaftaran berjaya.',
+    'email_already_registered' => 'E-mel ini sudah didaftarkan. Sila log masuk.',
     'register_success_otp_sent' => 'Pendaftaran berjaya. OTP telah dihantar untuk pengesahan.',
     'too_many_login_attempts'   => 'Terlalu banyak percubaan log masuk. Cuba lagi dalam :seconds saat.',
     'invalid_credentials'       => 'Kelayakan tidak sah.',
@@ -34,11 +35,13 @@ return [
     'invalid_request'           => 'Permintaan tidak sah.',
     'oauth_code_expired'        => 'Pautan log masuk ini telah tamat tempoh atau sudah digunakan.',
     'logout_success'            => 'Log keluar berjaya.',
+    'logout_all_success' => 'Telah log keluar daripada semua peranti.',
     'session_expired_idle'      => 'Sesi tamat tempoh kerana tidak aktif.',
 
     // UserController
     'current_password_incorrect' => 'Kata laluan semasa tidak sah.',
-    'password_updated'           => 'Kata laluan berjaya dikemas kini.',
+    'password_same_as_current' => 'Pilih kata laluan baharu yang berbeza daripada kata laluan semasa.',
+    'password_updated'           => 'Kata laluan dikemas kini. Peranti lain telah dilog keluar.',
     'account_deleted'            => 'Akaun berjaya dipadam.',
 
     // SessionController
@@ -65,7 +68,18 @@ return [
     'item_received'         => 'Item diterima. Memulakan penghantar...',
     'conveyor_running'      => 'Penghantar sedang berjalan. Menghantar item ke stesen pengimbasan...',
     'image_captured'        => 'Imej berjaya dirakam.',
+    'machine_key_required'  => 'Kiosk ini tidak dibenarkan untuk mesin ini. Sila gunakan kiosk mesin atau minta bantuan petugas.',
+    'image_upload_not_allowed' => 'Muat naik imej tidak dibenarkan untuk sesi ini. Sila gunakan kamera mesin.',
+    'session_not_active'    => 'Sesi ini telah tamat. Mulakan sesi baharu untuk mengambil gambar item lain.',
     'item_classified'       => 'Item berjaya dikelaskan.',
+    'item_quoted'           => 'Mata item telah dikira. Lengkapkan deposit untuk mengesahkan keputusan.',
+    'ai_unavailable'        => 'Item tidak dapat disahkan. Ambil semula item dan minta bantuan petugas.',
+    'not_recognised'        => 'Item tidak dikenali. Ambil semula item dan cuba item lain.',
+    'not_supported'         => 'Mesin ini tidak menerima bahan ini. Ambil semula item dan gunakan tong kitar semula yang sesuai.',
+    'item_not_found'        => 'Item ini bukan milik sesi ini. Ambil gambar item semula di kiosk ini.',
+    'item_state_conflict'   => 'Item ini tidak boleh diteruskan pada langkah ini. Semak keputusannya atau minta bantuan petugas.',
+    'deposit_already_started' => 'Deposit untuk item ini telah dimulakan. Semak keputusannya atau minta bantuan petugas; jangan deposit item ini lagi.',
+    'deposit_needs_check' => 'Keputusan deposit belum dapat dipastikan. Minta petugas memeriksa mesin sebelum meneruskan; jangan deposit item ini lagi.',
     'points_earned_message' => 'Anda memperoleh :points mata!',
     'no_pending_item'       => 'Tiada item yang telah ditimbang untuk sesi ini. Sila timbang item dahulu.',
     'transaction_completed' => 'Transaksi berjaya diselesaikan!',
@@ -108,6 +122,7 @@ return [
     'voucher_not_found' => 'Baucar tidak ditemui.',
     'machine_has_history' => 'Mesin ini mempunyai sejarah kitar semula, jadi tidak boleh dipadam. Tukar statusnya kepada Tidak Aktif.',
     'maps_link_invalid' => 'Lokasi tidak dapat dibaca daripada pautan ini. Tampal pautan Google Maps (Kongsi, Salin pautan).',
+    'cash_out_saved_account_limit' => 'Anda boleh menyimpan sehingga lima destinasi.',
     'cash_out_received' => 'Permintaan pengeluaran tunai diterima.',
     'cash_out_closed' => 'Pengeluaran tunai belum tersedia.',
     'cash_out_active_exists' => 'Anda sudah mempunyai pengeluaran tunai yang menunggu pindahan atau sedang dipindahkan.',
@@ -124,4 +139,10 @@ return [
     'cash_out_holds_claims' => 'Admin ini masih memproses pemindahan pengeluaran tunai. Tandakan Dibayar atau lepaskan dahulu.',
     'cash_out_refund' => ':points mata dikembalikan selepas permintaan pengeluaran tunai ditolak.',
     'account_delete_own_account_only' => 'Pemadaman akaun hanya boleh dibuat dari akaun anda sendiri, bukan kiosk yang dikongsi.',
+    'session_limit_reached' => 'Had sesi dicapai. Item ini menambah 0 mata. Mulakan sesi baharu untuk meneruskan.',
+    'item_simulated' => 'Simulasi, tidak ditambah ke baki anda. Gunakan mesin sebenar untuk memperoleh mata.',
+    'deposit_pending' => 'Deposit masih berjalan. Tunggu, kemudian semak item ini semula; jangan depositkannya lagi.',
+    'item_deposit_required' => 'Item ini belum mempunyai deposit yang disahkan. Semak sambungan mesin dan selesaikan deposit sebelum menyemak semula.',
+    'qr_mismatch' => 'QR ini tidak sepadan dengan akaun atau mesin anda, atau telah tamat tempoh. Imbas QR baharu pada mesin ini.',
+    'kiosk_machine_mismatch' => 'Log masuk kiosk ini milik mesin atau sesi lain. Kembali ke kiosk dan imbas QR baharu.',
 ];

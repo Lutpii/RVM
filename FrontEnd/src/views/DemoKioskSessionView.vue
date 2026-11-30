@@ -1,15 +1,10 @@
 <template>
   <div class="session-page">
-    <!-- Demo kiosk session (exhibition, no physical machine). A copy of
-         RvmSessionView.vue's screens with every hardware / camera / compactor /
-         AI-service branch removed: the visitor picks the item (K5), the capture
-         and the AI decision are simulated and labelled SIMULATED, and the points
-         are saved for real (the backend marks them DEMO via the demo machine).
-         The "DEMO MODE" banner is rendered globally by App.vue. -->
+    <!-- Server-authorised demo: durable items, simulated receipts, zero credit. -->
     <!-- RVM Header -->
     <div class="rvm-header">
       <div class="header-controls">
-        <button class="ctrl-btn" @click="toggleTheme()">
+        <button class="ctrl-btn" :aria-label="$t(theme === 'dark' ? 'landing.switchToLight' : 'landing.switchToDark')" @click="toggleTheme()">
           <svg v-if="theme === 'dark'" class="ctrl-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
           <svg v-else class="ctrl-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
         </button>
@@ -22,7 +17,7 @@
       <div class="header-badges">
         <div class="badge points-badge">
           <span class="badge-label">{{ rvm.isGuest ? $t('session.donating') : $t('session.totalPoints') }}</span>
-          <span class="badge-value points-animate">{{ displayPoints }}</span>
+          <span class="badge-value points-animate">{{ rvm.isGuest ? rvm.localSummary.points_earned : displayPoints }}</span>
         </div>
         <div class="badge status-badge">
           <span class="badge-label">{{ $t('session.carbonSavedLabel') }}</span>
@@ -60,7 +55,7 @@
               :disabled="flowBusy"
               @click="chooseItem(item)"
             >
-              <svg class="demo-tile-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="item.id?.toLowerCase()" v-html="materialIconSvg(item.id)"></svg>
+              <svg class="demo-tile-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="item.id" v-html="materialIconSvg(item.id)"></svg>
               <span class="demo-tile-name">{{ itemLabel(item.id) }}</span>
             </button>
           </div>
@@ -123,97 +118,16 @@
             </svg>
           </div>
           <h2 class="step-status">{{ $t('session.weighing') }}</h2>
-          <div class="points-display" :class="{ shown: itemPoints > 0 }" :aria-hidden="itemPoints > 0 ? null : 'true'">
-            <span class="points-value">+{{ itemPoints }}</span>
-            <span class="points-preview">{{ $t('session.pointsEarned') }}</span>
-          </div>
+
         </div>
 
-        <!-- K9 COMPLETE step -->
-        <div v-else-if="rvm.currentStep === 'complete'" key="complete" class="step-content centered">
-          <div class="result-icon valid success-pulse">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12 10 18 20 6"/></svg>
-          </div>
-          <h2 class="step-status green">{{ $t('session.success') }}</h2>
-          <div class="result-box">
-            <p>
-              {{ $t('session.material') }}:
-              <svg v-if="materialIconSvg(chosenId)" class="mat-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="chosenId?.toLowerCase()" v-html="materialIconSvg(chosenId)"></svg>
-              {{ itemLabel(chosenId) }}
-            </p>
-            <p class="earned-text">{{ rvm.isGuest ? $t('session.pointsDonatedLabel') : $t('session.pointsEarned') }}: +{{ itemPoints }}</p>
-            <p class="carbon-text"><PhGlobe class="carbon-icon" weight="regular" /> {{ $t('session.carbonSavedLabel') }}: {{ itemCarbon.toFixed(3) }} kg CO2</p>
-          </div>
+        <div v-else-if="['complete', 'receipt_pending', 'receipt_rejected', 'receipt_limit'].includes(rvm.currentStep)" key="receipt" class="step-content centered">
+          <KioskReceiptNotice :outcome="outcome" />
+          <p v-if="chosenId" class="step-sub">{{ $t('session.material') }}: {{ itemLabel(chosenId) }}</p>
           <div class="action-buttons">
-            <button class="end-btn min-h-kiosk-touch" @click="confirmEndSession">
-              <svg class="btn-icon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
-              {{ $t('session.endSession') }}
-            </button>
-            <button class="recycle-btn min-h-kiosk-touch" @click="recycleAgain">
-              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>
-              {{ $t('session.recycleAnother') }}
-            </button>
-          </div>
-        </div>
-
-        <!-- K8b REJECTED step (glass: recognised, but this machine does not take it) -->
-        <div v-else-if="rvm.currentStep === 'item_rejected'" key="item_rejected" class="step-content centered">
-          <div class="return-anim">
-            <svg class="return-item" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"/>
-              <line x1="8" y1="8" x2="16" y2="16"/>
-              <line x1="16" y1="8" x2="8" y2="16"/>
-            </svg>
-            <div class="return-slot"></div>
-          </div>
-          <h2 class="step-status red">{{ $t('session.itemRejected') }}</h2>
-          <p class="step-sub">
-            {{ $t('session.classified') }}:
-            <svg v-if="materialIconSvg(chosenId)" class="mat-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="chosenId?.toLowerCase()" v-html="materialIconSvg(chosenId)"></svg>
-            <strong>{{ itemLabel(chosenId) }}</strong>
-            <template v-if="aiConfidence > 0"> · {{ (aiConfidence * 100).toFixed(1) }}%</template>
-            <span class="sim-badge inline">{{ $t('demoKiosk.simulated') }}</span>
-          </p>
-          <div class="result-box">
-            <p>{{ $t('demoKiosk.glassRejected') }}</p>
-            <!-- Same as the real DSME machine: a rejected item is handed back. -->
-            <p>{{ $t('session.takeItemBack') }}</p>
-            <p>{{ $t('session.pointsEarned') }}: +0</p>
-          </div>
-          <div class="action-buttons">
-            <button class="end-btn min-h-kiosk-touch" @click="confirmEndSession">
-              <svg class="btn-icon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
-              {{ $t('session.endSession') }}
-            </button>
-            <button class="recycle-btn min-h-kiosk-touch" @click="recycleAgain">
-              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>
-              {{ $t('demoKiosk.tryAnother') }}
-            </button>
-          </div>
-        </div>
-
-        <!-- Save failed: nothing was recorded, no points shown -->
-        <div v-else-if="rvm.currentStep === 'save_failed'" key="save_failed" class="step-content centered">
-          <div class="return-anim">
-            <svg class="return-item" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"/>
-              <line x1="12" y1="7" x2="12" y2="13"/>
-              <line x1="12" y1="16.5" x2="12" y2="17"/>
-            </svg>
-          </div>
-          <h2 class="step-status red">{{ $t('demoKiosk.saveFailedTitle') }}</h2>
-          <div class="result-box">
-            <p>{{ $t('demoKiosk.saveFailedText') }}</p>
-          </div>
-          <div class="action-buttons">
-            <button class="end-btn min-h-kiosk-touch" @click="confirmEndSession">
-              <svg class="btn-icon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
-              {{ $t('session.endSession') }}
-            </button>
-            <button class="recycle-btn min-h-kiosk-touch" @click="recycleAgain">
-              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>
-              {{ $t('demoKiosk.tryAgain') }}
-            </button>
+            <button class="end-btn min-h-kiosk-touch" @click="confirmEndSession">{{ $t('session.endSession') }}</button>
+            <button v-if="outcome.kind === 'pending' && rvm.currentItem?.item_id" class="recycle-btn min-h-kiosk-touch" :disabled="flowBusy" @click="checkReceipt">{{ $t(flowBusy ? 'receipt.checking' : 'receipt.check') }}</button>
+            <button v-else-if="outcome.kind !== 'pending'" class="recycle-btn min-h-kiosk-touch" @click="recycleAgain">{{ $t('session.recycleAnother') }}</button>
           </div>
         </div>
 
@@ -241,14 +155,15 @@ import { useRvmStore } from '@/store/rvm'
 import api, { setKioskToken } from '@/services/api'
 import { PhGlobe } from '@phosphor-icons/vue'
 import { materialIconSvg } from '@/utils/materialIcons'
-import { retryOnce, newIdempotencyKey } from '@/utils/retryOnce'
+import KioskReceiptNotice from '@/components/KioskReceiptNotice.vue'
+import { receiptOutcome } from '@/utils/kioskReceipt'
 import { kioskBase } from '@/utils/kioskBase'
 import { IDLE_COUNTDOWN_MS } from '@/composables/useIdleTimer'
 import { useKioskSessionGuard } from '@/composables/useKioskSessionGuard'
 import SessionEndedScreen from '@/components/SessionEndedScreen.vue'
 import LanguageSwitch from '@/components/LanguageSwitch.vue'
 import IdleOverlay from '@/components/IdleOverlay.vue'
-import { DEMO_ITEMS, simulatedConfidence, resumeStep, sessionMatchesMachine, itemSaveOutcome } from '@/utils/kioskDemo'
+import { DEMO_ITEMS, sessionMatchesMachine } from '@/utils/kioskDemo'
 
 const router = useRouter()
 const route  = useRoute()
@@ -268,7 +183,8 @@ const CLASSIFY_MS       = 1500  // K7
 const VALID_SCREEN_MS   = 1500  // K8a
 const POINTS_SCREEN_MS  = 1500  // "Calculating Points..."
 
-const displayPoints   = ref(0)
+const displayPoints   = ref(rvm.session?.current_points ?? rvm.session?.start_points ?? 0)
+const outcome = computed(() => receiptOutcome(rvm.currentTransaction))
 const itemWeight      = ref(0)
 const itemPoints      = ref(0)
 const itemCarbon      = ref(0)
@@ -290,12 +206,6 @@ const sessionCarbon = computed(() => rvm.localSummary.transactions
   .filter((txn) => txn.is_valid)
   .reduce((sum, txn) => sum + (txn.carbon_saved || 0), 0))
 
-// Points credited by this session so far (survives a refresh, unlike the
-// session object saved when the session started).
-const sessionPointsSoFar = computed(() => rvm.localSummary.transactions
-  .filter((txn) => txn.is_valid)
-  .reduce((sum, txn) => sum + (txn.points_earned || 0), 0))
-
 const progressWidth = computed(() => {
   const stepOrder = ['bin_check', 'choose', 'camera', 'classify', 'validate_ok', 'weigh', 'complete']
   const idx = stepOrder.indexOf(rvm.currentStep)
@@ -308,7 +218,7 @@ const currentStepLabel = computed(() => {
     camera: t('session.stepCamera'), classify: t('session.stepClassify'),
     validate_ok: t('session.stepWeight'), weigh: t('session.stepWeight'),
     complete: t('session.stepComplete'), item_rejected: t('session.stepItemRejected'),
-    save_failed: t('demoKiosk.saveFailedTitle'),
+    receipt_pending: t('receipt.check'), receipt_rejected: t('session.stepItemRejected'), receipt_limit: t('session.stepSessionLimit'),
   }
   return map[rvm.currentStep] || rvm.currentStep
 })
@@ -326,7 +236,7 @@ let machineVerified = false
 async function demoMachineId() {
   try {
     const res = await api.get('/machines')
-    return (res.data.machines || []).find(m => m.machine_code === machineCode.value)?.id ?? null
+    return (res.data.machines || []).find(m => m.machine_code === machineCode.value && m.is_demo)?.id ?? null
   } catch {
     return null
   }
@@ -365,19 +275,18 @@ watch(() => rvm.currentStep, (step) => {
 
 // ── K5 → K6 → K7 → K8a/K8b ──────────────────────────────────────────────────
 async function chooseItem(item) {
-  if (flowBusy.value || rvm.currentStep !== 'choose') return
+  if (flowBusy.value || rvm.currentStep !== 'choose' || !item?.id) return
   flowBusy.value = true
   try {
-    // Checked again here so nothing is ever saved into another machine's session.
     if (!(await ensureSessionOnThisMachine())) return
-    chosenId.value     = item.id
-    itemWeight.value   = 0
-    itemPoints.value   = 0
-    itemCarbon.value   = 0
-    aiConfidence.value = simulatedConfidence()
-    rvm.setSelectedMaterial(item.id)
-
-    // K6: simulated capture, 3-2-1 then a flash.
+    rvm.currentItem = null
+    rvm.currentTransaction = null
+    // The camera screen shows the picked item; the server echoes it back after classify.
+    chosenId.value = item.id
+    itemPoints.value = 0
+    itemWeight.value = 0
+    itemCarbon.value = 0
+    aiConfidence.value = 0
     rvm.setStep('camera')
     for (let i = 3; i >= 1; i--) {
       cameraCountdown.value = i
@@ -385,136 +294,86 @@ async function chooseItem(item) {
       if (unmounted) return
     }
     cameraCountdown.value = 0
+    await rvm.processStep('capture')
+    // Item metadata shares the store's sessionStorage lifecycle, including a
+    // reload during the flash before the first classify request.
+    rvm.currentItem = { ...rvm.currentItem, demo_material: item.id }
     cameraFlash.value = true
     await delay(FLASH_MS)
     cameraFlash.value = false
     if (unmounted) return
-
-    // K7: simulated AI.
     rvm.setStep('classify')
+    const classified = await rvm.processStep('classify', { demo_material: rvm.currentItem.demo_material })
+    if (unmounted) return
+    chosenId.value = classified.material ?? 'unknown'
+    aiConfidence.value = classified.confidence ?? 0
+    rvm.setSelectedMaterial(chosenId.value)
     await delay(CLASSIFY_MS)
     if (unmounted) return
-
-    if (item.accepted) await awardPoints(item.id)
-    else await rejectItem(item.id)
-  } finally {
-    flowBusy.value = false
-  }
+    if (classified.accepted !== true) {
+      const rejected = await rvm.processStep('reject')
+      rvm.currentTransaction = { ...rejected, reason: classified.reason, step: 'rejected' }
+      rvm.setStep('receipt_rejected')
+      return
+    }
+    await awardPoints()
+  } catch (error) { showPending(error) }
+  finally { flowBusy.value = false }
 }
 
-// K8a → weigh → K9: credits the item's points for real.
-async function awardPoints(id) {
+function showPending(error = null) {
+  if (unmounted) return
+  rvm.currentTransaction = { status: 'needs_check', code: error?.response?.data?.code ?? null }
+  itemPoints.value = 0
+  itemCarbon.value = 0
+  rvm.setStep('receipt_pending')
+}
+
+function applyReceipt(receipt) {
+  if (unmounted) return
+  const result = receiptOutcome(receipt)
+  if (result.kind === 'pending') { showPending(); return }
+  itemPoints.value = result.creditedPoints
+  itemWeight.value = receipt.weight_grams ?? 0
+  itemCarbon.value = receipt.carbon_saved ?? 0
+  if (result.totalPoints !== null) displayPoints.value = result.totalPoints
+  rvm.setStep(result.kind === 'limit' ? 'receipt_limit' : result.kind === 'rejected' ? 'receipt_rejected' : 'complete')
+}
+
+async function awardPoints() {
   rvm.setStep('validate_ok')
   await delay(VALID_SCREEN_MS)
   if (unmounted) return
   rvm.setStep('weigh')
-
-  const [saved] = await Promise.all([
-    rvm.isGuest ? saveGuestItem(id) : saveUserItem(id),
-    delay(POINTS_SCREEN_MS),
-  ])
-  if (unmounted) return
-
-  const outcome = itemSaveOutcome(saved, { points: itemPoints.value, carbon: itemCarbon.value, weight: itemWeight.value })
-  if (!outcome.record) {
-    itemPoints.value = 0
-    itemCarbon.value = 0
-    itemWeight.value = 0
-    rvm.setStep('save_failed')
-    return
+  if (!rvm.currentItem?.quoteReady) {
+    const quote = await rvm.processStep('weigh')
+    if (quote?.success !== true || !Number.isFinite(quote.quoted_points)) throw new Error('Quote unavailable')
+    rvm.currentItem = { ...rvm.currentItem, quoteReady: true }
   }
-  rvm.recordLocalTransaction({ material: id, weight: outcome.weight, points: outcome.points, isValid: true, carbon: outcome.carbon })
-  rvm.setStep('complete')
+  await delay(POINTS_SCREEN_MS)
+  if (!unmounted) applyReceipt(await rvm.processStep('complete'))
 }
 
-// Logged in: weigh (server decides the points) then complete (saves them).
-// Returns true only when the server saved the item.
-async function saveUserItem(id) {
+async function checkReceipt() {
+  if (flowBusy.value || !rvm.currentItem?.item_id) return
+  flowBusy.value = true
   try {
-    const weighRes = await rvm.processStep('weigh', { material_selected: id, ai_detected_type: id })
-    itemWeight.value = weighRes.weight_grams || 0
-    itemPoints.value = weighRes.points_earned || 0
-  } catch {
-    itemPoints.value = 0
-  }
-  if (unmounted) return false
-
-  try {
-    // One key per item: a retried complete returns the first result (U04).
-    const idempotencyKey = newIdempotencyKey()
-    const completeRes = await retryOnce(() => rvm.processStep('complete', {
-      material_selected: id,
-      ai_detected_type: id,
-      ai_confidence: aiConfidence.value,
-      idempotency_key: idempotencyKey,
-    }))
-    itemPoints.value    = completeRes.points_earned || itemPoints.value
-    itemCarbon.value    = completeRes.carbon_saved ?? 0
-    displayPoints.value = completeRes.total_points || (displayPoints.value + itemPoints.value)
-    return true
-  } catch {
-    return false
-  }
-}
-
-// Guest: one call saves the item (under the shared guest account) and returns
-// its points and carbon. Returns true only when the server saved the item.
-async function saveGuestItem(id) {
-  if (!(rvm.guestSessionIsReal && rvm.session?.session_code)) return false
-  let saved = false
-  try {
-    const res = await api.post('/hardware/session/complete', {
-      session_code:     rvm.session.session_code,
-      ai_detected_type: id,
-      ai_confidence:    aiConfidence.value,
-    })
-    if (res.data?.success) {
-      itemWeight.value = res.data.weight_grams ?? 0
-      itemPoints.value = res.data.points_earned ?? 0
-      itemCarbon.value = res.data.carbon_saved ?? 0
-      saved = true
-    }
-  } catch { /* saved stays false */ }
-  if (saved) displayPoints.value += itemPoints.value
-  return saved
-}
-
-// K8b: glass is recognised but not taken by this machine. 0 points.
-// If the rejection cannot be saved nothing is recorded and the error screen shows.
-async function rejectItem(id) {
-  itemPoints.value = 0
-  itemCarbon.value = 0
-  let saved = false
-  try {
-    if (rvm.isGuest) {
-      if (rvm.guestSessionIsReal && rvm.session?.session_code) {
-        const res = await api.post('/hardware/session/complete', {
-          session_code:      rvm.session.session_code,
-          ai_detected_type:  id,
-          ai_confidence:     aiConfidence.value,
-          material_selected: 'reject',
-        })
-        saved = res.data?.success === true
+    if (!(await ensureSessionOnThisMachine())) return
+    if (!rvm.currentItem?.accepted) {
+      const choice = rvm.currentItem.demo_material
+      const classified = await rvm.processStep('classify', choice ? { demo_material: choice } : {})
+      chosenId.value = classified.material ?? 'unknown'
+      if (classified.accepted !== true) {
+        const rejected = await rvm.processStep('reject')
+        rvm.currentTransaction = { ...rejected, reason: classified.reason, step: 'rejected' }
+        rvm.setStep('receipt_rejected')
+        return
       }
-    } else {
-      // This endpoint answers 200 with success:false when it saved the rejection
-      // (by design), so only a request error counts as a failed save here.
-      await api.post('/transactions/reject', {
-        session_code:      rvm.session?.session_code,
-        material_selected: 'reject',
-        ai_detected_type:  id,
-        ai_confidence:     aiConfidence.value,
-      })
-      saved = true
     }
-  } catch { /* saved stays false */ }
-  if (unmounted) return
-  if (!itemSaveOutcome(saved).record) {
-    rvm.setStep('save_failed')
-    return
-  }
-  rvm.recordLocalTransaction({ material: id, weight: 0, points: 0, isValid: false, deducted: 0, carbon: 0 })
-  rvm.setStep('item_rejected')
+    if (rvm.currentItem.quoteReady) applyReceipt(await rvm.processStep('complete'))
+    else await awardPoints()
+  } catch (error) { showPending(error) }
+  finally { flowBusy.value = false }
 }
 
 function recycleAgain() {
@@ -575,20 +434,15 @@ onMounted(() => {
 
   const startPoints = rvm.session?.start_points ?? rvm.session?.current_points ?? 0
   if (!rvm.localSummary.start_points) rvm.localSummary.start_points = startPoints
-  displayPoints.value = startPoints + sessionPointsSoFar.value
+  displayPoints.value = rvm.session?.current_points ?? startPoints
 
-  // Restore the last item's result for the K9 / K8b screens after a refresh.
-  const last = rvm.localSummary.transactions.at(-1)
-  if (last) {
-    chosenId.value   = last.material || rvm.selectedMaterial || ''
-    itemPoints.value = last.points_earned ?? 0
-    itemCarbon.value = last.carbon_saved ?? 0
+  const receipt = rvm.currentTransaction
+  chosenId.value = receipt?.material ?? rvm.currentItem?.material ?? rvm.currentItem?.demo_material ?? ''
+  if (rvm.currentStep === 'complete') {
+    if (receipt) applyReceipt(receipt)
+    else showPending()
   }
-
-  // A refresh stops the simulated chain: back to the item choice. K8a
-  // (validate_ok) has not saved anything yet either, so it goes back too.
-  const step = resumeStep(rvm.currentStep)
-  rvm.setStep(step === 'validate_ok' ? 'choose' : step)
+  if (['camera', 'classify', 'result', 'weigh', 'validate_ok', 'save_failed'].includes(rvm.currentStep)) showPending()
 
   if (rvm.currentStep === 'bin_check') autoStartFlow()
   ensureSessionOnThisMachine()
@@ -1070,5 +924,17 @@ onMounted(() => {
   .action-buttons { gap: 18px; margin-top: 24px; }
 
   .rvm-footer { padding: 18px 32px; font-size: 16px; }
+}
+
+/* Receipt recovery remains usable with touch, keyboard and reduced motion. */
+.action-buttons { flex-wrap: wrap; gap: 12px; }
+.action-buttons button, .ctrl-btn { min-height: 44px; min-width: 44px; }
+.action-buttons button:focus-visible, .ctrl-btn:focus-visible { outline: 3px solid var(--text-primary); outline-offset: 4px; }
+.action-buttons button:disabled { opacity: .6; cursor: wait; }
+.action-buttons button:active { opacity: .8; }
+.action-buttons button { color: var(--text-primary); background: var(--bg-card); border: 2px solid currentColor; }
+.step-content { max-width: 100%; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 </style>

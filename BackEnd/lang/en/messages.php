@@ -16,6 +16,7 @@ return [
 
     // AuthController
     'register_success'          => 'Registration successful.',
+    'email_already_registered' => 'This email is already registered. Sign in instead.',
     'register_success_otp_sent' => 'Registration successful. OTP sent for verification.',
     'too_many_login_attempts'   => 'Too many login attempts. Try again in :seconds seconds.',
     'invalid_credentials'       => 'Invalid credentials.',
@@ -34,11 +35,13 @@ return [
     'invalid_request'           => 'Invalid request.',
     'oauth_code_expired'        => 'This sign-in link has expired or was already used.',
     'logout_success'            => 'Logged out successfully.',
+    'logout_all_success' => 'Signed out of all devices.',
     'session_expired_idle'      => 'Session expired due to inactivity.',
 
     // UserController
     'current_password_incorrect' => 'Current password is incorrect.',
-    'password_updated'           => 'Password updated successfully.',
+    'password_same_as_current' => 'Choose a new password different from your current password.',
+    'password_updated'           => 'Password updated. Other devices were signed out.',
     'account_deleted'            => 'Account deleted successfully.',
 
     // SessionController
@@ -65,7 +68,18 @@ return [
     'item_received'         => 'Item received. Starting conveyor...',
     'conveyor_running'      => 'Conveyor running. Moving item to scanning station...',
     'image_captured'        => 'Image captured successfully.',
+    'machine_key_required'  => 'This kiosk is not authorised for this machine. Please use the machine kiosk or ask staff for help.',
+    'image_upload_not_allowed' => 'Image uploads are not allowed for this session. Please use the machine camera.',
+    'session_not_active'    => 'This session has ended. Start a new session to capture another item.',
     'item_classified'       => 'Item classified successfully.',
+    'item_quoted'           => 'Item points calculated. Complete the deposit to confirm the result.',
+    'ai_unavailable'        => 'The item could not be verified. Take it back and ask staff for help.',
+    'not_recognised'        => 'Item not recognised. Take it back and try another item.',
+    'not_supported'         => 'This machine does not accept this material. Take the item back and use a suitable recycling bin.',
+    'item_not_found'        => 'This item does not belong to this session. Capture the item again at this kiosk.',
+    'item_state_conflict'   => 'This item cannot continue at this step. Check its result or ask staff for help.',
+    'deposit_already_started' => 'A deposit was already started for this item. Check its result or ask staff for help; do not deposit it again.',
+    'deposit_needs_check' => 'The deposit result is uncertain. Ask staff to check the machine before continuing; do not deposit this item again.',
     'points_earned_message' => 'You earned :points points!',
     'no_pending_item'       => 'No weighed item is pending for this session. Please weigh an item first.',
     'transaction_completed' => 'Transaction completed successfully!',
@@ -108,6 +122,7 @@ return [
     'voucher_not_found' => 'Voucher not found.',
     'machine_has_history' => 'This machine has recycling history, so it cannot be deleted. Set its status to Inactive instead.',
     'maps_link_invalid' => 'Could not read a location from this link. Paste a Google Maps link (Share, Copy link).',
+    'cash_out_saved_account_limit' => 'You can save up to five destinations.',
     'cash_out_received' => 'Cash-out request received.',
     'cash_out_closed' => 'Cash-out is not available yet.',
     'cash_out_active_exists' => 'You already have a cash-out awaiting transfer or in transfer.',
@@ -124,4 +139,10 @@ return [
     'cash_out_holds_claims' => 'This admin is still transferring a cash-out. Mark it Paid or release it first.',
     'cash_out_refund' => ':points points returned after a cash-out rejection.',
     'account_delete_own_account_only' => 'Account deletion is only available from your own account, not a shared kiosk.',
+    'session_limit_reached' => 'Session limit reached. This item added 0 points. Start a new session to continue.',
+    'item_simulated' => 'Simulated, not added to your balance. Use a real machine to earn points.',
+    'deposit_pending' => 'The deposit is still running. Wait, then check this item again; do not deposit it again.',
+    'item_deposit_required' => 'This item has no verified deposit. Check the machine connection and finish the deposit before checking again.',
+    'qr_mismatch' => 'This QR does not match your account or machine, or has expired. Scan a new QR on this machine.',
+    'kiosk_machine_mismatch' => 'This kiosk login belongs to another machine or session. Return to the kiosk and scan a new QR.',
 ];

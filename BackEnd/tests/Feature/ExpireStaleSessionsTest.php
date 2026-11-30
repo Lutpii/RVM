@@ -72,10 +72,12 @@ class ExpireStaleSessionsTest extends TestCase
             'location_name' => 'Test Lobby 2', 'status' => 'active',
         ]);
         Sanctum::actingAs($user, ['*']);
+        $qr = \App\Models\QrSession::create(['machine_id' => $machine->id, 'qr_token' => 'test-token',
+            'scanned_by' => $user->id, 'status' => 'scanned', 'expires_at' => now()->addHour()]);
 
         $this->postJson('/api/sessions/start', [
             'machine_id' => $machine->id,
-            'qr_token'   => 'test-token',
+            'qr_token'   => $qr->qr_token,
         ])->assertOk()->assertJsonPath('success', true);
     }
 }

@@ -1,6 +1,19 @@
 // Admin Cash-out tab text, merged into messages.<lang>.adminUi.cashOut by index.js.
 
 const en = {
+  highEarning: 'High earning: {points} points in 7 days',
+  itemReview: {
+    title: 'Deposits needing review',
+    guidance: 'The deposit outcome is unknown. Contact the machine operator to check the job and physical deposit before deciding what to do. Do not resubmit the deposit.',
+    loading: 'Loading deposits needing review…',
+    loadError: 'Could not load deposits. Retry to check the review list.',
+    retry: 'Retry', refresh: 'Refresh', empty: 'No deposits need review.',
+    item: 'Item #{id}', session: 'Session #{id}', machine: 'Machine', user: 'User',
+    material: 'Material', job: 'Deposit job', reserved: 'Deposit started',
+    created: 'Captured', updated: 'Last updated', unknown: 'Unknown',
+    timezone: 'All times shown in Malaysia time (UTC+8).',
+    previous: 'Previous', next: 'Next', page: 'Page {page} of {pages}',
+  },
   nav: 'Cash-out',
   title: 'Cash-out requests',
   summary: { waiting: 'Waiting', waitingValue: '{count} · RM {rm}', paidMonth: 'Paid this month', overdue: 'Overdue (over 1 working day)' },
@@ -14,6 +27,8 @@ const en = {
   needsCheckTag: 'Needs check',
   loadError: 'Could not load cash-out requests.',
   detail: {
+    copyRecipient: "Copy recipient number",
+    slowHint: 'Still working. the server may be waking up (up to a minute).', saving: 'Saving.',
     title: 'Request #{id}',
     user: 'User', sendTo: 'Send to', number: 'Mobile number', account: 'Account number', amount: 'Amount', points: 'Points',
     requested: 'Requested', due: 'Due',
@@ -80,6 +95,19 @@ const en = {
 }
 
 const my = {
+  highEarning: 'Perolehan tinggi: {points} mata dalam 7 hari',
+  itemReview: {
+    title: 'Deposit yang perlu disemak',
+    guidance: 'Hasil deposit belum diketahui. Hubungi operator mesin untuk menyemak tugas dan deposit fizikal sebelum membuat keputusan. Jangan hantar semula deposit.',
+    loading: 'Memuatkan deposit untuk semakan…',
+    loadError: 'Deposit tidak dapat dimuatkan. Cuba lagi untuk menyemak senarai.',
+    retry: 'Cuba lagi', refresh: 'Muat semula', empty: 'Tiada deposit perlu disemak.',
+    item: 'Item #{id}', session: 'Sesi #{id}', machine: 'Mesin', user: 'Pengguna',
+    material: 'Bahan', job: 'Tugas deposit', reserved: 'Deposit bermula',
+    created: 'Ditangkap', updated: 'Kemas kini terakhir', unknown: 'Tidak diketahui',
+    timezone: 'Semua waktu dipaparkan dalam waktu Malaysia (UTC+8).',
+    previous: 'Sebelumnya', next: 'Seterusnya', page: 'Halaman {page} daripada {pages}',
+  },
   nav: 'Tunai',
   title: 'Permintaan tunai',
   summary: { waiting: 'Menunggu', waitingValue: '{count} · RM {rm}', paidMonth: 'Dibayar bulan ini', overdue: 'Lewat (lebih 1 hari bekerja)' },
@@ -93,6 +121,8 @@ const my = {
   needsCheckTag: 'Perlu semakan',
   loadError: 'Tidak dapat memuatkan permintaan tunai.',
   detail: {
+    copyRecipient: "Salin nombor penerima",
+    slowHint: 'Masih diproses. pelayan mungkin sedang dihidupkan (sehingga seminit).', saving: 'Menyimpan.',
     title: 'Permintaan #{id}',
     user: 'Pengguna', sendTo: 'Hantar ke', number: 'Nombor telefon', account: 'Nombor akaun', amount: 'Jumlah', points: 'Mata',
     requested: 'Diminta', due: 'Tarikh akhir',
@@ -159,6 +189,19 @@ const my = {
 }
 
 const id = {
+  highEarning: 'Perolehan tinggi: {points} poin dalam 7 hari',
+  itemReview: {
+    title: 'Deposit yang perlu diperiksa',
+    guidance: 'Hasil deposit belum diketahui. Hubungi operator mesin untuk memeriksa tugas dan deposit fisik sebelum mengambil keputusan. Jangan kirim ulang deposit.',
+    loading: 'Memuat deposit untuk diperiksa…',
+    loadError: 'Deposit gagal dimuat. Coba lagi untuk memeriksa daftar.',
+    retry: 'Coba lagi', refresh: 'Muat ulang', empty: 'Tidak ada deposit yang perlu diperiksa.',
+    item: 'Item #{id}', session: 'Sesi #{id}', machine: 'Mesin', user: 'Pengguna',
+    material: 'Bahan', job: 'Tugas deposit', reserved: 'Deposit dimulai',
+    created: 'Diambil', updated: 'Pembaruan terakhir', unknown: 'Tidak diketahui',
+    timezone: 'Semua waktu ditampilkan dalam waktu Malaysia (UTC+8).',
+    previous: 'Sebelumnya', next: 'Berikutnya', page: 'Halaman {page} dari {pages}',
+  },
   nav: 'Penukaran',
   title: 'Permintaan penukaran',
   summary: { waiting: 'Menunggu', waitingValue: '{count} · RM {rm}', paidMonth: 'Dibayar bulan ini', overdue: 'Terlambat (lewat 1 hari kerja)' },
@@ -172,6 +215,8 @@ const id = {
   needsCheckTag: 'Perlu dicek',
   loadError: 'Gagal memuat permintaan penukaran.',
   detail: {
+    copyRecipient: "Salin nomor penerima",
+    slowHint: 'Masih diproses. server mungkin sedang aktif kembali (hingga satu menit).', saving: 'Menyimpan.',
     title: 'Permintaan #{id}',
     user: 'Pengguna', sendTo: 'Kirim ke', number: 'Nomor HP', account: 'Nomor rekening', amount: 'Jumlah', points: 'Poin',
     requested: 'Diminta', due: 'Tenggat',

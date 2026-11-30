@@ -2,6 +2,7 @@
 namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class RecyclingSession extends Model {
     // How long an item already in flight may still finish after the session ended.
@@ -30,6 +31,7 @@ class RecyclingSession extends Model {
     public function user()         { return $this->belongsTo(User::class); }
     public function machine()      { return $this->belongsTo(RvmMachine::class, 'machine_id'); }
     public function transactions() { return $this->hasMany(Transaction::class, 'session_id'); }
+    public function items(): HasMany { return $this->hasMany(SessionItem::class, 'session_id'); }
 
     // Totals recalculated from the session's saved transactions.
     public function refreshTotalsFromTransactions(int $endPoints): void

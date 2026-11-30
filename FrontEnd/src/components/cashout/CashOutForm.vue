@@ -7,7 +7,7 @@
     <CashOutStatus v-else-if="mode === 'status' && result" :redemption="result" @back="finish" />
 
     <DestinationPicker v-else-if="mode === 'add'" :ewallets="config.ewallets" :banks="config.banks"
-      :saved-count="accounts.length" @back="mode = 'form'" @use="useNew" />
+      :saved-count="accounts.length" :draft-user-id="auth.user?.id" :busy="busy" @back="mode = 'form'" @use="useNew" />
 
     <ManageDestinations v-else-if="mode === 'manage'" :accounts="accounts" @back="mode = 'form'" @changed="reloadAccounts" />
 
@@ -30,6 +30,7 @@
       </button>
 
       <template v-else>
+        <p v-if="balance < settings.min_points" class="block" role="status">{{ $t('cashOut.belowMinimum', {points: settings.min_points - balance}) }}</p>
         <p class="limit">{{ $t('cashOut.dailyLimit', { max: rm(settings.daily_max_sen), left: rm(config.remaining_today_sen) }) }}</p>
 
         <label class="label" for="co-amount">{{ $t('cashOut.amountLabel') }}</label>
@@ -56,12 +57,12 @@
         <div class="dests" role="radiogroup" aria-labelledby="co-dest">
           <button v-for="(a, i) in accounts" :key="a.id" type="button" role="radio" :aria-checked="dest?.id === a.id"
             :class="['dest', { on: dest?.id === a.id }]" @click="dest = { kind: 'saved', ...a }">
-            <ProviderLogo :type="a.destination_type" :provider="a.provider" />
+            <ProviderLogo :type="a.destination_type" :provider="a.provider" :bank-code="a.bank_code" />
             <span class="dest-text"><b>{{ EWALLET_SHORT[a.provider] || a.provider }}</b><small>{{ a.masked }}<template v-if="i === 0"> · {{ $t('cashOut.lastUsed') }}</template></small></span>
             <span class="radio" aria-hidden="true"></span>
           </button>
           <button v-if="dest?.kind === 'new'" type="button" role="radio" aria-checked="true" class="dest on">
-            <ProviderLogo :type="dest.type" :provider="dest.provider" />
+            <ProviderLogo :type="dest.type" :provider="dest.provider" :bank-code="dest.bank_code || (dest.type === 'bank' ? dest.provider : null)" />
             <span class="dest-text"><b>{{ destLabel }}</b><small>{{ dest.type === 'bank' ? dest.account : formatMobile(dest.account) }}</small></span>
             <span class="radio" aria-hidden="true"></span>
           </button>
@@ -76,7 +77,7 @@
     </template>
 
     <CashOutConfirmSheet v-if="chosen && dest" :open="sheetOpen" :destination="sheetDestination" :amount-sen="chosen.sen"
-      :points="chosen.points" :balance="balance" :busy="busy" :message="sheetMsg" @edit="closeSheet" @confirm="confirm" />
+      :points="chosen.points" :balance="balance" :busy="busy" :slow="slow" :message="sheetMsg" @edit="closeSheet" @confirm="confirm" />
   </div>
 </template>
 
@@ -86,7 +87,9 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { PhHourglassMedium, PhInfo, PhLock, PhPlus } from '@phosphor-icons/vue'
 import api from '@/services/api'
+import { trackSlow } from '@/utils/slowAction'
 import { useAuthStore } from '@/store/auth'
+import {loadCashOutDraft,saveCashOutDraft,clearCashOutDraft} from '@/utils/cashOutDraft'
 import { refreshCashOutAmount, parseRmInput, validateAmount, amountChips, formatMobile, newOperationId } from '@/utils/payout'
 import { EWALLET_SHORT, rm } from './providers'
 import ProviderLogo from './ProviderLogo.vue'
@@ -96,6 +99,7 @@ import CashOutStatus from './CashOutStatus.vue'
 import ManageDestinations from './ManageDestinations.vue'
 
 const emit = defineEmits(['changed', 'back'])
+const cashOutCreated = inject('cashOutCreated', null)
 const { t } = useI18n()
 const auth = useAuthStore()
 const router = useRouter()
@@ -105,12 +109,14 @@ const loading = ref(true)
 const loadError = ref('')
 const config = ref(null)
 const accounts = ref([])
-const mode = ref('form')
-const amountText = ref('')
+const draft = loadCashOutDraft(auth.user?.id)
+const mode = ref(draft.mode === 'add' ? 'add' : 'form')
+const amountText = ref(draft.amountText || '')
 const touched = ref(false)
-const dest = ref(null)
+const dest = ref(draft.destination || null)
 const sheetOpen = ref(false)
 const busy = ref(false)
+const slow = ref(false)
 const sheetMsg = ref('')
 const result = ref(null)
 // One id per intended request: kept across retries (network loss), renewed when
@@ -138,7 +144,7 @@ const sheetDestination = computed(() => {
   const d = dest.value
   const type = d.kind === 'saved' ? d.destination_type : d.type
   const account = d.kind === 'saved' ? d.masked : (type === 'bank' ? d.account : formatMobile(d.account))
-  return { type, label: destLabel.value, account, provider: d.provider }
+  return { type, label: destLabel.value, account, provider: d.provider, bank_code: d.bank_code || (type === 'bank' ? d.provider : null) }
 })
 
 const blockReason = computed(() => {
@@ -150,6 +156,7 @@ const blockReason = computed(() => {
 })
 
 watch([amountText, dest], () => { operationId.value = newOperationId() })
+watch([amountText,dest,mode], () => saveCashOutDraft(auth.user?.id,{amountText:amountText.value,destination:dest.value,mode:mode.value}), {deep:true,flush:'sync'})
 
 async function load() {
   loading.value = true
@@ -176,9 +183,22 @@ async function reloadAccounts() {
 
 // Always sent as raw input: the backend matches it to an existing saved entry
 // (no duplicate). Matching here on the masked text could pick another number.
-function useNew(d) {
-  dest.value = { kind: 'new', ...d }
-  mode.value = 'form'
+async function useNew(d) {
+  if (busy.value) return
+  busy.value = true
+  try {
+    if (d.save) {
+      const {data} = await api.post('/user/payout-accounts', {destination_type:d.type,provider:d.provider,account:d.account})
+      await reloadAccounts()
+      const saved = accounts.value.find(a => a.id === data.account_id)
+      if (!saved) throw new Error('Saved destination not available')
+      dest.value = {kind:'saved',...saved}
+    } else dest.value = {kind:'new',...d}
+    mode.value = 'form'
+    saveCashOutDraft(auth.user?.id,{picker:null})
+    loadError.value = ''
+  } catch (error) { showToast?.(error.response?.data?.message || t('cashOut.errors.generic'),'error') }
+  finally { busy.value = false }
 }
 
 function openSheet() {
@@ -204,11 +224,13 @@ async function confirm() {
   busy.value = true
   sheetMsg.value = ''
   try {
-    const res = await api.post('/user/redeem', payload())
+    const res = await trackSlow(api.post('/user/redeem', payload()), value => { slow.value = value })
     auth.updatePoints(res.data.total_points)
     result.value = res.data.redemption
+    cashOutCreated?.(res.data.redemption)
     sheetOpen.value = false
     mode.value = 'status'
+    clearCashOutDraft(auth.user?.id)
     operationId.value = newOperationId()
     showToast?.(res.data.message)
     emit('changed')
@@ -247,6 +269,7 @@ function finish() {
   amountText.value = ''
   touched.value = false
   mode.value = 'form'
+  clearCashOutDraft(auth.user?.id)
   emit('back')
 }
 

@@ -47,6 +47,10 @@ class AuthController extends Controller
         ]);
 
         if ($validator->fails()) {
+            if ($request->filled('email') && is_string($request->email)) {
+                $registered = User::where('email', $request->email)->where('is_verified', 1)->first();
+                if ($registered) return $this->registeredEmailResponse($registered);
+            }
             return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
         }
 
@@ -55,6 +59,7 @@ class AuthController extends Controller
             : User::where('phone', $request->phone)->first();
 
         if ($existing) {
+            if ($existing->is_verified) return $this->registeredEmailResponse($existing);
             // Same cap as the dedicated resend endpoint (sendOtp() below) —
             // otherwise this path has no rate limit at all and becomes a free
             // way to spam OTPs at someone else's still-unverified email/phone.
@@ -118,6 +123,13 @@ class AuthController extends Controller
             'success' => true,
             'message' => __('messages.register_success_otp_sent'),
         ], 201);
+    }
+
+    private function registeredEmailResponse(User $user): JsonResponse
+    {
+        $message = __('messages.email_already_registered');
+        return response()->json(['success' => false, 'code' => 'email_already_registered', 'message' => $message,
+            'errors' => ['email' => [$message]], 'sign_in_method' => $user->google_id ? 'google' : 'password'], 422);
     }
 
     // Login with email/password
@@ -553,6 +565,18 @@ class AuthController extends Controller
         SecurityLog::auth('logout', $request->user(), null, $request);
         $request->user()->currentAccessToken()->delete();
         return response()->json(['success' => true, 'message' => __('messages.logout_success')]);
+    }
+
+    // "Sign out of all devices": revokes every token of this account, including this one.
+    // A kiosk grant only proves presence at a machine, so it cannot do this.
+    public function logoutAll(Request $request): JsonResponse
+    {
+        if ($request->attributes->get('via_kiosk_token')) {
+            return response()->json(['success' => false, 'message' => __('messages.password_change_own_device_only')], 403);
+        }
+        SecurityLog::auth('logout_all', $request->user(), null, $request);
+        $request->user()->tokens()->delete();
+        return response()->json(['success' => true, 'message' => __('messages.logout_all_success')]);
     }
 
     // Refresh token

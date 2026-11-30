@@ -16,6 +16,7 @@ use App\Support\AvatarIcon;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class UserController extends Controller
 {
@@ -66,6 +67,17 @@ class UserController extends Controller
     // "edit my profile" but not what a dedicated "Change Password" form should
     // do) and matches the field names FrontEnd/src/views/UserSettingsView.vue
     // already sends (current_password/new_password/new_password_confirmation).
+    public function supportContact(\App\Services\SettingsStore $settings): JsonResponse
+    {
+        $stored = $settings->get('support_contact', []);
+        $contact = [];
+        foreach (['email', 'phone'] as $key) {
+            $value = $stored[$key] ?? null;
+            if (is_string($value) && trim($value) !== '') $contact[$key] = trim($value);
+        }
+        return response()->json(['success' => true, 'contact' => $contact ?: null]);
+    }
+
     public function updatePassword(Request $request): JsonResponse
     {
         // #6: a kiosk grant proves "near the machine after a scan", not the account holder; it is
@@ -85,7 +97,17 @@ class UserController extends Controller
             return response()->json(['success' => false, 'message' => __('messages.current_password_incorrect')], 422);
         }
 
+        if (Hash::check($request->new_password, $user->password_hash)) {
+            return response()->json(['success' => false, 'code' => 'password_same_as_current',
+                'message' => __('messages.password_same_as_current')], 422);
+        }
         $user->update(['password_hash' => Hash::make($request->new_password)]);
+        // A new password ends every other device's session (OWASP: invalidate sessions on
+        // credential change); the device that changed it stays signed in.
+        // Only a stored token row can be kept; any other credential (e.g. TransientToken) keeps none.
+        $current = $user->currentAccessToken();
+        $keepId = $current instanceof PersonalAccessToken ? $current->getKey() : null;
+        $user->tokens()->when($keepId, fn ($q, $id) => $q->whereKeyNot($id))->delete();
         return response()->json(['success' => true, 'message' => __('messages.password_updated')]);
     }
 

@@ -13,7 +13,7 @@ function time(ts) {
   return Number.isFinite(t) ? t : NaN
 }
 
-export function buildActivityTimeline(pointsHistory = [], sessions = [], redemptions = []) {
+export function buildActivityTimeline(pointsHistory = [], sessions = [], redemptions = [], cashOuts = []) {
   const sessionIds = new Set(sessions.map((s) => s.id))
   const itemsBySession = new Map()
   const loose = []
@@ -59,7 +59,7 @@ export function buildActivityTimeline(pointsHistory = [], sessions = [], redempt
     const isItem = h.session_id != null || material !== null
     return {
       id: `${isItem ? 'points' : 'adjustment'}-${h.id}`,
-      kind: isItem ? 'item' : 'adjustment',
+      kind: h.type === 'refund' ? 'refund' : isItem ? 'item' : 'adjustment',
       title: h.description,
       material,
       pointsChange: h.points_change,
@@ -72,12 +72,18 @@ export function buildActivityTimeline(pointsHistory = [], sessions = [], redempt
     id: `redemption-${r.id}`,
     kind: 'redemption',
     title: r.reward_name,
+    item: r,
     pointsChange: -r.points_spent,
     timestamp: r.created_at,
     isDemo: false,
   }))
 
-  return [...sessionEntries, ...looseEntries, ...redemptionEntries]
+  const cashOutEntries = cashOuts.map(item => ({
+    id: `cashout-${item.id}`, kind: 'cashout', amountSen: item.amount_sen,
+    provider: item.destination?.provider ?? null, destinationType: item.destination?.type ?? null,
+    status: item.status, pointsChange: -item.points_spent, timestamp: item.created_at, item,
+  }))
+  return [...sessionEntries, ...looseEntries, ...redemptionEntries, ...cashOutEntries]
     .sort((a, b) => (time(b.timestamp) || 0) - (time(a.timestamp) || 0))
 }
 
@@ -86,7 +92,7 @@ export function filterTimeline(entries = [], { tab = 'all', range = 'all', mater
   const cutoff = days === null ? null : now.getTime() - days * DAY_MS
   return entries.filter((e) => {
     if (tab === 'recycling' && !RECYCLING_KINDS.has(e.kind)) return false
-    if (tab === 'rewards' && e.kind !== 'redemption') return false
+    if (tab === 'rewards' && !['redemption', 'cashout', 'refund'].includes(e.kind)) return false
     if (material !== 'all') {
       const has = e.kind === 'session' ? (e.materials || []).includes(material) : e.material === material
       if (!has) return false

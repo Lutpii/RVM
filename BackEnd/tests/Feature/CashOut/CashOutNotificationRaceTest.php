@@ -55,6 +55,7 @@ class CashOutNotificationRaceTest extends TestCase
         $admin = User::create(['name' => 'Race Admin', 'email' => 'race-admin@test.local', 'role' => 'admin', 'is_verified' => 1]);
         $r = app(CashOutService::class)->create($user, ['operation_id' => (string) Str::uuid(), 'settings_version' => 1,
             'points' => 500, 'destination_type' => 'ewallet', 'provider' => 'GrabPay', 'account' => '0123456789']);
+        app()->terminate(); // Created delivery now runs after the response lifecycle.
         $this->assertSame(701, (int) $r->fresh()->telegram_message_id);
 
         // The dispatcher's snapshot predates Paid; Paid commits while it waits for the redemption lock.

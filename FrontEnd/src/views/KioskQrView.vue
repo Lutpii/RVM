@@ -56,7 +56,8 @@
         <span class="guest-divider-line"></span>
       </div>
 
-      <button class="guest-btn" @click="startAsGuest">
+      <p v-if="guestError" role="alert" class="guest-start-error">{{ $t('receipt.guestStartFailed') }}</p>
+      <button class="guest-btn" :disabled="startingGuest" @click="startAsGuest">
         <svg class="guest-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></svg>
         {{ $t('kioskQr.continueGuest') }}
         <span class="guest-btn-note">{{ $t('kioskQr.pointsDonated') }}</span>
@@ -118,6 +119,8 @@ const scanUrl        = ref('')
 const currentToken   = ref('')
 const scannedUser    = ref('')
 const elsewhereMsg   = ref(false)
+const guestError     = ref(false)
+const startingGuest  = ref(false)
 const QR_REFRESH_SECONDS = QR_LIFETIME_SECONDS
 // Backstop only: the first QR plus QR_MAX_REFRESHES new ones, then landing page.
 const QR_SCREEN_SECONDS  = QR_LIFETIME_SECONDS * (QR_MAX_REFRESHES + 1) + 20
@@ -129,6 +132,7 @@ let pollInterval  = null
 let timerInterval = null
 let screenTimeout = null
 let isActive      = false
+let pageDisposed  = false
 let elsewhereTimer = null
 let screenDeadline = 0
 let machineData   = null  // cached from generate response
@@ -270,23 +274,8 @@ function startPoll() {
           return
         }
 
-        // No kiosk token — pure guest mode
-        const md = machineData ? {
-          id: machineData.id,
-          name: machineData.name,
-          location: '',
-          aluminum_level: machineData.bins?.aluminum ?? 0,
-          plastic_level:  machineData.bins?.plastic  ?? 0,
-          glass_level:    machineData.bins?.glass    ?? 0,
-          paper_level:    machineData.bins?.paper    ?? 0,
-        } : null
-        rvm.startGuestSession(machineCode, md)
-        if (rvm.session) rvm.session.user_name = t('kioskQr.guestName')
-        // scannedTheme already defaulted to 'light' above (guests have no saved preference).
-        router.push({
-          path: '/welcome',
-          query: { redirect: `${base}/${machineCode}/session`, name: t('kioskQr.guestName'), theme: scannedTheme },
-        })
+        // Wait for server guest admission before leaving this screen.
+        await startAsGuest()
       } else if (res.data.status === 'expired') {
         handleExpiry()
       }
@@ -334,26 +323,35 @@ function clearIntervals() {
   clearTimeout(retryTimer)
 }
 
-function startAsGuest() {
+async function startAsGuest() {
+  if (startingGuest.value) return
+  startingGuest.value = true
+  guestError.value = false
   clearIntervals()
   clearTimeout(screenTimeout)
-  const md = machineData ? {
-    id: machineData.id,
-    name: machineData.name,
-    location: '',
-    aluminum_level: machineData.bins?.aluminum ?? 0,
-    plastic_level:  machineData.bins?.plastic  ?? 0,
-    glass_level:    machineData.bins?.glass    ?? 0,
-    paper_level:    machineData.bins?.paper    ?? 0,
-  } : null
-  rvm.startGuestSession(machineCode, md)
-  if (rvm.session) rvm.session.user_name = t('kioskQr.guestName')
-  // Guests default to light mode.
-  setTheme('light')
-  router.push({
-    path: '/welcome',
-    query: { redirect: `${base}/${machineCode}/session`, name: t('kioskQr.guestName'), theme: 'light' },
-  })
+  try {
+    const md = machineData ? {
+      id: machineData.id, name: machineData.name, location: '',
+      aluminum_level: machineData.bins?.aluminum ?? 0,
+      plastic_level: machineData.bins?.plastic ?? 0,
+      glass_level: machineData.bins?.glass ?? 0,
+      paper_level: machineData.bins?.paper ?? 0,
+    } : null
+    setKioskToken(null)
+    await rvm.startGuestSession(machineCode, md)
+    if (pageDisposed) return
+    if (rvm.session) rvm.session.user_name = t('kioskQr.guestName')
+    setTheme('light')
+    router.push({ path: '/welcome', query: {
+      redirect: base + '/' + machineCode + '/session', name: t('kioskQr.guestName'), theme: 'light',
+    } })
+  } catch {
+    if (pageDisposed) return
+    guestError.value = true
+    state.value = 'waiting'
+    await generateQr()
+    if (isActive) screenTimeout = setTimeout(returnToKiosk, Math.max(0, screenDeadline - Date.now()))
+  } finally { startingGuest.value = false }
 }
 
 onMounted(() => {
@@ -369,6 +367,7 @@ onMounted(() => {
   generateQr()
 })
 onBeforeUnmount(() => {
+  pageDisposed = true
   isActive = false
   clearIntervals()
   clearTimeout(screenTimeout)
@@ -377,6 +376,11 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.guest-start-error { color: var(--text-primary); background: var(--bg-card); padding: 16px; border: 2px solid currentColor; border-radius: 12px; line-height: 1.5; }
+.guest-btn { min-height: 44px; }
+.guest-btn:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+.guest-btn:disabled { opacity: .6; cursor: wait; }
+
 .kiosk-qr {
   min-height: 100vh;
   min-height: 100dvh;

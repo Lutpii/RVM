@@ -13,13 +13,15 @@ export async function getHardwareState(jobId = null) {
   }
 }
 
-export async function depositItem(material, allowFlush) {
+export async function depositItem(material, allowFlush, { sessionCode, itemId } = {}) {
   try {
-    const res = await api.post('/hardware/deposit', { material, allow_flush: allowFlush })
+    const identity = sessionCode || itemId ? { session_code: sessionCode, item_id: itemId } : {}
+    const res = await api.post('/hardware/deposit', { material, allow_flush: allowFlush, ...identity })
     return res.data
   } catch (err) {
-    // 400 = material has no bin on this machine; it carries a real answer.
-    return err.response?.status === 400 ? err.response.data : null
+    // Preserve 409/needs_check evidence; callers must never resubmit a
+    // physical deposit after an uncertain response.
+    return err.response?.data ?? null
   }
 }
 

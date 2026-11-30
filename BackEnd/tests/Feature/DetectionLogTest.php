@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\DetectionLog;
 use App\Models\RecyclingSession;
 use App\Models\RvmMachine;
+use App\Models\SessionItem;
 use App\Models\User;
 use App\Services\AiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -60,15 +61,22 @@ class DetectionLogTest extends TestCase
             'machine_id' => $machine->id, 'status' => 'active', 'start_points' => 0,
         ]);
         \Laravel\Sanctum\Sanctum::actingAs($user, ['*']);
+        // Real sessions need the matching machine key since security Task 2.
+        $machine->forceFill(['api_key_hash' => hash('sha256', 'detect-key-' . $machine->id)])->save();
+        $this->withHeader('X-Machine-Key', 'detect-key-' . $machine->id);
+        $item = $session->items()->create(['machine_id' => $machine->id, 'user_id' => $user->id,
+            'status' => SessionItem::CAPTURED, 'image_path' => 'captures/logged-in-test.jpg']);
 
         $this->mock(AiService::class, function ($mock) {
-            $mock->shouldReceive('classify')->once()->andReturn([
+            $mock->shouldReceive('state')->once()->andReturn(['status' => 404, 'body' => []]);
+            $mock->shouldReceive('classify')->with('captures/logged-in-test.jpg')->once()->andReturn([
                 'material' => 'aluminum', 'confidence' => 0.91, 'all_predictions' => [],
             ]);
         });
 
         $this->postJson('/api/transactions/classify', [
             'session_code' => $session->session_code,
+            'item_id' => $item->id,
             'image_path'   => 'captures/logged-in-test.jpg',
         ])->assertOk();
 
@@ -97,8 +105,11 @@ class DetectionLogTest extends TestCase
             'machine_id' => $machine->id, 'status' => 'active', 'start_points' => 0,
         ]);
         \Laravel\Sanctum\Sanctum::actingAs($user, ['*']);
+        $machine->forceFill(['api_key_hash' => hash('sha256', 'detect-key-' . $machine->id)])->save();
+        $this->withHeader('X-Machine-Key', 'detect-key-' . $machine->id);
 
         $this->mock(AiService::class, function ($mock) {
+            $mock->shouldReceive('state')->once()->andReturn(['status' => 404, 'body' => []]);
             $mock->shouldReceive('classify')->andReturn(
                 ['material' => 'plastic', 'confidence' => 0.8, 'mock' => true],
                 ['material' => 'plastic', 'confidence' => 0.8, 'all_predictions' => []],
@@ -106,11 +117,16 @@ class DetectionLogTest extends TestCase
             );
         });
 
-        $this->postJson('/api/transactions/classify', ['session_code' => $session->session_code])
+        $first = $session->items()->create(['machine_id' => $machine->id, 'user_id' => $user->id,
+            'status' => SessionItem::CAPTURED]);
+        $second = $session->items()->create(['machine_id' => $machine->id, 'user_id' => $user->id,
+            'status' => SessionItem::CAPTURED]);
+        $this->postJson('/api/transactions/classify', ['session_code' => $session->session_code, 'item_id' => $first->id])
             ->assertOk()->assertJson(['mock' => true]);
-        $this->postJson('/api/transactions/classify', ['session_code' => $session->session_code])
+        $this->postJson('/api/transactions/classify', ['session_code' => $session->session_code, 'item_id' => $second->id])
             ->assertOk()->assertJson(['mock' => false]);
-        $this->postJson('/api/hardware/classify', [])->assertOk()->assertJson(['mock' => true]);
+        $this->withHeader('X-Machine-Key', '');
+        $this->postJson('/api/hardware/classify', $this->guestItem())->assertOk()->assertJson(['mock' => true]);
     }
 
     public function test_guest_hardware_classify_writes_one_detection_log(): void
@@ -121,17 +137,27 @@ class DetectionLogTest extends TestCase
             ]);
         });
 
-        $this->postJson('/api/hardware/classify', [
-            'image_path' => 'captures/guest-test.jpg',
-        ])->assertOk();
+        $payload = $this->guestItem();
+        $this->postJson('/api/hardware/classify', $payload)->assertOk();
+        $session = RecyclingSession::where('session_code', $payload['session_code'])->sole();
 
         $this->assertDatabaseHas('detection_logs', [
             'image_path'       => 'captures/guest-test.jpg',
             'ai_detected_type' => 'glass',
             'is_guest'         => 1,
             'is_mock'          => 1,
-            'session_id'       => null,
-            'user_id'          => null,
+            'session_id'       => $session->id,
+            'user_id'          => $session->user_id,
         ]);
+    }
+
+    private function guestItem(): array
+    {
+        $machine = RvmMachine::create(['machine_code' => uniqid('GUEST-LOG-'), 'name' => 'Guest log', 'is_demo' => true]);
+        $session = RecyclingSession::create(['session_code' => uniqid('GLOG-'), 'machine_id' => $machine->id,
+            'user_id' => User::guest()->id, 'status' => 'active', 'started_at' => now()]);
+        $item = $session->items()->create(['machine_id' => $machine->id, 'user_id' => $session->user_id,
+            'status' => SessionItem::CAPTURED, 'image_path' => 'captures/guest-test.jpg']);
+        return ['session_code' => $session->session_code, 'item_id' => $item->id];
     }
 }

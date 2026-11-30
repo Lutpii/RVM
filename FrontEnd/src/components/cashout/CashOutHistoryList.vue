@@ -7,8 +7,9 @@
       <span>{{ $t('cashOut.history.emptyHint') }}</span>
     </div>
     <ul v-else class="list">
-      <li v-for="r in items" :key="r.id" class="row">
-        <ProviderLogo :type="r.destination?.type" :provider="r.destination?.provider" />
+      <li v-for="r in items" :key="r.id">
+        <button type="button" class="row" @click="$emit('open', r)">
+        <ProviderLogo :type="r.destination?.type" :provider="r.destination?.provider" :bank-code="r.destination?.bank_code" />
         <div class="info">
           <span class="line1">RM {{ rm(r.amount_sen) }} · {{ EWALLET_SHORT[r.destination?.provider] || r.destination?.provider }}</span>
           <span class="line2">{{ detail(r) }}</span>
@@ -17,6 +18,7 @@
           <component :is="icons[statusMeta(r.status).icon]" :size="14" weight="bold" aria-hidden="true" />
           {{ $t(statusMeta(r.status).labelKey) }}
         </span>
+        </button>
       </li>
     </ul>
   </div>
@@ -33,6 +35,7 @@ defineProps({
   items: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
 })
+defineEmits(['open'])
 const { t, te, locale } = useI18n()
 const icons = { PhArrowsLeftRight, PhCheckCircle, PhHourglassMedium, PhWarningCircle, PhXCircle }
 
@@ -62,8 +65,9 @@ function detail(r) {
 .empty strong { color: var(--text-primary); font-size: 15px; }
 .empty span { font-size: 14px; }
 .list { list-style: none; margin: 0; padding: 0; background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; }
-.row { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
-.row + .row { border-top: 1px solid var(--border); }
+.row { width:100%; min-height:44px; border:0; background:transparent; text-align:left; font-family:inherit; cursor:pointer; color:var(--text-primary); display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+.list > li + li { border-top: 1px solid var(--border); }
+.row:focus-visible { outline:2px solid var(--text-primary); outline-offset:-2px; }
 .logo { width: 38px; height: 26px; object-fit: contain; flex: none; }
 .logo.bank { display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--bg-hover); color: var(--text-secondary); }
 .info { flex: 1; min-width: 0; display: flex; flex-direction: column; }

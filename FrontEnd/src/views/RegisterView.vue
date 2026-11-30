@@ -28,8 +28,12 @@
           </div>
 
           <div class="form-group">
-            <label>{{ $t('auth.email') }}</label>
-            <input v-model="form.email" type="email" :placeholder="$t('auth.email')" autocomplete="email" />
+            <label for="register-email">{{ $t('auth.email') }}</label>
+            <input id="register-email" v-model="form.email" type="email" :placeholder="$t('auth.email')" autocomplete="email" :aria-invalid="!!emailError" :aria-describedby="emailError ? 'register-email-error' : undefined" />
+            <div v-if="emailError" id="register-email-error" class="email-error" role="alert">
+              <p>{{ emailError }}</p><RouterLink v-if="emailSignIn !== 'google' || !googleLoginEnabled" to="/login" class="email-sign-in">{{ $t('auth.loginBtn') }}</RouterLink>
+              <button v-if="emailSignIn === 'google'" type="button" class="email-sign-in" :disabled="!googleLoginEnabled || loading" @click="handleGoogle">{{ $t('auth.signInGoogle') }}</button>
+            </div>
           </div>
 
           <!-- Phone (WhatsApp OTP) temporarily hidden
@@ -116,6 +120,9 @@ const { t } = useI18n()
 const form    = ref({ name: '', email: '', phone: '', password: '', password_confirmation: '' })
 const loading = ref(false)
 const error   = ref('')
+const emailError = ref('')
+const emailSignIn = ref('')
+watch(() => form.value.email, () => { emailError.value = ''; emailSignIn.value = '' })
 const success = ref('')
 const showPwd = ref(false)
 const showOtp = ref(false)
@@ -179,6 +186,8 @@ const strengthLabel = computed(() => {
 })
 
 async function handleRegister() {
+  emailError.value = ''
+  emailSignIn.value = ''
   error.value   = ''
   success.value = ''
 
@@ -217,6 +226,11 @@ async function handleRegister() {
       error.value = res.message || t('auth.registrationFailed')
     }
   } catch (e) {
+    if (e.response?.data?.code === 'email_already_registered') {
+      emailError.value = t('auth.emailAlreadyRegistered')
+      emailSignIn.value = e.response.data.sign_in_method
+      return
+    }
     const errs = e.response?.data?.errors
     if (errs) {
       error.value = Object.values(errs).flat().join(' ')
@@ -296,6 +310,8 @@ onUnmounted(() => clearInterval(resendTimer))
 </script>
 
 <style scoped>
+.email-error { color:var(--accent-red); font-size:14px; } .email-error p { margin:4px 0; } .email-sign-in { display:inline-flex; align-items:center; min-height:44px; padding:0 8px; margin-right:8px; border:1px solid var(--border); border-radius:8px; color:var(--text-primary); background:var(--bg-card); cursor:pointer; }
+.email-sign-in:focus-visible { outline:2px solid var(--text-primary); outline-offset:2px; }
 .auth-page {
   min-height: 100vh;
   position: relative;
@@ -350,7 +366,7 @@ onUnmounted(() => clearInterval(resendTimer))
 .separator::before { left: 0; } .separator::after { right: 0; }
 .form-group { margin-bottom: 14px; }
 .form-group label { display: block; font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; font-weight: 500; }
-.optional { color: var(--text-muted); font-size: 11px; font-weight: 400; }
+.optional { color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .form-group input {
   width: 100%; padding: 11px 14px; background: var(--bg-card);
   border: 1px solid var(--border); border-radius: 8px;
@@ -366,11 +382,11 @@ onUnmounted(() => clearInterval(resendTimer))
 .strength-fill.weak   { background: var(--accent-red); }
 .strength-fill.medium { background: var(--accent-yellow); }
 .strength-fill.strong { background: var(--accent-green); }
-.strength-label { font-size: 11px; }
+.strength-label { font-size: 12px; }
 .strength-label.weak   { color: var(--accent-red); }
 .strength-label.medium { color: var(--accent-yellow); }
 .strength-label.strong { color: var(--accent-green); }
-.field-hint { display: block; font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+.field-hint { display: block; font-size: 12px; color: var(--text-muted); margin-top: 4px; }
 .error-msg   { background: rgba(239,68,68,0.1); color: var(--accent-red); padding: 8px 12px; border-radius: 6px; font-size: 13px; margin-bottom: 12px; border: 1px solid rgba(239,68,68,0.2); }
 .success-msg { background: rgba(34,197,94,0.1); color: var(--accent-green); padding: 8px 12px; border-radius: 6px; font-size: 13px; margin-bottom: 12px; border: 1px solid rgba(34,197,94,0.2); }
 .submit-btn {

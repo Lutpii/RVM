@@ -4,6 +4,7 @@ import { adminUi } from './adminUi.js'
 import { platformMessages } from './platform.js'
 import { cashOutMessages } from './cashOut.js'
 import { adminCashOut } from './adminCashOut.js'
+import { kioskReceipt } from './kioskReceipt.js'
 
 export const messages = {
   en: {
@@ -13,10 +14,11 @@ export const messages = {
     machineOrder: { saveError: "Could not save the machine order.", moveUp: "Move {card} up", moveDown: "Move {card} down", reset: "Reset order", save: "Save order", saving: "Saving…", saved: "Machine order saved." },
     appNav: { home: 'Home', activity: 'Activity', scan: 'Scan', rewards: 'Rewards', account: 'Account' },
     activity: {
+      cashOut: 'Cash-out RM {rm} to {provider}',
       title: 'Activity', empty: 'No recycling activity yet.', emptyHint: 'Start your first recycling session to see your transaction history here.', loadError: 'Some activity could not be loaded. Showing what did load.', session: 'Recycling session {code}', redemption: 'Redeemed: {name}',
       noMatch: 'No activity matches these filters.',
       today: 'Today', yesterday: 'Yesterday', unknownDate: 'Date unknown',
-      demoChip: 'DEMO', demoNote: 'Demo session · points are real and can be redeemed',
+      demoChip: 'DEMO', demoNote: 'Demo activity. New simulations add no points; earlier credits are unchanged.',
       recycledAt: 'Recycled at {machine}', recycledSession: 'Recycling session',
       itemsCount: '{n} item | {n} items',
       tabs: { all: 'All', recycling: 'Recycling', rewards: 'Rewards' },
@@ -155,6 +157,15 @@ export const messages = {
       statAccountsSub: 'one points balance for every machine',
       partnersLabel: 'Rewards and e-wallets',
       faqTitle: 'Questions',
+      navContact: 'Contact',
+      contact: {
+        title: 'Contact us',
+        intro: 'Questions about Ultra RVM, a machine or your points? Contact the DSME team in Puchong.',
+        phone: 'Telephone', email: 'Email', fax: 'Fax',
+        regNo: 'Company registration no. {no}',
+        directions: 'Get directions in Waze', newTab: '(opens in a new tab)',
+        copyItem: 'Copy {item}', copied: 'Copied',
+      },
       stepAlt: {
         s1: 'Kiosk screen with a QR code, and a phone scanning it',
         s2: 'Kiosk screen after an item is accepted',
@@ -172,6 +183,7 @@ export const messages = {
       },
     },
     auth: {
+      emailAlreadyRegistered: "This email is already registered. Sign in instead.", signInGoogle: "Sign in with Google",
       loginTitle: 'Login to Ultra RVM',
       registerTitle: 'Create Account',
       email: 'Email',
@@ -207,6 +219,7 @@ export const messages = {
       accountCreatedVerify: 'Account created! We\'ve sent a verification code — please check and enter it below.',
       accountCreatedRedirect: 'Account created! Redirecting to dashboard...',
       sessionExpired: 'Session expired due to inactivity.',
+      signedOutElsewhere: 'You were signed out in another tab.',
       registrationFailed: 'Registration failed.',
       otpResent: 'A new OTP has been sent.',
       otpResendFailed: 'Failed to resend OTP.',
@@ -222,6 +235,7 @@ export const messages = {
     },
     dashboard: {
       cashOut: 'Cash out to e-wallet',
+      cashOutValue: 'Cash out RM {rm} to e-wallet',
       title: 'My Dashboard',
       platform: { totalPoints: 'Total points' },
       totalPoints: 'Total Points',
@@ -248,6 +262,8 @@ export const messages = {
       readyHint: 'Scan the QR code shown on the RVM screen to start your recycling session.',
     },
     phoneSession: {
+      pointsArrived: '+{points} points',
+      introHelp: 'Put your items in the machine. Points appear here.', gotIt: 'Got it',
       happy: 'Happy recycling, {name}!',
       connectedTo: 'You are connected to',
       demoMachine: 'DEMO MACHINE',
@@ -488,6 +504,8 @@ export const messages = {
       },
     },
     settings: {
+      cashOutRecipients: "Cash-out recipients", helpContact: "Help & contact",
+pwDifferent: "Different from your current password",pwMatches: "Confirmation matches",logoutAll: "Sign out of all devices",logoutAllTitle: "Sign out of all devices?",logoutAllBody: "You will be signed out on this device and on every other phone, tablet or computer. Use this if you lost a device or signed in on someone else's.",logoutAllConfirm: "Sign out everywhere",logoutAllFailed: "Could not sign out of all devices. Check your connection and try again.",pwCheckMet: "Done:",pwCheckNotMet: "Not yet:",pwSame: "Choose a password different from your current password.",googleSignIn: "You sign in with Google",
       title: 'Settings',
       tabProfile: 'Profile',
       tabRewards: 'Rewards',
@@ -548,7 +566,7 @@ export const messages = {
       savedFail: 'Failed to save. Please try again.',
       pwMismatch: 'New password and confirmation do not match',
       pwTooShort: 'Password must be at least 8 characters',
-      pwUpdated: 'Password updated successfully!',
+      pwUpdated: 'Password updated. Other devices were signed out.',
       pwWrong: 'Current password is incorrect',
       redeemOk: 'redeemed successfully!',
       redeemFail: 'Redemption failed. Please try again.',
@@ -699,10 +717,11 @@ export const messages = {
     machineOrder: { saveError: "Susun atur tidak dapat disimpan.", moveUp: "Naikkan {card}", moveDown: "Turunkan {card}", reset: "Pulihkan susunan", save: "Simpan susunan", saving: "Menyimpan…", saved: "Susunan mesin disimpan." },
     appNav: { home: 'Utama', activity: 'Aktiviti', scan: 'Imbas', rewards: 'Ganjaran', account: 'Akaun' },
     activity: {
+      cashOut: 'Tunai RM {rm} ke {provider}',
       title: 'Aktiviti', empty: 'Belum ada aktiviti kitar semula.', emptyHint: 'Mulakan sesi kitar semula pertama anda untuk melihat sejarah transaksi di sini.', loadError: 'Sebahagian aktiviti tidak dapat dimuatkan. Memaparkan apa yang berjaya dimuatkan.', session: 'Sesi kitar semula {code}', redemption: 'Ditebus: {name}',
       noMatch: 'Tiada aktiviti yang sepadan dengan penapis ini.',
       today: 'Hari ini', yesterday: 'Semalam', unknownDate: 'Tarikh tidak diketahui',
-      demoChip: 'DEMO', demoNote: 'Sesi demo · mata adalah sebenar dan boleh ditebus',
+      demoChip: 'DEMO', demoNote: 'Aktiviti demo. Simulasi baharu tidak menambah mata; kredit terdahulu tidak berubah.',
       recycledAt: 'Dikitar semula di {machine}', recycledSession: 'Sesi kitar semula',
       itemsCount: '{n} item',
       tabs: { all: 'Semua', recycling: 'Kitar semula', rewards: 'Ganjaran' },
@@ -841,6 +860,15 @@ export const messages = {
       statAccountsSub: 'satu baki mata untuk setiap mesin',
       partnersLabel: 'Ganjaran dan e-dompet',
       faqTitle: 'Soalan',
+      navContact: 'Hubungi',
+      contact: {
+        title: 'Hubungi kami',
+        intro: 'Ada soalan tentang Ultra RVM, mesin atau mata ganjaran anda? Hubungi pasukan DSME di Puchong.',
+        phone: 'Telefon', email: 'E-mel', fax: 'Faks',
+        regNo: 'No. pendaftaran syarikat {no}',
+        directions: 'Dapatkan arah di Waze', newTab: '(dibuka di tab baharu)',
+        copyItem: 'Salin {item}', copied: 'Disalin',
+      },
       stepAlt: {
         s1: 'Skrin kiosk dengan kod QR, dan telefon yang mengimbasnya',
         s2: 'Skrin kiosk selepas item diterima',
@@ -858,6 +886,7 @@ export const messages = {
       },
     },
     auth: {
+      emailAlreadyRegistered: "E-mel ini sudah didaftarkan. Sila log masuk.", signInGoogle: "Log masuk dengan Google",
       loginTitle: 'Log Masuk ke Ultra RVM',
       registerTitle: 'Buat Akaun',
       email: 'E-mel',
@@ -893,6 +922,7 @@ export const messages = {
       accountCreatedVerify: 'Akaun berjaya dibuat! Kod pengesahan telah dihantar — sila semak dan masukkan di bawah.',
       accountCreatedRedirect: 'Akaun berjaya dibuat! Mengalih ke papan pemuka...',
       sessionExpired: 'Sesi tamat tempoh kerana tidak aktif.',
+      signedOutElsewhere: 'Anda telah dilog keluar di tab lain.',
       registrationFailed: 'Pendaftaran gagal.',
       otpResent: 'OTP baharu telah dihantar.',
       otpResendFailed: 'Gagal menghantar semula OTP.',
@@ -908,6 +938,7 @@ export const messages = {
     },
     dashboard: {
       cashOut: 'Tunaikan ke e-dompet',
+      cashOutValue: 'Tunaikan RM {rm} ke e-dompet',
       title: 'Papan Pemuka Saya',
       platform: { totalPoints: 'Jumlah mata' },
       totalPoints: 'Jumlah Mata',
@@ -934,6 +965,8 @@ export const messages = {
       readyHint: 'Imbas kod QR yang dipaparkan pada skrin RVM untuk memulakan sesi kitar semula anda.',
     },
     phoneSession: {
+      pointsArrived: '+{points} mata',
+      introHelp: 'Masukkan barang anda ke dalam mesin. Mata dipaparkan di sini.', gotIt: 'Faham',
       happy: 'Selamat mengitar semula, {name}!',
       connectedTo: 'Anda disambungkan ke',
       demoMachine: 'MESIN DEMO',
@@ -1174,6 +1207,8 @@ export const messages = {
       },
     },
     settings: {
+      cashOutRecipients: "Penerima tunai", helpContact: "Bantuan & hubungi",
+pwDifferent: "Berbeza daripada kata laluan semasa",pwMatches: "Pengesahan sepadan",logoutAll: "Log keluar daripada semua peranti",logoutAllTitle: "Log keluar daripada semua peranti?",logoutAllBody: "Anda akan dilog keluar pada peranti ini dan pada semua telefon, tablet atau komputer lain. Gunakan ini jika peranti anda hilang atau anda pernah log masuk pada peranti orang lain.",logoutAllConfirm: "Log keluar di semua tempat",logoutAllFailed: "Tidak dapat log keluar daripada semua peranti. Semak sambungan dan cuba lagi.",pwCheckMet: "Selesai:",pwCheckNotMet: "Belum:",pwSame: "Pilih kata laluan yang berbeza daripada kata laluan semasa.",googleSignIn: "Anda log masuk dengan Google",
       title: 'Tetapan',
       tabProfile: 'Profil',
       tabRewards: 'Ganjaran',
@@ -1234,7 +1269,7 @@ export const messages = {
       savedFail: 'Gagal menyimpan. Sila cuba lagi.',
       pwMismatch: 'Kata laluan baharu dan pengesahan tidak sepadan',
       pwTooShort: 'Kata laluan mestilah sekurang-kurangnya 8 aksara',
-      pwUpdated: 'Kata laluan berjaya dikemaskini!',
+      pwUpdated: 'Kata laluan dikemas kini. Peranti lain telah dilog keluar.',
       pwWrong: 'Kata laluan semasa tidak betul',
       redeemOk: 'berjaya ditebus!',
       redeemFail: 'Tebusan gagal. Sila cuba lagi.',
@@ -1383,6 +1418,7 @@ export const messages = {
 
 // Admin panel text lives in adminUi.js (one file, three languages).
 for (const lang of ['en', 'my', 'id']) {
+  messages[lang].receipt = kioskReceipt[lang]
   messages[lang].adminUi = { ...adminUi[lang], cashOut: adminCashOut[lang] }
   messages[lang].platform = platformMessages[lang]
   messages[lang].cashOut = cashOutMessages[lang]

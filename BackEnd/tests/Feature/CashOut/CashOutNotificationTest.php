@@ -83,6 +83,42 @@ class CashOutNotificationTest extends TestCase
         return CashOutNotification::where('event', $event)->where('step', $step)->sole();
     }
 
+    public function test_paid_delivery_runs_after_the_response(): void
+    {
+        $r = $this->createRequest();
+        $service = app(CashOutService::class);
+        $claim = $service->claim($r, $this->admin, (string) Str::uuid());
+        $service->markPaid($r, $this->admin, (string) Str::uuid(), $claim['claim_token'], 'MBB 2911 0099');
+        $this->assertSame('pending', $this->notification('paid', 'edit')->status);
+        app()->terminate();
+        $this->assertSame('sent', $this->notification('paid', 'edit')->status);
+    }
+
+    public function test_paid_response_finishes_early(): void
+    {
+        $r = $this->createRequest();
+        Sanctum::actingAs($this->admin, ['*']);
+        $token = $this->postJson('/api/admin/cash-outs/' . $r->id . '/claim', ['action_id' => (string) Str::uuid()])->json('claim_token');
+        $response = $this->postJson('/api/admin/cash-outs/' . $r->id . '/paid', ['action_id' => (string) Str::uuid(),
+            'claim_token' => $token, 'reference' => 'MBB 2911 0099'])->assertOk();
+        $response->assertHeader('Connection', 'close')->assertHeader('Content-Length', (string) strlen($response->getContent()));
+    }
+
+    public function test_reject_response_finishes_early(): void
+    {
+        $r = $this->createRequest();
+        Sanctum::actingAs($this->admin, ['*']);
+        $response = $this->postJson('/api/admin/cash-outs/' . $r->id . '/reject', ['action_id' => (string) Str::uuid(), 'reason_code' => 'not_registered'])->assertOk();
+        $response->assertHeader('Connection', 'close')->assertHeader('Content-Length', (string) strlen($response->getContent()));
+    }
+
+    public function test_create_response_finishes_early(): void
+    {
+        Sanctum::actingAs($this->user, ['*']);
+        $response = $this->postJson('/api/user/redeem', $this->input())->assertCreated();
+        $response->assertHeader('Connection', 'close')->assertHeader('Content-Length', (string) strlen($response->getContent()));
+    }
+
     public function test_created_sends_telegram_with_button_and_stores_message_id(): void
     {
         $r = $this->createRequest();
@@ -316,6 +352,8 @@ class CashOutNotificationTest extends TestCase
             app(CashOutService::class)->create($this->user, $this->input());
             Http::assertNothingSent();
         });
+        Http::assertNothingSent();
+        app()->terminate();
         Http::assertSentCount(1);
     }
 

@@ -50,9 +50,10 @@ class DemoSessionMachineTest extends TestCase
         $u    = $this->makeUser();
         $demo = $this->makeMachine(true);
         $old  = $this->makeActiveSession($demo, $u);
+        $qr = $this->scannedQr($demo, $u);
 
         Sanctum::actingAs($u, ['*']);
-        $this->postJson('/api/sessions/start', ['machine_id' => $demo->id, 'qr_token' => 'ABC123'])
+        $this->postJson('/api/sessions/start', ['machine_id' => $demo->id, 'qr_token' => $qr->qr_token])
             ->assertStatus(400)
             ->assertJson(['success' => false, 'session_code' => $old->session_code]);
         $this->assertSame('active', $old->fresh()->status);

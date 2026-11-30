@@ -91,4 +91,17 @@ api.interceptors.response.use(
   }
 )
 
+// Optional cash-out background reads must not trigger the foreground logout interceptor.
+// Clone current defaults per read; keep identity normalization and locale headers.
+export function readCashOutUpdate(path = '/user/redemptions') {
+  if (!['/user/redemptions', '/auth/me', '/user/cash-out/config'].includes(path) || _kioskMode) return Promise.reject(new Error('Cash-out read unavailable'))
+  const client = axios.create(api.defaults)
+  client.interceptors.request.use(config => {
+    config.headers['X-App-Locale'] = localStorage.getItem('rvm_lang') || 'en'
+    oneIdentityHeaders(config.headers, false)
+    return config
+  })
+  return client.get(path)
+}
+
 export default api

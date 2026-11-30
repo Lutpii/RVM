@@ -4,9 +4,11 @@ namespace Tests\Feature;
 use App\Models\QrSession;
 use App\Models\RecyclingSession;
 use App\Models\RvmMachine;
+use App\Models\SessionItem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -15,6 +17,15 @@ class SessionStatusAndGraceTest extends TestCase
     use RefreshDatabase;
 
     private static int $seq = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['services.ai.url' => 'http://machine.test']);
+        Http::preventStrayRequests();
+        Http::fake(['http://machine.test/state' => Http::response([], 404),
+            '*' => Http::response([])]);
+    }
 
     private function makeUser(): User
     {
@@ -28,10 +39,12 @@ class SessionStatusAndGraceTest extends TestCase
 
     private function makeMachine(): RvmMachine
     {
-        return RvmMachine::create([
+        $machine = RvmMachine::create([
             'machine_code' => 'RVM-' . uniqid(), 'name' => 'Grace Machine',
             'location_name' => 'Lobby', 'status' => 'active', 'is_demo' => false,
         ]);
+        $machine->forceFill(['api_key_hash' => hash('sha256', $machine->machine_code . '-key')])->save();
+        return $machine;
     }
 
     private function makeSession(RvmMachine $m, User $u): RecyclingSession
@@ -46,7 +59,10 @@ class SessionStatusAndGraceTest extends TestCase
     private function weighAndEnd(User $u, RecyclingSession $s): void
     {
         Sanctum::actingAs($u, ['*']);
-        $this->postJson('/api/transactions/weigh', ['session_code' => $s->session_code, 'ai_detected_type' => 'plastic'])
+        $this->withHeader('X-Machine-Key', $s->machine->machine_code . '-key');
+        $item = $s->items()->create(['machine_id' => $s->machine_id, 'user_id' => $u->id,
+            'status' => SessionItem::CLASSIFIED, 'material' => 'plastic']);
+        $this->postJson('/api/transactions/weigh', ['session_code' => $s->session_code, 'item_id' => $item->id, 'ai_detected_type' => 'plastic'])
             ->assertOk();
         $this->postJson("/api/sessions/{$s->session_code}/end")->assertOk();
     }
@@ -85,6 +101,7 @@ class SessionStatusAndGraceTest extends TestCase
 
         $res = $this->postJson('/api/transactions/complete', [
             'session_code' => $s->session_code, 'ai_detected_type' => 'plastic',
+            'item_id' => $s->items()->firstOrFail()->id,
         ])->assertOk();
 
         $earned = (int) $res->json('points_earned');
@@ -107,6 +124,7 @@ class SessionStatusAndGraceTest extends TestCase
 
         $this->postJson('/api/transactions/complete', [
             'session_code' => $s->session_code, 'ai_detected_type' => 'plastic',
+            'item_id' => $s->items()->firstOrFail()->id,
         ])->assertStatus(404);
     }
 
@@ -158,13 +176,14 @@ class SessionStatusAndGraceTest extends TestCase
         $s = $this->makeSession($this->makeMachine(), $u);
         $this->weighAndEnd($u, $s);
 
-        $this->postJson('/api/transactions/capture-image', ['session_code' => $s->session_code])->assertStatus(404);
+        $this->postJson('/api/transactions/capture-image', ['session_code' => $s->session_code])->assertStatus(400);
         $this->postJson('/api/transactions/open-lid', ['session_code' => $s->session_code])->assertStatus(404);
         $this->postJson('/api/transactions/process-conveyor', ['session_code' => $s->session_code])->assertStatus(404);
 
         // the item weighed before the end can still finish
         $this->postJson('/api/transactions/complete', [
             'session_code' => $s->session_code, 'ai_detected_type' => 'plastic',
+            'item_id' => $s->items()->firstOrFail()->id,
         ])->assertOk();
     }
 
@@ -173,10 +192,14 @@ class SessionStatusAndGraceTest extends TestCase
         $u = $this->makeUser();
         $s = $this->makeSession($this->makeMachine(), $u);
         Sanctum::actingAs($u, ['*']);
+        $this->withHeader('X-Machine-Key', $s->machine->machine_code . '-key');
+        $item = $s->items()->create(['machine_id' => $s->machine_id, 'user_id' => $u->id,
+            'status' => SessionItem::CAPTURED]);
         $this->postJson("/api/sessions/{$s->session_code}/end")->assertOk();
 
         $this->postJson('/api/transactions/reject', [
             'session_code' => $s->session_code, 'material_selected' => 'reject', 'ai_detected_type' => 'unknown',
+            'item_id' => $item->id,
         ])->assertOk();
 
         $s = $s->fresh();
@@ -187,17 +210,19 @@ class SessionStatusAndGraceTest extends TestCase
         $this->assertSame(1, $s->transactions()->count());
     }
 
-    public function test_replayed_idempotency_key_within_grace_credits_nothing(): void
+    public function test_replayed_item_within_grace_credits_nothing(): void
     {
         $u = $this->makeUser();
         $s = $this->makeSession($this->makeMachine(), $u);
         $this->weighAndEnd($u, $s);
-        $body = ['session_code' => $s->session_code, 'ai_detected_type' => 'plastic', 'idempotency_key' => 'k-1'];
+        $body = ['session_code' => $s->session_code, 'item_id' => $s->items()->firstOrFail()->id,
+            'ai_detected_type' => 'plastic', 'idempotency_key' => 'k-1'];
 
-        $this->postJson('/api/transactions/complete', $body)->assertOk();
+        $first = $this->postJson('/api/transactions/complete', $body)->assertOk();
         $after = $u->fresh()->total_points;
 
-        $this->postJson('/api/transactions/complete', $body)->assertOk()->assertJson(['replayed' => true]);
+        $again = $this->postJson('/api/transactions/complete', $body)->assertOk();
+        $this->assertSame($first->json(), $again->json());
         $this->assertSame($after, $u->fresh()->total_points);
         $this->assertSame(1, $s->transactions()->count());
     }

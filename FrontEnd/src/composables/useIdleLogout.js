@@ -5,7 +5,7 @@ import { useAuthStore } from '@/store/auth'
 import { isKioskFlowRoute } from '@/utils/kioskFlow'
 import { IDLE_ACTIVITY_STORAGE_KEY, readIdleActivity, clearIdleActivity } from '@/utils/idleActivity'
 
-const IDLE_TIMEOUT_MS = 30 * 60 * 1000
+import { createIdleClock, IDLE_TIMEOUT_MS } from '@/utils/idleClock'
 // Avoid writing to localStorage on every mousemove — only the elapsed-time
 // resolution actually matters for a 30-minute timeout.
 const ACTIVITY_WRITE_THROTTLE_MS = 5000
@@ -20,17 +20,10 @@ export function useIdleLogout(showToast) {
   const router = useRouter()
   const { t } = useI18n()
 
-  let timer = null
-  let lastWrite = 0
   let armed = false
   let expiring = false
 
-  function clearTimer() {
-    if (timer != null) clearTimeout(timer)
-    timer = null
-  }
-
-  async function expire() {
+  async function expire(endedElsewhere = false) {
     // Re-entrancy guard: the backend enforces the same idle timeout on its
     // own clock (EnforceIdleTimeout middleware) and can 401 the /auth/logout
     // call below via the global axios interceptor, which does its own hard
@@ -40,59 +33,61 @@ export function useIdleLogout(showToast) {
     if (expiring) return
     expiring = true
     disarm()
-    await auth.logout()
+    if (endedElsewhere) auth.clearAuth()
+    else await auth.logout()
     clearIdleActivity()
-    showToast?.(t('auth.sessionExpired'), 'error')
+    // Ended in another tab (logout there or its idle expiry): neutral wording, not "inactivity".
+    showToast?.(t(endedElsewhere ? 'auth.signedOutElsewhere' : 'auth.sessionExpired'), endedElsewhere ? 'success' : 'error')
     if (route.name !== 'login') {
       router.push({ name: 'login', query: { redirect: route.fullPath } })
     }
     expiring = false
   }
 
-  // (Re)schedules the timeout relative to a given "last activity" timestamp —
-  // used both when arming fresh (login, or app reopened after being closed
-  // overnight — the elapsed time already exceeds the timeout) and each time
-  // activity resets the clock.
-  function scheduleFrom(lastActivityTs) {
-    clearTimer()
-    const remaining = IDLE_TIMEOUT_MS - (Date.now() - lastActivityTs)
-    if (remaining <= 0) {
-      expire()
-      return
-    }
-    timer = setTimeout(expire, remaining)
-  }
-
-  function onActivity() {
-    const now = Date.now()
-    if (now - lastWrite < ACTIVITY_WRITE_THROTTLE_MS) return
-    lastWrite = now
-    localStorage.setItem(IDLE_ACTIVITY_STORAGE_KEY, String(now))
-    scheduleFrom(now)
+  const clock = createIdleClock({
+    timeoutMs: IDLE_TIMEOUT_MS,
+    throttleMs: ACTIVITY_WRITE_THROTTLE_MS,
+    readLast: readIdleActivity,
+    writeLast: ts => localStorage.setItem(IDLE_ACTIVITY_STORAGE_KEY, String(ts)),
+    onExpire: expire,
+  })
+  const onActivity = () => clock.activity()
+  const onVisible = () => { if (document.visibilityState === 'visible') clock.resume() }
+  const onPageShow = () => clock.resume()
+  // Re-check storage when the event is handled: a delayed removal event must not wipe a newer login.
+  const onStorage = event => {
+    if (event.storageArea !== localStorage || event.newValue !== null) return
+    if (event.key !== 'rvm_token' && event.key !== null) return
+    if (localStorage.getItem('rvm_token')) return
+    expire(true)
   }
 
   function attachListeners() {
     ACTIVITY_EVENTS.forEach((evt) => window.addEventListener(evt, onActivity, { passive: true }))
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('pageshow', onPageShow)
+    window.addEventListener('storage', onStorage)
   }
 
   function detachListeners() {
     ACTIVITY_EVENTS.forEach((evt) => window.removeEventListener(evt, onActivity))
+    document.removeEventListener('visibilitychange', onVisible)
+    window.removeEventListener('pageshow', onPageShow)
+    window.removeEventListener('storage', onStorage)
   }
 
   function arm() {
     if (armed) return
     armed = true
-    const last = readIdleActivity() ?? Date.now()
-    localStorage.setItem(IDLE_ACTIVITY_STORAGE_KEY, String(last))
     attachListeners()
-    scheduleFrom(last)
+    clock.start()
   }
 
   function disarm() {
     if (!armed) return
     armed = false
     detachListeners()
-    clearTimer()
+    clock.stop()
   }
 
   // The kiosk flow (a physical machine's own browser) authenticates guests
