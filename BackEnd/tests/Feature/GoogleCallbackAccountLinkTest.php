@@ -36,8 +36,10 @@ class GoogleCallbackAccountLinkTest extends TestCase
             ->get('/auth/google/callback?state=test-state&code=google-code');
     }
 
-    public function test_google_login_links_an_existing_email_account_instead_of_failing(): void
+    public function test_google_login_refuses_an_existing_email_account_instead_of_adopting_it(): void
     {
+        // Security fix #7 (30 Nov) replaced the old "link by email" expectation: no email is proven
+        // today, so the owner of the Google address must not take over this account.
         $existing = User::create([
             'name' => 'Adi Email', 'email' => 'adi@example.com', 'password_hash' => bcrypt('password'),
             'role' => 'admin', 'is_verified' => 1, 'total_points' => 750,
@@ -46,10 +48,10 @@ class GoogleCallbackAccountLinkTest extends TestCase
 
         $response = $this->hitCallback();
 
-        $response->assertRedirectContains('https://rvm.test/#/auth/callback?code=');
+        $response->assertRedirect('https://rvm.test/#/login?error=google_email_in_use');
         $this->assertEquals(1, User::count());
         $existing->refresh();
-        $this->assertEquals('google-123', $existing->google_id);
+        $this->assertNull($existing->google_id);
         $this->assertEquals('admin', $existing->role);
         $this->assertEquals(750, $existing->total_points);
     }

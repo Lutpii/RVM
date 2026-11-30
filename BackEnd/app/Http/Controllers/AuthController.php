@@ -437,33 +437,15 @@ class AuthController extends Controller
                 ->setHttpClient(new \GuzzleHttp\Client(['proxy' => false]))
                 ->user();
 
-            // Plain updateOrCreate() would overwrite every listed column on the
-            // existing row on every login — including 'role', wiping out an
-            // admin promotion the moment that user logs in via Google again.
-            // 'role' is set explicitly only for a brand-new row instead: relying
-            // on the users.role column's own DB default ('user') would leave it
-            // unset on this in-memory $user (Eloquent doesn't re-fetch DB-side
-            // defaults after insert — same footgun as User::guest() below).
-            //
-            // An account first registered with email+password has no google_id
-            // yet — matching on google_id alone created a second row with the
-            // same email, which the users.email unique index rejected, and the
-            // user only ever saw google_auth_failed. Google has verified that
-            // address, so link the existing account to this Google ID instead.
-            $user = User::where('google_id', $googleUser->getId())->first()
-                ?? ($googleUser->getEmail() ? User::where('email', $googleUser->getEmail())->first() : null)
-                ?? new User();
-            if (!$user->exists) {
-                $user->role = 'user';
+            // #7 (30 Nov): only the SAME Google subject signs in to an existing account. An email that
+            // already belongs to another account is never adopted: no email is proven today (no email
+            // OTP, emails may be made up), so linking by email would hand that account to whoever owns
+            // the Google address. That user gets a clear message to sign in the old way instead.
+            // 'role' is set only for a brand-new row (see resolveGoogleUser), so admin promotions survive.
+            $user = $this->resolveGoogleUser($googleUser);
+            if ($user === null) {
+                return redirect("{$frontendUrl}/#/login?error=google_email_in_use")->withoutCookie('oauth_nonce');
             }
-            $user->google_id = $googleUser->getId();
-            $user->fill([
-                'name'        => $googleUser->getName(),
-                'email'       => $googleUser->getEmail(),
-                'avatar_url'  => $googleUser->getAvatar(),
-                'is_verified' => 1,
-            ]);
-            $user->save();
 
             if ($user->account_status === 'suspended') {
                 return redirect("{$frontendUrl}/#/login?error=account_suspended")->withoutCookie('oauth_nonce');
@@ -480,6 +462,45 @@ class AuthController extends Controller
             Log::warning('[GoogleAuth] exception: ' . $e->getMessage());
             return redirect("{$frontendUrl}/#/login?error=google_auth_failed")->withoutCookie('oauth_nonce');
         }
+    }
+
+    /** The account for this Google identity, a new one, or null when the email belongs to another account. */
+    private function resolveGoogleUser(\Laravel\Socialite\Contracts\User $googleUser): ?User
+    {
+        $googleId = (string) $googleUser->getId();
+        $email = $googleUser->getEmail();
+
+        $user = User::where('google_id', $googleId)->first();
+        if ($user) {
+            // 'role' is never touched for an existing row, so admin promotions survive.
+            $user->fill(['name' => $googleUser->getName(), 'avatar_url' => $googleUser->getAvatar()]);
+            // Follow a changed Google email only when no other account uses it.
+            if ($email && $email !== $user->email && !User::where('email', $email)->whereKeyNot($user->id)->exists()) {
+                $user->email = $email;
+            }
+            $user->save();
+
+            return $user;
+        }
+
+        if ($email && User::where('email', $email)->exists()) {
+            return null;
+        }
+
+        $user = new User();
+        $user->role = 'user';
+        $user->google_id = $googleId;
+        $user->fill(['name' => $googleUser->getName(), 'email' => $email,
+            'avatar_url' => $googleUser->getAvatar(), 'is_verified' => 1]);
+        try {
+            $user->save();
+        } catch (\Illuminate\Database\QueryException $e) {
+            // A parallel first sign-in for the same Google account won the insert: use that row.
+            // Anything else (e.g. the email was taken meanwhile) is a refusal, never an adoption.
+            return User::where('google_id', $googleId)->first();
+        }
+
+        return $user;
     }
 
     // Redeem the one-time code from googleCallback() for the real token — single
