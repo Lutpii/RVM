@@ -24,6 +24,7 @@ return [
     'too_many_otp_requests'     => 'Too many OTP requests. Try again in :seconds seconds.',
     'account_not_found'         => 'Account not found.',
     'otp_sent'                  => 'OTP sent for verification.',
+    'otp_delivery_failed'       => 'We could not send your verification code. Please try again in a moment.',
     'too_many_otp_attempts'     => 'Too many attempts. Try again in :seconds seconds.',
     'invalid_otp'               => 'Invalid OTP.',
     'otp_expired'                => 'OTP has expired.',

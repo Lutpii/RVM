@@ -85,16 +85,12 @@ class AuthController extends Controller
 
         // Send OTP — via WhatsApp if a phone was given, otherwise via email (at
         // least one of the two is always present per the validation above).
-        $otpSent = $this->generateAndSendOtp($user);
+        $otpResult = $this->generateAndSendOtp($user);
 
-        // Our Resend account is sandbox-only (can't deliver to anyone but its
-        // own owner) and Fonnte isn't configured at all, so a real OTP send
-        // fails for almost every registration. Rather than dead-ending the
-        // flow, treat a failed send as "skip verification" — auto-verify and
-        // log the user straight in. If the send DOES succeed (e.g. Resend
-        // gets a verified domain later), the normal OTP-required flow below
-        // still applies.
-        if (!$otpSent) {
+        // OTP_ENABLED=false is the deployment's explicit policy (no mailer can reach real users):
+        // verify and sign in straight away. A real delivery failure is NOT that policy: the account
+        // stays unverified, no token, and the user can retry (register again or resend).
+        if ($otpResult === 'disabled') {
             $user->update(['is_verified' => 1, 'otp_code' => null, 'otp_expires_at' => null]);
             $token = $this->issueLoginToken($user);
 
@@ -104,6 +100,13 @@ class AuthController extends Controller
                 'token'   => $token,
                 'user'    => $this->formatUser($user),
             ], 201);
+        }
+        if ($otpResult === 'failed') {
+            return response()->json([
+                'success' => false,
+                'code'    => 'otp_delivery_failed',
+                'message' => __('messages.otp_delivery_failed'),
+            ], 503);
         }
 
         // No token here on purpose — OTP verification is mandatory before an
@@ -215,15 +218,15 @@ class AuthController extends Controller
             return response()->json(['success' => false, 'message' => __('messages.too_many_otp_requests', ['seconds' => $seconds])], 429);
         }
 
+        // #12: the same throttle hit and the same public answer whether the account exists, the
+        // send works or it fails, so this endpoint cannot be used to find registered emails/phones.
+        RateLimiter::hit($sendKey, 600);
         $user = $request->phone
             ? User::where('phone', $request->phone)->first()
             : User::where('email', $request->email)->first();
-        if (!$user) {
-            return response()->json(['success' => false, 'message' => __('messages.account_not_found')], 404);
+        if ($user) {
+            $this->generateAndSendOtp($user);
         }
-
-        RateLimiter::hit($sendKey, 600);
-        $this->generateAndSendOtp($user);
 
         return response()->json(['success' => true, 'message' => __('messages.otp_sent')]);
     }
@@ -547,10 +550,15 @@ class AuthController extends Controller
     // Returns whether the OTP actually went out, so register() can fall back
     // to auto-verifying when the send fails (see the sandbox/unconfigured
     // note at that call site).
-    private function generateAndSendOtp(User $user): bool
+    /**
+     * Returns 'disabled' (OTP_ENABLED=false: an explicit admin policy, never proof of anything),
+     * 'sent', or 'failed' (exception or a provider false return). A failed code is wiped at once so an
+     * undelivered OTP can never be used (#8).
+     */
+    private function generateAndSendOtp(User $user): string
     {
         if (!config('services.otp_enabled')) {
-            return false;
+            return 'disabled';
         }
 
         $otp = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
@@ -561,16 +569,28 @@ class AuthController extends Controller
 
         try {
             if ($user->phone) {
-                $message = "🌱 *RVM - Reverse Vending Machine*\n\nYour verification code is:\n*{$otp}*\n\nValid for 5 minutes. Do not share this code.";
-                $this->fonnte->send($user->phone, $message);
+                $message = "🌱 *RVM - Reverse Vending Machine*
+
+Your verification code is:
+*{$otp}*
+
+Valid for 5 minutes. Do not share this code.";
+                $sent = $this->fonnte->send($user->phone, $message) !== false;
             } else {
                 Mail::to($user->email)->send(new OtpMail($otp, $user->name));
+                $sent = true;
             }
-            return true;
         } catch (\Throwable $e) {
-            Log::warning('OTP send failed, registration will skip verification', ['user_id' => $user->id, 'error' => $e->getMessage()]);
-            return false;
+            Log::warning('OTP send failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+            $sent = false;
         }
+
+        if (!$sent) {
+            $user->update(['otp_code' => null, 'otp_expires_at' => null]);
+            return 'failed';
+        }
+
+        return 'sent';
     }
 
     // A successful sign-in (password, OTP or Google): remember when, then hand
