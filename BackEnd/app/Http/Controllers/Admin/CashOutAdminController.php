@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\RewardRedemption;
+use App\Support\FinishesEarly;
+use App\Models\PointsHistory;
 use App\Services\CashOut\CashOutException;
 use App\Services\CashOut\CashOutService;
 use App\Services\CashOut\DueDate;
@@ -18,7 +20,8 @@ class CashOutAdminController extends Controller
     {
         $input = $request->validate(['status' => 'sometimes|in:awaiting,in_transfer,needs_check,paid,rejected,failed', 'per_page' => 'sometimes|integer|between:1,100']);
         $rows = $service->adminQueue($input['status'] ?? 'awaiting', (int) ($input['per_page'] ?? 20));
-        $rows->getCollection()->transform(fn ($r) => $this->formatRow($r, $request));
+        $earnings = $this->earnedPointsFor($rows->getCollection()->pluck('user_id')->all());
+        $rows->getCollection()->transform(fn ($r) => $this->formatRow($r, (int) ($earnings[$r->user_id] ?? 0)));
 
         return response()->json(['success' => true, 'cash_outs' => $rows, 'summary' => $service->adminSummary()]);
     }
@@ -26,7 +29,8 @@ class CashOutAdminController extends Controller
     public function show(Request $request, int $id): JsonResponse
     {
         $r = RewardRedemption::cashOut()->with(['user:id,name', 'claimedBy:id,name', 'notifications'])->findOrFail($id);
-        $data = $this->formatRow($r, $request);
+        $earnings = $this->earnedPointsFor([$r->user_id]);
+        $data = $this->formatRow($r, (int) ($earnings[$r->user_id] ?? 0));
         if ($r->payout_method === 'manual' && $r->payout_status === 'processing' && (int) $r->claimed_by === $request->user()->id) {
             $data['claim_token'] = $r->claim_token;
         }
@@ -66,10 +70,23 @@ class CashOutAdminController extends Controller
             return response()->json(array_merge(['success' => false, 'code' => $e->errorCode, 'message' => $e->getMessage()], $e->payload), $e->httpStatus);
         }
 
-        return response()->json(array_merge(['success' => true], $result));
+        return FinishesEarly::apply(response()->json(array_merge(['success' => true], $result)));
     }
 
-    private function formatRow(RewardRedemption $r, Request $request): array
+    private function earnedPointsFor(array $userIds): array
+    {
+        $end = now('Asia/Kuala_Lumpur');
+
+        // One aggregate for the page. Legacy admin edits are stored as earned,
+        // identified by the description written by AdminController::updateUser.
+        return PointsHistory::whereIn('user_id', $userIds)->where('type', 'earned')
+            ->whereBetween('created_at', [$end->copy()->subDays(7), $end])
+            ->where(fn ($q) => $q->whereNull('description')->orWhere('description', 'not like', 'Admin adjustment by %'))
+            ->selectRaw('user_id, SUM(points_change) AS total')->groupBy('user_id')
+            ->pluck('total', 'user_id')->all();
+    }
+
+    private function formatRow(RewardRedemption $r, int $earnedPoints): array
     {
         $type = $r->destination_type ?? 'ewallet';
         try {
@@ -86,6 +103,8 @@ class CashOutAdminController extends Controller
 
         return [
             'id' => $r->id, 'user' => ['id' => $r->user_id, 'name' => $r->user?->name ?? $r->user_name_snapshot],
+            'earned_points_7d' => $earnedPoints,
+            'high_earning' => $earnedPoints >= (int) config('rvm.high_earning_points_7d', 1000),
             'destination' => ['type' => $type, 'provider' => $r->ewallet_provider, 'bank_code' => $r->bank_code,
                 'account' => $r->ewallet_account, 'how_to_pay' => $howToPay],
             'amount_sen' => $r->amount_sen, 'points_spent' => (int) $r->points_spent, 'status' => $r->payout_status,

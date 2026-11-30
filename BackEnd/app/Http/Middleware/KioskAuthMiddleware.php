@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Models\QrSession;
+use App\Models\RecyclingSession;
+use App\Models\RvmMachine;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -28,6 +30,23 @@ class KioskAuthMiddleware
             Log::info('[KioskAuth] session_found=' . ($qrSession ? 'YES id=' . $qrSession->id : 'NO') . ' user=' . ($qrSession?->scannedUser?->name ?? 'none'));
 
             if ($qrSession && $qrSession->scannedUser) {
+                $machineId = $request->input('machine_id');
+                $matches = $machineId === null || (is_scalar($machineId) && (string) $machineId === (string) $qrSession->machine_id);
+                // Body/query input must never mask a different route identity.
+                foreach ([$request->input('session_code'), $request->route('sessionCode')] as $sessionCode) {
+                    if ($sessionCode !== null) {
+                        $matches = $matches && is_string($sessionCode) && RecyclingSession::where('session_code', $sessionCode)
+                            ->where('user_id', $qrSession->scanned_by)->where('machine_id', $qrSession->machine_id)->exists();
+                    }
+                }
+                if ($request->hasHeader('X-Machine-Key')) {
+                    $matches = $matches && RvmMachine::rvmOnly()->whereKey($qrSession->machine_id)
+                        ->where('api_key_hash', hash('sha256', (string) $request->header('X-Machine-Key')))->exists();
+                }
+                if (!$matches) {
+                    return response()->json(['success' => false, 'code' => 'kiosk_machine_mismatch',
+                        'message' => __('messages.kiosk_machine_mismatch')], 403);
+                }
                 $user = $qrSession->scannedUser;
                 $user->withAccessToken(new TransientToken);
                 // Set user on both the sanctum guard and the request resolver

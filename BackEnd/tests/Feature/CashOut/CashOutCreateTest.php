@@ -89,12 +89,32 @@ class CashOutCreateTest extends TestCase
         ], $overrides));
     }
 
+    public function test_history_includes_claim_refund_times_and_bank_code(): void
+    {
+        $bank = $this->cashRow(['destination_type' => 'bank', 'bank_code' => 'maybank',
+            'ewallet_provider' => 'Maybank', 'ewallet_account' => '701234564821', 'payout_status' => 'pending']);
+        $wallet = $this->cashRow();
+        $rows = collect($this->getJson('/api/user/redemptions')->assertOk()->json('redemptions'))->keyBy('id');
+        $this->assertSame('maybank', $rows[$bank->id]['destination']['bank_code'] ?? null);
+        $this->assertArrayHasKey('bank_code', $rows[$wallet->id]['destination']);
+        $this->assertNull($rows[$wallet->id]['destination']['bank_code']);
+        $this->assertArrayHasKey('claimed_at', $rows[$bank->id]);
+        $this->assertNull($rows[$bank->id]['claimed_at']);
+        $admin = $this->makeUser(['role' => 'admin']);
+        app(CashOutService::class)->reject($bank, $admin, (string) Str::uuid(), 'not_registered', null);
+        $rows = collect($this->getJson('/api/user/redemptions')->assertOk()->json('redemptions'))->keyBy('id');
+        $this->assertNotNull($rows[$bank->id]['refunded_at']);
+        $wallet->update(['claimed_at' => now()]);
+        $rows = collect($this->getJson('/api/user/redemptions')->assertOk()->json('redemptions'))->keyBy('id');
+        $this->assertNotNull($rows[$wallet->id]['claimed_at']);
+    }
+
     public function test_creates_pending_request_and_debits_points(): void
     {
         $response = $this->postJson('/api/user/redeem', $this->input())->assertCreated()
             ->assertJsonPath('success', true)->assertJsonPath('redemption.status', 'pending')
             ->assertJsonPath('redemption.amount_sen', 500)->assertJsonPath('total_points', 9500)
-            ->assertJsonPath('redemption.destination', ['type' => 'ewallet', 'provider' => 'GrabPay', 'masked' => '+60 12-••• 6789'])
+            ->assertJsonPath('redemption.destination', ['type' => 'ewallet', 'provider' => 'GrabPay', 'bank_code' => null, 'masked' => '+60 12-••• 6789'])
             ->assertJsonPath('redemption.due_at', '2026-12-01T10:00:00+08:00');
         $r = RewardRedemption::findOrFail($response->json('redemption.id'));
         $this->assertSame('pending', $r->payout_status);
@@ -231,7 +251,7 @@ class CashOutCreateTest extends TestCase
     public function test_bank_destination_saved_and_masked(): void
     {
         $this->postJson('/api/user/redeem', $this->input(['destination_type' => 'bank', 'provider' => 'maybank', 'account' => '7012-3456 4821']))
-            ->assertCreated()->assertJsonPath('redemption.destination', ['type' => 'bank', 'provider' => 'Maybank', 'masked' => '•••• 4821']);
+            ->assertCreated()->assertJsonPath('redemption.destination', ['type' => 'bank', 'provider' => 'Maybank', 'bank_code' => 'maybank', 'masked' => '•••• 4821']);
         $this->assertDatabaseHas('user_payout_accounts', ['user_id' => $this->user->id, 'destination_type' => 'bank',
             'provider' => 'maybank', 'bank_code' => 'maybank', 'account' => '701234564821']);
         $accounts = $this->getJson('/api/user/payout-accounts')->assertOk()->assertJsonPath('accounts.0.masked', '•••• 4821');
@@ -283,11 +303,42 @@ class CashOutCreateTest extends TestCase
             'status' => 'scanned', 'scanned_by' => $this->user->id, 'expires_at' => now()->addMinutes(5)]);
         $this->withHeader('X-Kiosk-Token', 'cash-kiosk');
         foreach ([['GET', '/api/user/cash-out/config'], ['GET', '/api/user/payout-accounts'],
-            ['DELETE', '/api/user/payout-accounts/' . $account->id], ['POST', '/api/user/redeem'], ['GET', '/api/user/redemptions']] as [$method, $url]) {
+            ['POST', '/api/user/payout-accounts'], ['DELETE', '/api/user/payout-accounts/' . $account->id], ['POST', '/api/user/redeem'], ['GET', '/api/user/redemptions']] as [$method, $url]) {
             $this->json($method, $url, $this->input())->assertForbidden()->assertJsonPath('message', __('messages.redeem_own_account_only'));
         }
         $this->assertDatabaseCount('reward_redemptions', 0);
         $this->assertDatabaseHas('user_payout_accounts', ['id' => $account->id]);
+        $this->assertSame(10000, (int) $this->user->fresh()->total_points);
+    }
+
+    public function test_kiosk_token_only_cannot_save_a_payout_account(): void
+    {
+        $this->assertKioskCannotSaveAccount(false);
+    }
+
+    public function test_bearer_plus_kiosk_header_cannot_save_a_payout_account(): void
+    {
+        $this->assertKioskCannotSaveAccount(true);
+    }
+
+    private function assertKioskCannotSaveAccount(bool $withBearer): void
+    {
+        // Drop Sanctum::actingAs: these requests must exercise real token headers.
+        app('auth')->forgetGuards();
+        config(['auth.defaults.guard' => 'web']);
+        $machine = RvmMachine::create(['machine_code' => 'SAVE-TEST', 'name' => 'Kiosk', 'location_name' => 'Lobby', 'status' => 'active']);
+        QrSession::create(['machine_id' => $machine->id, 'qr_token' => 'save-qr', 'kiosk_token' => 'save-kiosk',
+            'status' => 'scanned', 'scanned_by' => $this->user->id, 'expires_at' => now()->addMinutes(5)]);
+        $headers = ['X-Kiosk-Token' => 'save-kiosk'];
+        if ($withBearer) {
+            $headers['Authorization'] = 'Bearer ' . $this->user->createToken('save-test')->plainTextToken;
+        }
+        $this->withHeaders($headers)->postJson('/api/user/payout-accounts', [
+            'destination_type' => 'ewallet', 'provider' => 'GrabPay', 'account' => '0123456789',
+        ])->assertForbidden()->assertJsonPath('message', __('messages.redeem_own_account_only'));
+        $this->assertDatabaseCount('user_payout_accounts', 0);
+        $this->assertDatabaseCount('reward_redemptions', 0);
+        $this->assertDatabaseCount('points_history', 0);
         $this->assertSame(10000, (int) $this->user->fresh()->total_points);
     }
 

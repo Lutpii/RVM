@@ -3,8 +3,15 @@
      other bottom-nav tabs. One element, so the pill morphs into the badge. -->
 <template>
   <template v-if="store.session">
+    <section v-if="intro && mode !== 'hidden'" ref="introCard" class="session-intro" role="status" aria-live="polite">
+      <strong>{{ $t('phoneSession.inProgress') }}</strong>
+      <span>{{ summary.machineName }}</span>
+      <p>{{ $t('phoneSession.introHelp') }}</p>
+      <button type="button" @click="collapseIntro">{{ $t('phoneSession.gotIt') }}</button>
+    </section>
     <button
-      v-show="mode !== 'hidden'"
+      ref="pill"
+      v-show="mode !== 'hidden' && !intro"
       type="button"
       :class="['session-float', shape === 'badge' ? 'float-badge' : 'float-pill']"
       :aria-label="$t('phoneSession.openDetails', { machine: summary.machineName })"
@@ -33,12 +40,15 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick, inject } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { sessionPointNotice } from '@/utils/sessionPointNotice'
 import { useRoute } from 'vue-router'
 import { PhRecycle } from '@phosphor-icons/vue'
 import { useAuthStore } from '@/store/auth'
 import { useActiveSessionStore } from '@/store/activeSession'
 import { summarizeSession } from '@/utils/activeSession'
+import { takeSessionIntro } from '@/utils/sessionIntro'
 import { floatMode } from '@/utils/sessionFloat'
 import ActiveSessionSheet from '@/components/ActiveSessionSheet.vue'
 
@@ -54,9 +64,50 @@ const mode = computed(() => floatMode({
   sheetOpen: store.sheetOpen,
 }))
 
+const intro = ref(false)
+const introCard = ref(null)
+const pill = ref(null)
+let introCode = null
+let introTimer
+let introAnimation
+async function collapseIntro() {
+  if (!intro.value) return
+  const before = introCard.value?.getBoundingClientRect()
+  intro.value = false
+  clearTimeout(introTimer)
+  await nextTick()
+  const element = pill.value
+  if (!before || !element?.animate) return
+  const after = element.getBoundingClientRect()
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  introAnimation?.cancel()
+  introAnimation = element.animate(reduced ? [{opacity:0},{opacity:1}] : [
+    {transform:`translate(${before.left-after.left}px, ${before.top-after.top}px) scale(${before.width/after.width}, ${before.height/after.height})`,opacity:0.5},
+    {transform:'none',opacity:1},
+  ], {duration:reduced ? 180 : 300,easing:'ease-out'})
+}
+watch([mode, () => store.session?.session_code], ([visible, code]) => {
+  clearTimeout(introTimer)
+  if (visible === 'hidden' || !code) return
+  if (code !== introCode) { introCode = code; intro.value = takeSessionIntro(code) }
+  if (intro.value) introTimer = setTimeout(collapseIntro, 10000)
+}, {immediate:true})
+const outsideIntro = event => { if (intro.value && !introCard.value?.contains(event.target)) collapseIntro() }
+onMounted(() => document.addEventListener('pointerdown', outsideIntro))
+onBeforeUnmount(() => { clearTimeout(introTimer); introAnimation?.cancel(); document.removeEventListener('pointerdown', outsideIntro) })
+
 // Keep the last visible shape while hidden so the element does not morph as it appears or goes away.
 const shape = ref(mode.value === 'badge' ? 'badge' : 'pill')
 watch(mode, (m) => { if (m !== 'hidden') shape.value = m })
+
+const showToast = inject('showToast', null)
+const {t} = useI18n()
+watch(() => store.session ? {session_code:store.session.session_code,points_earned:store.session.points_earned,is_demo:summary.value.isDemo} : null, (next, previous) => {
+  const notice = sessionPointNotice(previous,next)
+  if (!notice || !auth.isLoggedIn || !isUserRoute.value) return
+  const text = t('phoneSession.pointsArrived',{points:notice.points})
+  showToast?.(notice.simulated ? `${t('platform.simulated')}: ${text}` : text)
+})
 
 // Poll only for a logged-in user on a phone (user) route, never on kiosk or admin screens.
 const isUserRoute = computed(() => !/^\/(kiosk|demo-kiosk|admin)(\/|$)/.test(route.path))
@@ -68,6 +119,10 @@ watch(
 </script>
 
 <style scoped>
+.session-intro { position:fixed; z-index:1040; bottom:calc(84px + env(safe-area-inset-bottom)); left:12px; right:12px; padding:16px; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border); border-radius:12px; box-shadow:0 6px 18px rgba(0,0,0,.16); display:flex; flex-direction:column; gap:6px; }
+.session-intro strong { font-size:16px; } .session-intro p { margin:4px 0; font-size:14px; }
+.session-intro button { min-height:44px; min-width:44px; align-self:flex-end; padding:8px 16px; border:1px solid var(--border); border-radius:8px; background:var(--bg-card); color:var(--text-primary); cursor:pointer; font-weight:700; }
+.session-intro button:focus-visible { outline:2px solid var(--text-primary); outline-offset:2px; }
 .session-float {
   position: fixed; z-index: 1040; /* above the page and nav, below the 1050 sheet */
   bottom: calc(84px + env(safe-area-inset-bottom)); /* clear of the bottom nav and its lifted scan button */
@@ -98,18 +153,19 @@ watch(
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 .demo-chip {
   padding: 1px 8px; border-radius: 999px; background: #FEF3C7; color: #92400E;
-  border: 1px solid #FCD34D; font-size: 10px; font-weight: 700; line-height: 1.5;
+  border: 1px solid #FCD34D; font-size: 12px; font-weight: 700; line-height: 1.5;
 }
 
 .badge-content { justify-content: center; }
 .badge-icon { width: 24px; height: 24px; }
 .badge-points {
   position: absolute; top: 3px; right: 3px; padding: 1px 5px; border-radius: 8px;
-  background: var(--accent-green); color: #fff; font-size: 10px; font-weight: 700; line-height: 1.4;
+  background: var(--accent-green); color: #fff; font-size: 12px; font-weight: 700; line-height: 1.4;
 }
 
 @media (min-width: 769px) {
   .session-float { bottom: 20px; }
+  .session-intro { bottom:20px; left:max(12px,calc(50% - 210px)); right:max(12px,calc(50% - 210px)); }
   .float-pill { left: max(12px, calc(50% - 210px)); right: max(12px, calc(50% - 210px)); }
 }
 @media (prefers-reduced-motion: reduce) {

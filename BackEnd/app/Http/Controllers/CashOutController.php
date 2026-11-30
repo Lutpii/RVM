@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\RewardRedemption;
+use App\Support\FinishesEarly;
 use App\Models\UserPayoutAccount;
 use App\Services\CashOut\CashOutException;
 use App\Services\CashOut\CashOutService;
@@ -39,10 +40,10 @@ class CashOutController extends Controller
             return response()->json(array_merge(['success' => false, 'code' => $e->errorCode, 'message' => $e->getMessage()], $e->payload), $e->httpStatus);
         }
 
-        return response()->json([
+        return FinishesEarly::apply(response()->json([
             'success' => true, 'redemption' => $this->formatRedemption($redemption),
             'total_points' => (int) $redemption->user->total_points, 'message' => __('messages.cash_out_received'),
-        ], 201);
+        ], 201));
     }
 
     public function history(Request $request, CashOutService $service): JsonResponse
@@ -60,6 +61,16 @@ class CashOutController extends Controller
                 return ['id' => $account->id, 'destination_type' => $destination->type, 'provider' => $destination->provider,
                     'bank_code' => $destination->bankCode, 'masked' => $destination->masked(), 'last_used_at' => $account->last_used_at];
             })]);
+    }
+
+    public function saveAccount(Request $request, CashOutService $service): JsonResponse
+    {
+        try {
+            $account = $service->savePayoutAccount($request->user(), $request->all());
+        } catch (CashOutException $e) {
+            return response()->json(['success' => false, 'code' => $e->errorCode, 'message' => $e->getMessage()], $e->httpStatus);
+        }
+        return response()->json(['success' => true, 'account_id' => $account->id], 201);
     }
 
     public function deleteAccount(Request $request, int $id, CashOutService $service): JsonResponse
@@ -82,8 +93,9 @@ class CashOutController extends Controller
         return [
             'id' => $r->id, 'status' => $r->payout_status, 'amount_sen' => $r->amount_sen,
             'points_spent' => (int) $r->points_spent,
-            'destination' => ['type' => $type, 'provider' => $r->ewallet_provider, 'masked' => $masked],
+            'destination' => ['type' => $type, 'provider' => $r->ewallet_provider, 'bank_code' => $r->bank_code, 'masked' => $masked],
             'payout_reference' => $r->payout_reference, 'reject_reason' => $r->reject_reason,
+            'claimed_at' => $r->claimed_at, 'refunded_at' => $r->refunded_at,
             'paid_at' => $r->paid_at, 'due_at' => DueDate::for($r->created_at)->toIso8601String(),
             'created_at' => $r->created_at, 'provenance' => $r->provenance,
         ];

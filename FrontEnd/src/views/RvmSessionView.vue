@@ -3,7 +3,7 @@
     <!-- RVM Header -->
     <div class="rvm-header">
       <div class="header-controls">
-        <button class="ctrl-btn" @click="toggleTheme()">
+        <button class="ctrl-btn" :aria-label="$t(theme === 'dark' ? 'landing.switchToLight' : 'landing.switchToDark')" @click="toggleTheme()">
           <svg v-if="theme === 'dark'" class="ctrl-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
           <svg v-else class="ctrl-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
         </button>
@@ -16,7 +16,7 @@
       <div class="header-badges">
         <div class="badge points-badge">
           <span class="badge-label">{{ rvm.isGuest ? $t('session.donating') : $t('session.totalPoints') }}</span>
-          <span class="badge-value points-animate">{{ displayPoints }}</span>
+          <span class="badge-value points-animate">{{ rvm.isGuest ? rvm.localSummary.points_earned : displayPoints }}</span>
         </div>
         <div class="badge status-badge">
           <span class="badge-label">{{ $t('session.carbonSavedLabel') }}</span>
@@ -164,40 +164,19 @@
             </svg>
           </div>
           <h2 class="step-status">{{ $t('session.weighing') }}</h2>
-          <div class="points-display" :class="{ shown: itemPoints > 0 }" :aria-hidden="itemPoints > 0 ? null : 'true'">
-            <span class="points-value">+{{ itemPoints }}</span>
-            <span class="points-preview">{{ $t('session.pointsEarned') }}</span>
-          </div>
+
         </div>
 
-        <!-- COMPLETE step -->
-        <div v-else-if="rvm.currentStep === 'complete'" key="complete" class="step-content centered">
-          <div class="result-icon valid success-pulse">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12 10 18 20 6"/></svg>
-          </div>
-          <h2 class="step-status green">{{ $t('session.success') }}</h2>
-          <div class="result-box">
-            <p>
-              {{ $t('session.material') }}:
-              <svg v-if="materialIconSvg(rvm.selectedMaterial)" class="mat-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="rvm.selectedMaterial?.toLowerCase()" v-html="materialIconSvg(rvm.selectedMaterial)"></svg>
-              {{ rvm.selectedMaterial }}
-            </p>
-            <p class="earned-text">{{ rvm.isGuest ? $t('session.pointsDonatedLabel') : $t('session.pointsEarned') }}: +{{ itemPoints }}</p>
-            <p class="carbon-text"><PhGlobe class="carbon-icon" weight="regular" /> {{ $t('session.carbonSavedLabel') }}: {{ itemCarbon.toFixed(3) }} kg CO2</p>
-          </div>
-          <!-- 3rd item of a material: the session ends by itself (see startLimitEnd) -->
-          <p v-if="limitEnd" class="limit-end-note">
-            {{ $t('session.limitEnding', { max: materialLimit(limitEnd.material), material: materialLabel(limitEnd.material), seconds: Math.max(limitEnd.seconds, 0) }) }}
-          </p>
+        <!-- Saved receipts and uncertain outcomes share one announced result. -->
+        <div v-else-if="['complete', 'receipt_pending', 'receipt_rejected', 'receipt_limit'].includes(rvm.currentStep)" key="receipt" class="step-content centered">
+          <KioskReceiptNotice :outcome="outcome" />
+          <p v-if="limitEnd" class="limit-end-note">{{ $t('session.limitEnding', { max: materialLimit(limitEnd.material), material: materialLabel(limitEnd.material), seconds: Math.max(limitEnd.seconds, 0) }) }}</p>
           <div v-else class="action-buttons">
-            <button class="end-btn min-h-kiosk-touch" @click="confirmEndSession">
-              <svg class="btn-icon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
-              {{ $t('session.endSession') }}
+            <button class="end-btn min-h-kiosk-touch" @click="confirmEndSession">{{ $t('session.endSession') }}</button>
+            <button v-if="outcome.kind === 'pending' && rvm.currentItem?.item_id" class="recycle-btn min-h-kiosk-touch" :disabled="checkingReceipt" @click="checkReceipt">
+              {{ $t(checkingReceipt ? 'receipt.checking' : 'receipt.check') }}
             </button>
-            <button class="recycle-btn min-h-kiosk-touch" @click="recycleAgain">
-              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>
-              {{ $t('session.recycleAnother') }}
-            </button>
+            <button v-else-if="['saved', 'simulated', 'rejected'].includes(outcome.kind)" class="recycle-btn min-h-kiosk-touch" @click="recycleAgain">{{ $t('session.recycleAnother') }}</button>
           </div>
         </div>
 
@@ -393,8 +372,9 @@ import IdleOverlay from '@/components/IdleOverlay.vue'
 import { PhGlobe } from '@phosphor-icons/vue'
 import { materialIconSvg } from '@/utils/materialIcons'
 import { getHardwareState, depositItem, flushChamber, isFlapEmpty } from '@/services/compactor'
-import { retryOnce, newIdempotencyKey } from '@/utils/retryOnce'
-import { stepAfterClassify, readDepositResult, isMachineFault, switchStage, waitForJob, singleFlight, verifiedMaterial, oneDecision, sessionLimitReached, limitEndsSession, limitFor, AUTO_END_SECONDS } from '@/utils/compactorFlow'
+import KioskReceiptNotice from '@/components/KioskReceiptNotice.vue'
+import { receiptOutcome } from '@/utils/kioskReceipt'
+import { readDepositResult, isMachineFault, switchStage, waitForJob, singleFlight, oneDecision, sessionLimitReached, limitEndsSession, limitFor, AUTO_END_SECONDS } from '@/utils/compactorFlow'
 
 const router   = useRouter()
 const route    = useRoute()
@@ -408,7 +388,11 @@ const toggleTheme = inject('toggleTheme')
 const { t } = useI18n()
 
 
-const displayPoints  = ref(auth.user?.total_points ?? rvm.session?.current_points ?? 0)
+const displayPoints  = ref(rvm.session?.current_points ?? rvm.session?.start_points ?? 0)
+const outcome = computed(() => rvm.currentStep === 'receipt_limit'
+  ? { kind: 'limit', creditedPoints: 0, simulatedPoints: 0, totalPoints: null, reason: 'session_limit_reached' }
+  : receiptOutcome(rvm.currentTransaction))
+const checkingReceipt = ref(false)
 // Seed start_points for local summary tracking
 rvm.localSummary.start_points = auth.user?.total_points ?? rvm.session?.start_points ?? 0
 const itemWeight     = ref(0)
@@ -466,46 +450,47 @@ async function ensureFlapEmpty() {
   while (!unmounted && !(await isFlapEmpty())) await delay(2000)
 }
 
-function recordInvalidItem() {
-  itemWeight.value = 0
+function showPending(error = null, data = null) {
+  if (unmounted) return
+  rvm.currentTransaction = { ...data, status: 'needs_check', code: error?.response?.data?.code ?? data?.code ?? null }
   itemPoints.value = 0
-  rvm.recordLocalTransaction({ material: aiDetected.value, weight: 0, points: 0, isValid: false, deducted: 0, carbon: 0 })
+  itemWeight.value = 0
+  itemCarbon.value = 0
+  rvm.setStep('receipt_pending')
 }
 
-// Resolves true once the item has physically dropped into the compactor.
-// Points are only awarded after that.
-async function depositAndWait(material, allowFlush) {
-  const result = readDepositResult(await depositItem(material, allowFlush))
-  if (result.kind === 'mismatch') {
-    openMaterialSwitch(result.chamberMaterial, result.chamberCount, material)
-    return false
-  }
-  if (result.kind === 'rejected') { recordInvalidItem(); rvm.setStep('item_rejected'); return false }
-  if (result.kind === 'fault') { rvm.setStep('machine_fault'); return false }
-  if (result.kind === 'error') { rvm.setStep('machine_error'); return false }
+async function quoteItem() {
+  if (rvm.currentItem?.quoteReady) return
+  const quote = await rvm.processStep('weigh')
+  if (unmounted) throw new Error('Session left')
+  if (quote?.success !== true || !Number.isFinite(quote.quoted_points)) throw new Error('Quote unavailable')
+  rvm.currentItem = { ...rvm.currentItem, quoteReady: true }
+}
 
+// One physical attempt. Recovery checks complete for the SAME item; it
+// never calls deposit again, even after a 409, mismatch or timeout.
+async function depositAndWait(material, allowFlush) {
+  if (unmounted) return false
+  if (rvm.currentItem?.depositStarted) { showPending(); return false }
+  rvm.currentItem = { ...rvm.currentItem, depositStarted: true }
+  const data = await depositItem(material, allowFlush, {
+    sessionCode: rvm.session?.session_code, itemId: rvm.currentItem?.item_id,
+  })
+  const result = readDepositResult(data)
+  if (result.kind !== 'accepted' || !result.jobId) { showPending(null, data); return false }
   switchStageIdx.value = -1
   machineQueued.value = false
-  if (result.willFlush) {
-    // Not from the switch screen = the chamber is full of this same material.
-    if (!allowFlush) switchInfo.value = { current: material, count: chamber.value.count, next: material }
-    rvm.setStep('compacting')
-  } else {
-    // "Item accepted, moving it into the compactor" while the flap opens, so
-    // the flap time doesn't look like slow AI. Points follow as soon as the
-    // item has dropped (the flap closes in the background).
-    rvm.setStep('dropping')
-  }
-  const outcome = await waitForJob(result.jobId, {
+  rvm.setStep(result.willFlush ? 'compacting' : 'dropping')
+  const resultState = await waitForJob(result.jobId, {
     getState: getHardwareState,
-    onState: (state) => {
+    onState: state => {
       machineQueued.value = state.job?.status === 'queued'
       switchStageIdx.value = switchStage(state)
     },
   })
   machineQueued.value = false
-  // A failed move locks the machine: say so instead of "try again".
-  if (outcome !== 'done') { rvm.setStep((await machineLocked()) ? 'machine_fault' : 'machine_error'); return false }
+  if (unmounted) return false
+  if (resultState !== 'done') { showPending(); return false }
   await refreshChamber()
   return true
 }
@@ -553,12 +538,6 @@ async function recycleAgain() {
     await refreshChamber()
   }
   rvm.resetTransaction()
-}
-
-// Range must match BackEnd/app/Http/Controllers/TransactionController.php's
-// POINTS_MIN/POINTS_MAX — only used if the /transactions/weigh call fails.
-function randomPointsFallback() {
-  return Math.floor(Math.random() * (20 - 15 + 1)) + 15
 }
 
 // Screen timings (ms). These are only for the user to read each screen; the
@@ -610,9 +589,11 @@ async function startCameraMode() {
   if (isKioskRoute.value) {
     cameraStreamUrl.value = '/ai-stream?t=' + Date.now()
     await delay(COUNTDOWN_LEAD_MS)
+    if (unmounted) return
     for (let i = 3; i >= 1; i--) {
       cameraCountdown.value = i
       await delay(COUNTDOWN_TICK_MS)
+      if (unmounted) return
     }
     // Unmount the <img> (v-if goes false) so the browser drops the MJPEG
     // connection. That alone isn't guaranteed to happen instantly, so
@@ -628,9 +609,11 @@ async function startCameraMode() {
 
   await openCamera()
   await delay(COUNTDOWN_LEAD_MS)
+  if (unmounted) return
   for (let i = 3; i >= 1; i--) {
     cameraCountdown.value = i
     await delay(COUNTDOWN_TICK_MS)
+    if (unmounted) return
   }
   cameraCountdown.value = 0
   const path = await captureFromCamera()
@@ -640,77 +623,26 @@ async function startCameraMode() {
 
 async function captureFromHardware() {
   try {
-    const endpoint = rvm.isGuest ? '/hardware/capture' : '/transactions/capture-image'
-    const form = new FormData()
-    if (!rvm.isGuest) form.append('session_code', rvm.session?.session_code || '')
-    const res = await api.post(endpoint, form, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    })
-    return res.data.image_path || null
-  } catch {
+    const result = await rvm.processStep('capture')
+    return result.image_path ?? null
+  } catch (error) {
+    showPending(error)
     return null
   }
 }
 
 async function captureFromCamera() {
-  const video  = videoRef.value
-  const canvas = canvasRef.value
-  if (video && canvas && video.readyState >= 2) {
-    canvas.width  = video.videoWidth  || 640
-    canvas.height = video.videoHeight || 480
-    canvas.getContext('2d').drawImage(video, 0, 0)
-    capturedImageDataUrl.value = canvas.toDataURL('image/jpeg', 0.88)
-  }
-  if (rvm.isGuest) return null
-  return new Promise((resolve) => {
-    if (!canvas || !canvas.toBlob) { resolve(null); return }
-    canvas.toBlob(async (blob) => {
-      if (!blob) { resolve(null); return }
-      try {
-        const form = new FormData()
-        form.append('session_code', rvm.session?.session_code || '')
-        form.append('image', blob, 'capture.jpg')
-        const res = await api.post('/transactions/capture-image', form, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        })
-        resolve(res.data.image_path || null)
-      } catch {
-        resolve(null)
-      }
-    }, 'image/jpeg', 0.88)
-  })
-}
-
-async function handleFileUpload(event) {
-  const file = event.target.files?.[0]
-  if (!file) return
-  cameraMode.value = 'upload'
-  // Show preview
-  const reader = new FileReader()
-  reader.onload = (e) => { capturedImageDataUrl.value = e.target.result }
-  reader.readAsDataURL(file)
-  // Upload to server
-  let path = null
-  if (!rvm.isGuest) {
-    try {
-      const form = new FormData()
-      form.append('session_code', rvm.session?.session_code || '')
-      form.append('image', file, file.name)
-      const res = await api.post('/transactions/capture-image', form, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      })
-      path = res.data.image_path || null
-    } catch { path = null }
-  }
-  if (cameraResolve) { cameraResolve(path); cameraResolve = null }
+  return captureFromHardware()
 }
 
 onBeforeUnmount(() => {
+  unmounted = true
+  cameraStreamUrl.value = ''
+  if (cameraResolve) { cameraResolve(null); cameraResolve = null }
   stopCamera()
   stopSwitchTimer()
   clearTimeout(chamberTimer)
   clearInterval(limitEndTimer)
-  unmounted = true
 })
 
 // Carbon saved by the valid items of this session (header badge).
@@ -730,7 +662,7 @@ const currentStepLabel = computed(() => {
     insert: t('session.stepInsert'), conveyor: t('session.stepConveyor'), camera: t('session.stepCamera'),
     classify: t('session.stepClassify'), validate_ok: t('session.stepWeight'),
     weigh: t('session.stepWeight'), complete: t('session.stepComplete'), item_unknown: t('session.stepItemRejected'),
-    item_rejected: t('session.stepItemRejected'),
+    item_rejected: t('session.stepItemRejected'), receipt_pending: t('receipt.check'), receipt_rejected: t('session.stepItemRejected'), receipt_limit: t('session.stepSessionLimit'),
     material_switch: t('session.stepMaterialSwitch'), compacting: t('session.stepCompacting'),
     dropping: t('session.stepDropping'), flap_occupied: t('session.stepFlapCheck'),
     machine_error: t('session.stepMachineError'), machine_fault: t('session.stepMachineFault'), session_limit: t('session.stepSessionLimit'),
@@ -767,182 +699,90 @@ watch(() => rvm.currentStep, (step) => {
   if (step === 'bin_check') autoStartFlow()
 })
 
-function drawBoundingBoxes(imageDataUrl, predictions) {
-  return new Promise((resolve) => {
-    const offscreen = document.createElement('canvas')
-    const img = new Image()
-    img.onload = () => {
-      offscreen.width  = img.width
-      offscreen.height = img.height
-      const ctx = offscreen.getContext('2d')
-      ctx.drawImage(img, 0, 0)
-
-      const COLORS = { aluminum: '#94a3b8', plastic: '#3b82f6', glass: '#22c55e', paper: '#eab308' }
-      const fontSize = Math.max(13, Math.round(img.width / 35))
-
-      for (const box of predictions) {
-        if (!box.bbox) continue
-        const { x1, y1, x2, y2 } = box.bbox
-        const px = x1 * img.width,  py = y1 * img.height
-        const pw = (x2 - x1) * img.width, ph = (y2 - y1) * img.height
-        const color = COLORS[box.material] || '#60a5fa'
-        const label = `${box.material} ${(box.confidence * 100).toFixed(0)}%`
-
-        ctx.lineWidth   = Math.max(2, img.width / 200)
-        ctx.strokeStyle = color
-        ctx.strokeRect(px, py, pw, ph)
-
-        ctx.font = `bold ${fontSize}px sans-serif`
-        const tw = ctx.measureText(label).width
-        ctx.fillStyle = color
-        ctx.fillRect(px, py - fontSize - 6, tw + 10, fontSize + 6)
-        ctx.fillStyle = '#000'
-        ctx.fillText(label, px + 5, py - 4)
-      }
-      resolve(offscreen.toDataURL('image/jpeg', 0.92))
-    }
-    img.src = imageDataUrl
-  })
-}
-
-async function simulateInsert() {
+const simulateInsert = singleFlight(async () => {
   await profileReady
-  // Re-check per item: the operator may have swapped the 2-bin/4-bin service.
   await rvm.detectHardwareProfile()
-  capturedImageDataUrl.value  = null
-  annotatedImageDataUrl.value = null
-  // ── CAMERA: only one capture option (real hardware camera), so go straight
-  //    into it instead of waiting for the user to pick from a menu of one. ──
-  rvm.setStep('camera')
   capturedImageDataUrl.value = null
-  const capturedImagePath = await new Promise(resolve => {
-    cameraResolve = resolve
-    startCameraMode()
-  })
-  // ─────────────────────────────────────────────────────────────────────────
-
-  // The classify screen stays up for as long as the real request takes.
+  annotatedImageDataUrl.value = null
+  itemPoints.value = 0
+  itemCarbon.value = 0
+  rvm.currentTransaction = null
+  rvm.currentItem = null
+  rvm.setStep('camera')
+  await new Promise(resolve => { cameraResolve = resolve; startCameraMode() })
+  if (unmounted) return
+  if (!rvm.currentItem?.item_id) { showPending(); return }
   rvm.setStep('classify')
-
-  // Step 1: Classify — AI detects the material type (no pre-selection)
-  let classifyMock = false
-  let classifyFailed = false
   try {
-    const res = await rvm.processStep('classify', {
-      material_selected: rvm.selectedMaterial,
-      image_path: capturedImagePath,
-    })
-    aiDetected.value   = res.ai_detected || rvm.selectedMaterial || 'plastic'
-    classifyMock       = !!res.mock
-    classifyFailed     = !res.ai_detected
-    aiConfidence.value = res.confidence || 0
-    // Guests never call complete() (see processStep's isGuest branch, which
-    // mocks it locally with no carbon_saved) — classify() is the one real,
-    // non-mocked call guests make, so its carbon_saved is captured here as a
-    // fallback. A logged-in complete() response overrides this below.
-    itemCarbon.value = res.carbon_saved ?? 0
+    const classified = await rvm.processStep('classify')
+    if (unmounted) return
+    aiDetected.value = classified.material ?? 'unknown'
+    aiConfidence.value = classified.confidence ?? 0
     rvm.setSelectedMaterial(aiDetected.value)
-    if (capturedImageDataUrl.value && res.all_predictions?.length) {
-      annotatedImageDataUrl.value = await drawBoundingBoxes(capturedImageDataUrl.value, res.all_predictions)
-    }
-  } catch {
-    classifyFailed = true
-    aiDetected.value = rvm.selectedMaterial || 'plastic'
-    rvm.setSelectedMaterial(aiDetected.value)
-  }
-
-  if (is2Bin.value) {
-    aiDetected.value = verifiedMaterial(aiDetected.value, {
-      imagePath: capturedImagePath, mock: classifyMock, failed: classifyFailed,
-    })
-    const next = stepAfterClassify(aiDetected.value)
-    if (next !== 'deposit') {
-      // The 2-bin machine has no reject slot: the flap stays closed and the
-      // user takes the item back, so nothing is sent to the hardware.
-      recordInvalidItem()
-      rvm.setStep(next)
+    if (classified.accepted !== true) {
+      const rejected = await rvm.processStep('reject')
+      rvm.currentTransaction = { ...rejected, reason: classified.reason, step: 'rejected' }
+      rvm.setStep('receipt_rejected')
       return
     }
-    // The compactor holds 3 items: a 4th of the same material this session
-    // stays on the closed flap and the user takes it back (no points).
-    if (sessionLimitReached(rvm.localSummary.transactions, aiDetected.value, materialLimit(aiDetected.value))) {
-      itemPoints.value = 0
-      rvm.setStep('session_limit')
-      return
+    await quoteItem()
+    if (is2Bin.value) {
+      if (sessionLimitReached(rvm.localSummary.transactions, aiDetected.value, materialLimit(aiDetected.value))) {
+        rvm.currentTransaction = { accepted: false, reason: 'session_limit_reached' }
+        rvm.setStep('receipt_limit')
+        return
+      }
+      // Decide a material switch BEFORE reserving the sole deposit attempt.
+      await refreshChamber()
+      if (chamber.value.count > 0 && chamber.value.material !== aiDetected.value) {
+        openMaterialSwitch(chamber.value.material, chamber.value.count, aiDetected.value)
+        return
+      }
+      if (!(await depositAndWait(aiDetected.value, false))) return
     }
-    if (await depositAndWait(aiDetected.value, false)) await awardPoints()
-    return
-  }
+    await awardPoints()
+  } catch (error) { showPending(error) }
+})
 
-  if (aiDetected.value === 'unknown' || aiDetected.value === 'reject') {
-    // 'unknown' = the AI couldn't recognize anything (no detection / low
-    // confidence). 'reject' = the AI DID recognize the item, but it's a
-    // material with no accept slot on this machine (metal/wooden/bricks —
-    // see ai_service/app.py's normalize_material). Kept as distinct steps
-    // so the user gets an accurate message instead of always being told
-    // "not recognized" for something the AI actually identified.
-    // Either way: no weight, no points, no deduction, and the item still
-    // has to be physically ejected — /hardware/sort is public (works for
-    // guest and logged-in alike) and no-ops the servo if there's no slot
-    // for this material.
-    api.post('/hardware/sort', { material: aiDetected.value }).catch(() => {})
-    itemWeight.value = 0
-    itemPoints.value = 0
-    rvm.setStep(aiDetected.value === 'reject' ? 'item_rejected' : 'item_unknown')
-    rvm.recordLocalTransaction({ material: aiDetected.value, weight: 0, points: 0, isValid: false, deducted: 0, carbon: 0 })
-    return
-  }
-
-  // Every other detected material is valid — this flow has no manual
-  // pre-selection step to mismatch against, so "unknown"/"reject" (handled
-  // above) are the only invalidity conditions there are.
-  await awardPoints()
+function applyReceipt(receipt) {
+  if (unmounted) return
+  const result = receiptOutcome(receipt)
+  if (result.kind === 'pending') { showPending(null, receipt); return }
+  itemPoints.value = result.creditedPoints
+  itemWeight.value = receipt.weight_grams ?? 0
+  itemCarbon.value = receipt.carbon_saved ?? 0
+  if (result.totalPoints !== null) displayPoints.value = result.totalPoints
+  rvm.setStep(result.kind === 'limit' ? 'receipt_limit' : result.kind === 'rejected' ? 'receipt_rejected' : 'complete')
+  if (result.kind === 'saved') startLimitEnd()
 }
 
-// validate -> weigh -> complete: credits the item's points. On the 2-bin
-// machine this only runs after the deposit job reports 'dropped'.
 async function awardPoints() {
   rvm.setStep('validate_ok')
   await delay(VALID_SCREEN_MS)
+  if (unmounted) return
   rvm.setStep('weigh')
-
-  // Step 2: Weigh — fallback to random weight if API fails
   try {
-    const weighRes = await rvm.processStep('weigh', {
-      material_selected: rvm.selectedMaterial,
-      ai_detected_type: aiDetected.value,
-    })
-    itemWeight.value = weighRes.weight_grams || (Math.floor(Math.random() * 400) + 50)
-    itemPoints.value = weighRes.points_earned || randomPointsFallback()
-  } catch {
-    itemWeight.value = Math.floor(Math.random() * 400) + 50
-    itemPoints.value = randomPointsFallback()
-  }
-  await delay(POINTS_SCREEN_MS)
+    await quoteItem()
+    await delay(POINTS_SCREEN_MS)
+    if (unmounted) return
+    applyReceipt(await rvm.processStep('complete'))
+  } catch (error) { showPending(error) }
+}
 
-  // Step 3: Complete — always call API to save to DB
+async function checkReceipt() {
+  if (checkingReceipt.value || !rvm.currentItem?.item_id) return
+  checkingReceipt.value = true
   try {
-    // One key per item: if the answer is lost and we retry, the backend
-    // returns the first result instead of failing or crediting twice (U04).
-    const idempotencyKey = newIdempotencyKey()
-    const completeRes = await retryOnce(() => rvm.processStep('complete', {
-      material_selected: rvm.selectedMaterial,
-      ai_detected_type: aiDetected.value,
-      ai_confidence: aiConfidence.value,
-      weight_grams: itemWeight.value,
-      points_earned: itemPoints.value,
-      idempotency_key: idempotencyKey,
-    }))
-    displayPoints.value = completeRes.total_points || (displayPoints.value + itemPoints.value)
-    // completeRes has no carbon_saved for guests (mocked, no DB record) —
-    // keep the value classify() already set instead of zeroing it out.
-    itemCarbon.value = completeRes.carbon_saved ?? itemCarbon.value
-  } catch {
-    displayPoints.value += itemPoints.value
-  }
-  rvm.recordLocalTransaction({ material: rvm.selectedMaterial, weight: itemWeight.value, points: itemPoints.value, isValid: true, carbon: itemCarbon.value })
-  rvm.setStep('complete')
-  startLimitEnd()
+    if (rvm.currentItem.accepted === false) {
+      const rejected = await rvm.processStep('reject')
+      rvm.currentTransaction = { ...rejected, reason: rvm.currentItem.reason, step: 'rejected' }
+      rvm.setStep('receipt_rejected')
+      return
+    }
+    if (!rvm.currentItem.quoteReady && !rvm.currentItem.depositStarted) await quoteItem()
+    applyReceipt(await rvm.processStep('complete'))
+  } catch (error) { showPending(error) }
+  finally { checkingReceipt.value = false }
 }
 
 // 2-bin: the 3rd plastic or 3rd aluminum fills the compactor, so the session
@@ -1023,21 +863,15 @@ onMounted(() => {
       rvm.localSummary.start_points = rvm.session?.start_points ?? displayPoints.value
     }
 
-    const savedResult = rvm.currentTransaction || rvm.localSummary.transactions.at(-1)
-    if (savedResult) {
-      itemWeight.value   = savedResult.weight_grams ?? savedResult.weight ?? 0
-      itemPoints.value   = savedResult.points_earned ?? 0
-      itemCarbon.value   = savedResult.carbon_saved ?? 0
-      aiDetected.value   = savedResult.ai_detected_type ?? savedResult.ai_detected ?? savedResult.material ?? rvm.selectedMaterial ?? ''
-      aiConfidence.value = savedResult.ai_confidence ?? savedResult.confidence ?? 0
-    }
+    const receipt = rvm.currentTransaction
+    if (receipt && rvm.currentStep === 'complete') applyReceipt(receipt)
+    aiDetected.value = rvm.currentItem?.material ?? receipt?.material ?? ''
+    aiConfidence.value = rvm.currentItem?.confidence ?? 0
   }
 
-  // A refresh stops any in-flight animation/API chain. Resume from the last
-  // safe interactive point instead of leaving the kiosk frozen mid-process.
-  if (isKioskRoute.value && ['lid', 'conveyor', 'camera', 'classify', 'validate_ok', 'weigh',
-      'dropping', 'compacting', 'material_switch'].includes(rvm.currentStep)) {
-    rvm.setStep('insert')
+  // Reload never starts a second physical attempt or guesses an outcome.
+  if (['lid', 'conveyor', 'camera', 'classify', 'validate_ok', 'weigh', 'dropping', 'compacting', 'material_switch'].includes(rvm.currentStep)) {
+    showPending()
   }
   // A refresh while waiting for the flap to clear must check it again.
   if (rvm.currentStep === 'flap_occupied') rvm.setStep('bin_check')
@@ -1713,5 +1547,17 @@ onMounted(() => {
   .action-buttons { gap: 18px; margin-top: 24px; }
 
   .rvm-footer { padding: 18px 32px; font-size: 16px; }
+}
+
+/* Receipt recovery remains usable with touch, keyboard and reduced motion. */
+.action-buttons { flex-wrap: wrap; gap: 12px; }
+.action-buttons button, .ctrl-btn { min-height: 44px; min-width: 44px; }
+.action-buttons button:focus-visible, .ctrl-btn:focus-visible { outline: 3px solid var(--text-primary); outline-offset: 4px; }
+.action-buttons button:disabled { opacity: .6; cursor: wait; }
+.action-buttons button:active { opacity: .8; }
+.action-buttons button { color: var(--text-primary); background: var(--bg-card); border: 2px solid currentColor; }
+.step-content { max-width: 100%; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 </style>

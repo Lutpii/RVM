@@ -60,7 +60,7 @@ class DemoDataGeneratorTest extends TestCase
         $this->assertDatabaseCount('composter_deposits', 0);
     }
 
-    public function test_generate_credits_booth_user_and_purge_reverses_unspent_simulated_points(): void
+    public function test_generate_platform_stats_and_purge_preserve_booth_user_balance(): void
     {
         config(['platform.enabled' => true, 'platform.booth_email' => $this->realUser->email]);
         $generator = app(DemoDataGenerator::class);
@@ -71,8 +71,8 @@ class DemoDataGeneratorTest extends TestCase
         $this->assertDatabaseHas('rvm_machines', ['machine_code' => 'CPS-PEKAN', 'machine_type' => 'composter', 'is_demo' => true]);
         $this->assertDatabaseHas('rvm_machines', ['machine_code' => 'CMP-DSME', 'machine_type' => 'compactor', 'is_demo' => true]);
         $points = (int) PointsHistory::where('user_id', $this->realUser->id)->whereNotNull('source')->sum('points_change');
-        $this->assertGreaterThan(0, $points);
-        $this->assertSame(25 + $points, $this->realUser->fresh()->total_points);
+        $this->assertSame(0, $points);
+        $this->assertSame(25, $this->realUser->fresh()->total_points);
         $before = DB::table('compactor_batches')->count();
         $this->assertGreaterThan(0, $before);
         $this->assertGreaterThan(0, DB::table('composter_deposits')->count());

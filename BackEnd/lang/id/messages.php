@@ -16,6 +16,7 @@ return [
 
     // AuthController
     'register_success'          => 'Pendaftaran berhasil.',
+    'email_already_registered' => 'Email ini sudah terdaftar. Silakan masuk.',
     'register_success_otp_sent' => 'Pendaftaran berhasil. Kode OTP telah dikirim untuk verifikasi.',
     'too_many_login_attempts'   => 'Terlalu banyak percobaan masuk. Coba lagi dalam :seconds detik.',
     'invalid_credentials'       => 'Email atau kata sandi salah.',
@@ -34,11 +35,13 @@ return [
     'invalid_request'           => 'Permintaan tidak valid.',
     'oauth_code_expired'        => 'Tautan masuk ini sudah kedaluwarsa atau sudah pernah dipakai.',
     'logout_success'            => 'Berhasil keluar.',
+    'logout_all_success' => 'Berhasil keluar dari semua perangkat.',
     'session_expired_idle'      => 'Sesi berakhir karena tidak ada aktivitas.',
 
     // UserController
     'current_password_incorrect' => 'Kata sandi saat ini salah.',
-    'password_updated'           => 'Kata sandi berhasil diperbarui.',
+    'password_same_as_current' => 'Pilih kata sandi baru yang berbeda dari kata sandi saat ini.',
+    'password_updated'           => 'Kata sandi diperbarui. Perangkat lain sudah dikeluarkan.',
     'account_deleted'            => 'Akun berhasil dihapus.',
 
     // SessionController
@@ -65,7 +68,18 @@ return [
     'item_received'         => 'Barang diterima. Menjalankan konveyor...',
     'conveyor_running'      => 'Konveyor berjalan. Memindahkan barang ke area pemindaian...',
     'image_captured'        => 'Gambar berhasil diambil.',
+    'machine_key_required'  => 'Kios ini tidak diizinkan untuk mesin ini. Silakan gunakan kios mesin atau minta bantuan petugas.',
+    'image_upload_not_allowed' => 'Unggah gambar tidak diizinkan untuk sesi ini. Silakan gunakan kamera mesin.',
+    'session_not_active'    => 'Sesi ini telah berakhir. Mulai sesi baru untuk mengambil gambar barang lain.',
     'item_classified'       => 'Barang berhasil dikenali.',
+    'item_quoted'           => 'Poin barang telah dihitung. Selesaikan penyetoran untuk mengonfirmasi hasilnya.',
+    'ai_unavailable'        => 'Barang tidak dapat diverifikasi. Ambil kembali barang dan minta bantuan petugas.',
+    'not_recognised'        => 'Barang tidak dikenali. Ambil kembali barang dan coba barang lain.',
+    'not_supported'         => 'Mesin ini tidak menerima bahan ini. Ambil kembali barang dan gunakan tempat daur ulang yang sesuai.',
+    'item_not_found'        => 'Barang ini bukan milik sesi ini. Ambil gambar barang kembali di kios ini.',
+    'item_state_conflict'   => 'Barang ini tidak dapat dilanjutkan pada langkah ini. Periksa hasilnya atau minta bantuan petugas.',
+    'deposit_already_started' => 'Deposit untuk barang ini sudah dimulai. Periksa hasilnya atau minta bantuan petugas; jangan depositkan barang ini lagi.',
+    'deposit_needs_check' => 'Hasil deposit belum dapat dipastikan. Minta petugas memeriksa mesin sebelum melanjutkan; jangan depositkan barang ini lagi.',
     'points_earned_message' => 'Anda mendapatkan :points poin!',
     'no_pending_item'       => 'Belum ada barang yang ditimbang untuk sesi ini. Silakan timbang barang terlebih dahulu.',
     'transaction_completed' => 'Transaksi berhasil diselesaikan!',
@@ -108,6 +122,7 @@ return [
     'voucher_not_found' => 'Voucher tidak ditemukan.',
     'machine_has_history' => 'Mesin ini punya riwayat daur ulang, jadi tidak bisa dihapus. Ubah statusnya menjadi Tidak Aktif.',
     'maps_link_invalid' => 'Lokasi tidak bisa dibaca dari link ini. Tempel link Google Maps (Bagikan, Salin link).',
+    'cash_out_saved_account_limit' => 'Anda dapat menyimpan hingga lima tujuan.',
     'cash_out_received' => 'Permintaan penarikan tunai diterima.',
     'cash_out_closed' => 'Penarikan tunai belum tersedia.',
     'cash_out_active_exists' => 'Anda sudah memiliki penarikan tunai yang menunggu transfer atau sedang ditransfer.',
@@ -124,4 +139,10 @@ return [
     'cash_out_holds_claims' => 'Admin ini masih memproses transfer penarikan tunai. Tandai Dibayar atau lepaskan dulu.',
     'cash_out_refund' => ':points poin dikembalikan setelah permintaan penarikan tunai ditolak.',
     'account_delete_own_account_only' => 'Penghapusan akun hanya tersedia dari akun Anda sendiri, bukan dari kiosk bersama.',
+    'session_limit_reached' => 'Batas sesi tercapai. Item ini menambah 0 poin. Mulai sesi baru untuk melanjutkan.',
+    'item_simulated' => 'Simulasi, tidak ditambahkan ke saldo Anda. Gunakan mesin nyata untuk memperoleh poin.',
+    'deposit_pending' => 'Deposit masih berjalan. Tunggu, lalu periksa item ini lagi; jangan masukkan ulang item.',
+    'item_deposit_required' => 'Item ini belum memiliki deposit terverifikasi. Periksa koneksi mesin dan selesaikan deposit sebelum memeriksa lagi.',
+    'qr_mismatch' => 'QR ini tidak cocok dengan akun atau mesin Anda, atau telah kedaluwarsa. Pindai QR baru di mesin ini.',
+    'kiosk_machine_mismatch' => 'Login kiosk ini milik mesin atau sesi lain. Kembali ke kiosk dan pindai QR baru.',
 ];

@@ -3,6 +3,9 @@
 // until the admin transfers it (cashOutLocales.test.js checks this).
 
 const en = {
+  discardDraft: "Discard the unsaved number?", keepEditing: "Keep editing", discard: "Discard", belowMinimum: "You need {points} more points before you can cash out.",
+  receipt: {"title": "Cash-out details", "requested": "Requested", "amount": "Amount", "points": "Points", "destination": "Destination", "reference": "Reference", "copy": "Copy", "copied": "Copied", "requestedAt": "Requested at", "paidAt": "Paid at", "dueBy": "Expected by {date}", "reason": "Reason", "close": "Close cash-out details", "skipped": "Not needed"},
+  slowHint: 'Still working. the server may be waking up (up to a minute).',
   ownAccountOnly: 'Cash out from your own account, not a kiosk session.',
   notice: {
     paidTitle: 'Money sent',
@@ -128,6 +131,9 @@ const en = {
 }
 
 const my = {
+  discardDraft: "Buang nombor yang belum disimpan?", keepEditing: "Teruskan mengedit", discard: "Buang", belowMinimum: "Anda memerlukan {points} mata lagi sebelum boleh menunaikan.",
+  receipt: {"title": "Butiran tunai", "requested": "Diminta", "amount": "Amaun", "points": "Mata", "destination": "Destinasi", "reference": "Rujukan", "copy": "Salin", "copied": "Disalin", "requestedAt": "Diminta pada", "paidAt": "Dibayar pada", "dueBy": "Dijangka sebelum {date}", "reason": "Sebab", "close": "Tutup butiran tunai", "skipped": "Tidak diperlukan"},
+  slowHint: 'Masih diproses. pelayan mungkin sedang dihidupkan (sehingga seminit).',
   ownAccountOnly: 'Tunaikan daripada akaun anda sendiri, bukan sesi kiosk.',
   notice: {
     paidTitle: 'Wang telah dihantar',
@@ -253,6 +259,9 @@ const my = {
 }
 
 const id = {
+  discardDraft: "Buang nomor yang belum disimpan?", keepEditing: "Lanjut mengedit", discard: "Buang", belowMinimum: "Anda memerlukan {points} poin lagi sebelum dapat mencairkan.",
+  receipt: {"title": "Detail pencairan", "requested": "Diminta", "amount": "Jumlah", "points": "Poin", "destination": "Tujuan", "reference": "Referensi", "copy": "Salin", "copied": "Disalin", "requestedAt": "Diminta pada", "paidAt": "Dibayar pada", "dueBy": "Diperkirakan sebelum {date}", "reason": "Alasan", "close": "Tutup detail pencairan", "skipped": "Tidak diperlukan"},
+  slowHint: 'Masih diproses. server mungkin sedang aktif kembali (hingga satu menit).',
   ownAccountOnly: 'Cairkan dari akun Anda sendiri, bukan sesi kios.',
   notice: {
     paidTitle: 'Uang sudah dikirim',

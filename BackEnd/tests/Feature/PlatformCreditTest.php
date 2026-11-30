@@ -29,15 +29,11 @@ class PlatformCreditTest extends TestCase
 
         // Initial Compactor amounts snapshot the current Ultra RVM rewards.
         $this->assertSame(62, $batch->points_earned);
-        $this->assertSame(100 + $batch->points_earned, $user->fresh()->total_points);
+        $this->assertSame(100, $user->fresh()->total_points);
         $this->assertSame('0.976', $batch->carbon_kg);
         $this->assertTrue($batch->is_demo);
-        $history = PointsHistory::where('user_id', $user->id)->sole();
-        $this->assertSame('earned', $history->type);
-        $this->assertSame('compactor', $history->source);
-        $this->assertSame($batch->id, $history->source_id);
-        $this->assertSame(100 + $batch->points_earned, $history->balance_after);
-        $this->assertTrue($history->created_at->equalTo($at));
+        $this->assertDatabaseCount('points_history', 0);
+        $this->assertTrue($batch->created_at->equalTo($at));
     }
 
     public function test_compactor_batch_uses_compactor_points_not_ultra_rvm(): void
@@ -52,7 +48,7 @@ class PlatformCreditTest extends TestCase
         $this->assertSame(6, $service->creditCompactorBatch($user, $machine, 3, 0, 2)->points_earned);
         app(RewardConfigService::class)->save(['plastic' => 30, 'aluminum' => 40]);
         $this->assertSame(28, $service->creditCompactorBatch($user, $machine, 3, 2, 5)->points_earned);
-        $this->assertSame(134, $user->fresh()->total_points);
+        $this->assertSame(100, $user->fresh()->total_points);
     }
 
     public function test_compactor_zero_points_do_not_use_the_ultra_random_fallback(): void
@@ -63,10 +59,10 @@ class PlatformCreditTest extends TestCase
         ]);
         $batch = app(PlatformCreditService::class)->creditCompactorBatch($this->user(), $this->machine('compactor'), 3, 2, 7);
         $this->assertSame(0, $batch->points_earned);
-        $this->assertDatabaseHas('points_history', ['source' => 'compactor', 'source_id' => $batch->id, 'points_change' => 0]);
+        $this->assertDatabaseCount('points_history', 0);
     }
 
-    public function test_composter_deposit_uses_settings_and_an_up_to_date_balance(): void
+    public function test_composter_deposit_preserves_stats_and_existing_balance(): void
     {
         Storage::fake('local');
         app(PlatformSettingsService::class)->save([
@@ -82,14 +78,25 @@ class PlatformCreditTest extends TestCase
         $this->assertSame(25, $deposit->points_earned);
         $this->assertSame('1.100', $deposit->carbon_kg);
         $this->assertTrue($deposit->is_demo);
-        $this->assertSame(135, $user->fresh()->total_points);
-        $this->assertDatabaseHas('points_history', [
-            'user_id' => $user->id,
-            'source' => 'composter',
-            'source_id' => $deposit->id,
-            'points_change' => 25,
-            'balance_after' => 135,
-        ]);
+        $this->assertSame(110, $user->fresh()->total_points);
+        $this->assertDatabaseCount('points_history', 0);
+    }
+
+    public function test_platform_simulation_adds_no_spendable_points(): void
+    {
+        $user = $this->user();
+        $history = PointsHistory::create(['user_id' => $user->id, 'type' => 'earned',
+            'points_change' => 100, 'balance_after' => 100, 'description' => 'Historical simulation']);
+        $service = app(PlatformCreditService::class);
+        $batch = $service->creditCompactorBatch($user, $this->machine('compactor'), 3, 2, 1);
+        $deposit = $service->creditComposterDeposit($user, $this->machine('composter'), 2.5);
+        $this->assertTrue($batch->is_demo);
+        $this->assertTrue($deposit->is_demo);
+        $this->assertGreaterThan(0, $batch->points_earned);
+        $this->assertGreaterThan(0, $deposit->points_earned);
+        $this->assertSame(100, $user->fresh()->total_points);
+        $this->assertSame([$history->id], PointsHistory::pluck('id')->all());
+        $this->assertSame(100, $history->fresh()->points_change);
     }
 
     public function test_wrong_machine_type_is_rejected(): void

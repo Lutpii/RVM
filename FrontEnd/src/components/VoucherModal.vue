@@ -1,8 +1,9 @@
 <!-- FrontEnd/src/components/VoucherModal.vue -->
 <template>
+ <Teleport to="body">
   <div class="modal-overlay" @click.self="$emit('close')">
-    <div class="voucher-modal">
-      <h3 class="voucher-title">{{ fresh ? $t('rewards.voucherReady') : rewardName }}</h3>
+    <div ref="sheet" class="voucher-modal" role="dialog" aria-modal="true" aria-labelledby="voucher-modal-title" @keydown="onKey">
+      <h3 id="voucher-modal-title" class="voucher-title">{{ fresh ? $t('rewards.voucherReady') : rewardName }}</h3>
       <p v-if="fresh" class="voucher-reward">{{ rewardName }}</p>
 
       <div :class="['qr-box', { used: isUsed }]">
@@ -16,17 +17,18 @@
       <p v-if="saveError" class="save-error">{{ saveError }}</p>
 
       <div class="voucher-actions">
-        <button class="cancel-btn" @click="$emit('close')">{{ $t('rewards.close') }}</button>
-        <button class="save-btn" :disabled="!qrDataUrl || saving" @click="saveImage">
+        <button ref="closeBtn" type="button" class="cancel-btn" @click="$emit('close')">{{ $t('rewards.close') }}</button>
+        <button type="button" class="save-btn" :disabled="!qrDataUrl || saving" @click="saveImage">
           <PhDownloadSimple weight="bold" aria-hidden="true" /> {{ $t('rewards.saveImage') }}
         </button>
       </div>
     </div>
   </div>
+ </Teleport>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PhDownloadSimple } from '@phosphor-icons/vue'
 import { voucherQrDataUrl, voucherImageDataUrl } from '@/utils/voucher'
@@ -37,7 +39,18 @@ const props = defineProps({
   // true right after redeeming: headline "your voucher is ready" instead of the reward name
   fresh: { type: Boolean, default: false },
 })
-defineEmits(['close'])
+const emit = defineEmits(['close'])
+const closeBtn = ref(null)
+const sheet = ref(null)
+let returnFocus
+function onKey(event) {
+ if(event.key==='Escape'){event.preventDefault();emit('close')}
+ if(event.key!=='Tab')return
+ const buttons=[...sheet.value.querySelectorAll('button:not(:disabled)')],first=buttons[0],last=buttons[buttons.length-1]
+ if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}
+ else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}
+}
+onBeforeUnmount(()=>returnFocus?.focus?.())
 
 const { t, locale } = useI18n()
 const rewardName = computed(() => rewardText(props.voucher, 'reward_name', locale.value))
@@ -77,6 +90,9 @@ async function saveImage() {
 }
 
 onMounted(async () => {
+  returnFocus = document.activeElement
+  await nextTick()
+  closeBtn.value?.focus()
   qrDataUrl.value = await voucherQrDataUrl(props.voucher.voucher_code)
 })
 </script>
@@ -84,7 +100,7 @@ onMounted(async () => {
 <style scoped>
 .modal-overlay {
   position: fixed; inset: 0; background: rgba(0,0,0,0.5);
-  display: flex; align-items: center; justify-content: center; z-index: 210; padding: 16px;
+  display: flex; align-items: center; justify-content: center; z-index: 1200; padding: 16px;
 }
 .voucher-modal {
   background: var(--bg-card); border-radius: var(--radius); max-width: 360px; width: 100%;
@@ -108,6 +124,9 @@ onMounted(async () => {
 .voucher-date { font-size: 12px; color: var(--text-muted); margin: 0; }
 .save-error { color: var(--accent-red); font-weight: 600; font-size: 13px; margin: 4px 0 0; }
 .voucher-actions { display: flex; gap: 8px; justify-content: center; margin-top: 12px; width: 100%; }
+.cancel-btn, .save-btn { min-height:44px; min-width:44px; }
+.cancel-btn:focus-visible, .save-btn:focus-visible { outline:2px solid var(--text-primary); outline-offset:2px; }
+@media(prefers-reduced-motion:reduce) { .spinner-sm { animation:none; } }
 .cancel-btn {
   padding: 8px 14px; border-radius: 8px; font-size: 13px; background: var(--bg-hover);
   color: var(--text-primary); border: 1px solid var(--border); cursor: pointer;

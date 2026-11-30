@@ -7,3 +7,7 @@ export function passwordChangeErrorKey({ newPw, confirm }) {
   if ((newPw || '').length < PASSWORD_MIN_LENGTH) return 'settings.pwTooShort'
   return null
 }
+
+export function passwordChecklist({current='',newPw='',confirm=''}) {
+ return {length:newPw.length>=PASSWORD_MIN_LENGTH,different:!!newPw&&newPw!==current,matches:!!confirm&&newPw===confirm}
+}

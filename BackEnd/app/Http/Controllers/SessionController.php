@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\RecyclingSession;
+use App\Models\QrSession;
 use App\Models\RvmMachine;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -28,9 +29,17 @@ class SessionController extends Controller
             return response()->json(['success' => false, 'message' => __('messages.machine_not_active')], 400);
         }
 
-        return DB::transaction(function () use ($userId, $machine): JsonResponse {
+        return DB::transaction(function () use ($userId, $machine, $request): JsonResponse {
             // Serialize session starts even when the user has no session row yet.
             $user = User::query()->lockForUpdate()->findOrFail($userId);
+            $qr = QrSession::where('qr_token', $request->qr_token)
+                ->where('scanned_by', $user->id)->where('machine_id', $machine->id)
+                ->where('status', 'scanned')->where('expires_at', '>', now())
+                ->lockForUpdate()->first();
+            if (!$qr) {
+                return response()->json(['success' => false, 'code' => 'qr_mismatch',
+                    'message' => __('messages.qr_mismatch')], 403);
+            }
             $existing = RecyclingSession::where('user_id', $user->id)
                 ->where('status', 'active')->lockForUpdate()->first();
 
@@ -90,16 +99,6 @@ class SessionController extends Controller
         ]);
     }
 
-    // Close an active session: totals recalculated from its saved transactions.
-    private function closeSession(RecyclingSession $session, User $user): void
-    {
-        // Balance is already maintained per item by complete()/reject();
-        // never overwrite users.total_points here (it may include redemptions).
-        $session->refreshTotalsFromTransactions((int) $user->total_points);
-        $session->update(['status' => 'completed', 'ended_at' => Carbon::now()]);
-        $session->endKioskToken();
-    }
-
     // Lightweight poll: lets the kiosk notice the phone ended the session.
     public function status(Request $request, string $sessionCode): JsonResponse
     {
@@ -121,25 +120,35 @@ class SessionController extends Controller
     // End session
     public function end(Request $request, string $sessionCode): JsonResponse
     {
-        $session = RecyclingSession::with('transactions')
-            ->where('session_code', $sessionCode)
-            ->where('user_id', $request->user()->id)
-            ->where('status', 'active')
-            ->first();
+        return DB::transaction(function () use ($request, $sessionCode) {
+            // Same order as ItemCreditService, with current reads after lock waits.
+            $user = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            $session = RecyclingSession::query()
+                ->where('session_code', $sessionCode)
+                ->where('user_id', $user->id)
+                ->where('status', 'active')
+                ->lockForUpdate()->first();
 
-        if (!$session) {
-            return response()->json(['success' => false, 'message' => __('messages.active_session_not_found')], 404);
-        }
+            if (!$session) {
+                return response()->json(['success' => false, 'message' => __('messages.active_session_not_found')], 404);
+            }
 
-        $user = $request->user()->fresh();
+            $txns = $session->transactions()->lockForUpdate()->get();
+            $session->update([
+                'end_points' => (int) $user->total_points,
+                'points_earned' => $txns->where('is_valid', true)->sum('points_earned')
+                    - $txns->where('is_valid', false)->sum('points_deducted'),
+                'total_items' => $txns->where('is_valid', true)->count(),
+                'status' => 'completed', 'ended_at' => Carbon::now(),
+            ]);
+            $session->endKioskToken();
 
-        $this->closeSession($session, $user);
-
-        return response()->json([
-            'success' => true,
-            'message' => __('messages.session_ended'),
-            'session' => $this->formatSession($session->fresh(), $user->fresh(), $session->machine),
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => __('messages.session_ended'),
+                'session' => $this->formatSession($session, $user, $session->machine),
+            ]);
+        }, 3);
     }
 
     // Session summary

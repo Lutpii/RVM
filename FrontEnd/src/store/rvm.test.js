@@ -70,23 +70,34 @@ describe('rvm store hardware profile', () => {
     getHardwareState.mockResolvedValue({ profile: '2bin' })
     const rvm = useRvmStore()
     rvm.isGuest = true
+    rvm.guestSessionIsReal = true
+    rvm.session = { session_code: 'G-8' }
+    rvm.currentItem = { item_id: 81 }
     await rvm.detectHardwareProfile()
-    await rvm.processStep('complete', { ai_detected_type: 'plastic' })
+    await rvm.processStep('complete')
     expect(api.post).not.toHaveBeenCalledWith('/hardware/sort', expect.anything())
+    expect(api.post).toHaveBeenCalledWith('/hardware/session/complete', { session_code: 'G-8', item_id: 81 })
   })
 
-  it('marks the client-side fallback classification as a mock', async () => {
+  it('propagates a guest classification error without inventing a mock result', async () => {
     api.post.mockRejectedValueOnce(new Error('network down'))
     const rvm = useRvmStore()
     rvm.isGuest = true
-    const res = await rvm.processStep('classify', { image_path: 'captures/a.jpg' })
-    expect(res.mock).toBe(true)
+    rvm.guestSessionIsReal = true
+    rvm.session = { session_code: 'G-8' }
+    rvm.currentItem = { item_id: 81 }
+    await expect(rvm.processStep('classify')).rejects.toThrow('network down')
+    expect(rvm.localSummary.transactions).toEqual([])
   })
 
-  it('still sorts for guests on the 4-bin machine', async () => {
+  it('legacy guests complete their stored item and leave sorting to the server', async () => {
     const rvm = useRvmStore()
     rvm.isGuest = true
-    await rvm.processStep('complete', { ai_detected_type: 'plastic' })
-    expect(api.post).toHaveBeenCalledWith('/hardware/sort', { material: 'plastic' })
+    rvm.guestSessionIsReal = true
+    rvm.session = { session_code: 'G-8' }
+    rvm.currentItem = { item_id: 81 }
+    await rvm.processStep('complete')
+    expect(api.post).toHaveBeenCalledWith('/hardware/session/complete', { session_code: 'G-8', item_id: 81 })
+    expect(api.post).not.toHaveBeenCalledWith('/hardware/sort', expect.anything())
   })
 })

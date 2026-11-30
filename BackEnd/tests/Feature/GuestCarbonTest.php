@@ -3,10 +3,28 @@
 namespace Tests\Feature;
 
 use App\Services\AiService;
+use App\Models\RecyclingSession;
+use App\Models\RvmMachine;
+use App\Models\SessionItem;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class GuestCarbonTest extends TestCase
 {
+    use RefreshDatabase;
+
+    private function guestItem(): array
+    {
+        config(['rvm.machine_auth_enforce' => false]);
+        $machine = RvmMachine::create(['machine_code' => uniqid('CARBON-'), 'name' => 'Guest carbon', 'is_demo' => true]);
+        $session = RecyclingSession::create(['session_code' => uniqid('CARBON-'), 'machine_id' => $machine->id,
+            'user_id' => User::guest()->id, 'status' => 'active', 'started_at' => now()]);
+        $item = $session->items()->create(['machine_id' => $machine->id, 'user_id' => $session->user_id,
+            'status' => SessionItem::CAPTURED]);
+        return ['session_code' => $session->session_code, 'item_id' => $item->id];
+    }
+
     public function test_hardware_classify_includes_carbon_saved_for_the_detected_material(): void
     {
         $this->mock(AiService::class, function ($mock) {
@@ -17,7 +35,7 @@ class GuestCarbonTest extends TestCase
             ]);
         });
 
-        $response = $this->postJson('/api/hardware/classify', [])->assertOk();
+        $response = $this->postJson('/api/hardware/classify', $this->guestItem())->assertOk();
 
         $response->assertJson([
             'success' => true,
@@ -36,7 +54,7 @@ class GuestCarbonTest extends TestCase
             ]);
         });
 
-        $response = $this->postJson('/api/hardware/classify', [])->assertOk();
+        $response = $this->postJson('/api/hardware/classify', $this->guestItem())->assertOk();
 
         $response->assertJson([
             'success' => true,

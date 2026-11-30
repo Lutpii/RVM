@@ -6,7 +6,7 @@
       <div class="header-badges">
         <div class="badge">
           <span class="badge-label">{{ $t('session.totalPoints') }}</span>
-          <span class="badge-value">{{ finalPoints }}</span>
+          <span class="badge-value">{{ finalPoints ?? '—' }}</span>
         </div>
         <div class="badge">
           <span class="badge-label">{{ $t('session.carbonSavedLabel') }}</span>
@@ -63,12 +63,16 @@
           </div>
           <div class="summary-row">
             <span class="row-label">{{ $t('summary.endPoints') }}</span>
-            <span class="row-value">{{ summary.end_points || finalPoints }}</span>
+            <span class="row-value">{{ summary.end_points ?? '—' }}</span>
           </div>
         </template>
         <div class="summary-row highlight">
           <span class="row-label">{{ rvm.isGuest ? $t('summary.pointsDonatedLabel') : $t('summary.pointsEarned') }}</span>
           <span class="row-value earned">+{{ earnedPoints }}</span>
+        </div>
+        <div v-if="hasSimulatedReceipt" class="simulation-receipt" role="status" aria-atomic="true">
+          <PhFlask aria-hidden="true" />
+          <span>{{ simulatedPoints }} — {{ $t('receipt.simulated') }}</span>
         </div>
         <div class="summary-row highlight">
           <span class="row-label"><PhGlobe class="carbon-icon" weight="regular" /> {{ $t('summary.carbonSaved') }}</span>
@@ -126,7 +130,7 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/store/auth'
 import { useRvmStore } from '@/store/rvm'
 import { setKioskToken } from '@/services/api'
-import { PhRecycle, PhGlobe } from '@phosphor-icons/vue'
+import { PhRecycle, PhGlobe, PhFlask } from '@phosphor-icons/vue'
 import { materialIconSvg } from '@/utils/materialIcons'
 import { transactionPoints } from '@/utils/transactionPoints'
 import { kioskBase, isDemoKioskPath } from '@/utils/kioskBase'
@@ -142,8 +146,11 @@ const { t } = useI18n()
 const summary = ref(null)
 const isDemo = computed(() => isDemoKioskPath(route))
 const demoCounts = computed(() => itemCounts(summary.value?.transactions))
-const finalPoints = computed(() => summary.value?.end_points ?? 0)
+const finalPoints = computed(() => summary.value?.end_points ?? null)
 const earnedPoints = computed(() => summary.value?.points_earned ?? 0)
+const simulatedReceipts = computed(() => rvm.localSummary.transactions.filter(t => t.code === 'item_simulated'))
+const hasSimulatedReceipt = computed(() => simulatedReceipts.value.length > 0)
+const simulatedPoints = computed(() => simulatedReceipts.value.reduce((sum, t) => sum + (t.simulated_points ?? 0), 0))
 
 
 watch(summary, (val) => {
@@ -217,7 +224,8 @@ onMounted(async () => {
   }
 
   const local = rvm.localSummary
-  const computedEnd = local.start_points + local.points_earned
+  // Only a server balance may fill a missing summary response, including 0.
+  const lastServerBalance = rvm.session?.current_points ?? rvm.session?.end_points ?? null
 
   // Guest mode: build summary from local data, no API call
   if (rvm.isGuest) {
@@ -240,16 +248,16 @@ onMounted(async () => {
     try {
       const data = await rvm.getSummary()
       const apiSummary = data?.summary
-      const transactions = apiSummary?.transactions?.length ? apiSummary.transactions : local.transactions
+      const transactions = apiSummary?.transactions ?? local.transactions
       const { total_items, points_earned, carbon_saved } = computeFromTransactions(transactions)
       summary.value = {
         user_name:    apiSummary?.user_name || auth.user?.name || t('summary.defaultUserName'),
         session_code: apiSummary?.session_code || rvm.session?.session_code,
         start_points: apiSummary?.start_points ?? local.start_points,
-        end_points:   apiSummary?.end_points ?? computedEnd,
-        points_earned,
+        end_points:   apiSummary?.end_points ?? lastServerBalance,
+        points_earned: apiSummary?.points_earned ?? points_earned,
         carbon_saved,
-        total_items,
+        total_items: apiSummary?.total_items ?? total_items,
         transactions,
       }
     } catch {
@@ -259,7 +267,7 @@ onMounted(async () => {
         user_name:    auth.user?.name || t('summary.defaultUserName'),
         session_code: rvm.session?.session_code,
         start_points: rvm.session?.start_points ?? local.start_points,
-        end_points:   rvm.session?.end_points ?? computedEnd,
+        end_points:   lastServerBalance,
         points_earned,
         carbon_saved,
         total_items,
@@ -273,7 +281,7 @@ onMounted(async () => {
       user_name:    auth.user?.name || t('summary.defaultUserName'),
       session_code: 'LOCAL-' + Date.now().toString(36).toUpperCase(),
       start_points: local.start_points,
-      end_points:   computedEnd,
+      end_points:   lastServerBalance,
       points_earned,
       carbon_saved,
       total_items,
@@ -284,6 +292,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.simulation-receipt { display: flex; align-items: center; gap: 12px; padding: 16px; border: 2px dashed currentColor; color: var(--text-primary); background: var(--bg-card); overflow-wrap: anywhere; line-height: 1.5; }
+.simulation-receipt svg { width: 24px; height: 24px; flex-shrink: 0; }
 .summary-page {
   min-height: 100vh;
   display: flex;

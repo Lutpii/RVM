@@ -1,6 +1,6 @@
 <template>
   <div class="picker">
-    <button type="button" class="back-btn" @click="$emit('back')">
+    <button ref="backBtn" type="button" class="back-btn" :disabled="busy" @click="back">
       <PhCaretLeft :size="18" weight="bold" aria-hidden="true" /> {{ $t('cashOut.add.back') }}
     </button>
     <h3 class="title">{{ $t('cashOut.add.title') }}</h3>
@@ -49,14 +49,14 @@
             <p class="group">{{ $t('cashOut.add.popular') }}</p>
             <button v-for="b in popularBanks" :key="'p-' + b.key" type="button" role="option" :aria-selected="bankKey === b.key"
               :class="['bank', { on: bankKey === b.key }]" @click="bankKey = b.key">
-              <PhBank :size="18" aria-hidden="true" /> <span>{{ b.name }}</span>
+              <ProviderLogo type="bank" :provider="b.name" :bank-code="b.key" :size="32" /> <span>{{ b.name }}</span>
               <PhCheck v-if="bankKey === b.key" :size="18" weight="bold" class="bank-check" aria-hidden="true" />
             </button>
             <p class="group">{{ $t('cashOut.add.allBanks') }}</p>
           </template>
           <button v-for="b in filteredBanks" :key="b.key" type="button" role="option" :aria-selected="bankKey === b.key"
             :class="['bank', { on: bankKey === b.key }]" @click="bankKey = b.key">
-            <PhBank :size="18" aria-hidden="true" /> <span>{{ b.name }}</span>
+            <ProviderLogo type="bank" :provider="b.name" :bank-code="b.key" :size="32" /> <span>{{ b.name }}</span>
             <PhCheck v-if="bankKey === b.key" :size="18" weight="bold" class="bank-check" aria-hidden="true" />
           </button>
           <p v-if="!filteredBanks.length" class="empty">{{ $t('cashOut.add.noBank', { q: query.trim() }) }}</p>
@@ -75,18 +75,29 @@
       </p>
     </template>
 
-    <label :class="['save', { disabled: full }]">
+    <label v-if="!alwaysSave" :class="['save', { disabled: full }]">
       <input v-model="save" type="checkbox" :disabled="full" />
       <span>{{ $t('cashOut.add.save') }}</span>
     </label>
     <p v-if="full" class="help">{{ $t('cashOut.add.saveFull') }}</p>
 
-    <button type="button" class="primary" @click="submit">{{ $t('cashOut.add.use') }}</button>
+    <button type="button" class="primary" :disabled="busy || (alwaysSave && full)" @click="submit">{{ busy ? $t('cashOut.confirm.busy') : $t('cashOut.add.use') }}</button>
+    <div v-if="confirmDiscard" class="overlay" @click.self="keepEditing">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="co-discard-title" @keydown.esc="keepEditing">
+        <h3 id="co-discard-title" class="sheet-title">{{ $t('cashOut.discardDraft') }}</h3>
+        <div class="actions">
+          <button ref="keepBtn" type="button" class="secondary" @click="keepEditing">{{ $t('cashOut.keepEditing') }}</button>
+          <button type="button" class="danger" data-discard @click="discard">{{ $t('cashOut.discard') }}</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
+import { useI18n } from 'vue-i18n'
+import {loadCashOutDraft,saveCashOutDraft} from '@/utils/cashOutDraft'
 import { PhBank, PhCaretLeft, PhCheck, PhCheckCircle, PhMagnifyingGlass, PhWallet, PhWarningCircle } from '@phosphor-icons/vue'
 import { normalizeBankAccount, normalizeMobile } from '@/utils/payout'
 import { EWALLET_SHORT } from './providers'
@@ -95,21 +106,51 @@ import ProviderLogo from './ProviderLogo.vue'
 const props = defineProps({
   ewallets: { type: Array, required: true },
   banks: { type: Array, required: true },
+  alwaysSave: {type:Boolean,default:false},
+  busy: {type:Boolean,default:false},
+  draftUserId: { type: [Number, String], default: null },
   savedCount: { type: Number, default: 0 },
 })
 const emit = defineEmits(['use', 'back'])
 
-const type = ref('ewallet')
-const provider = ref(props.ewallets[0] || '')
-const mobile = ref('')
-const query = ref('')
-const bankKey = ref('')
-const account = ref('')
+const {t} = useI18n()
+const draft = loadCashOutDraft(props.draftUserId).picker || {}
+const type = ref(draft.type || 'ewallet')
+const provider = ref(draft.provider || props.ewallets[0] || '')
+const mobile = ref(draft.mobile || '')
+const query = ref(draft.query || '')
+const bankKey = ref(draft.bankKey || '')
+const account = ref(draft.account || '')
 const full = computed(() => props.savedCount >= 5)
-const save = ref(!full.value)
+const save = ref(draft.save ?? !full.value)
 const touched = ref(false)
 const submitted = ref(false)
 const showErrors = computed(() => submitted.value || touched.value)
+
+watch([type,provider,mobile,query,bankKey,account,save], () => {
+  saveCashOutDraft(props.draftUserId,{picker:{type:type.value,provider:provider.value,mobile:mobile.value,query:query.value,bankKey:bankKey.value,account:account.value,save:save.value}})
+}, {flush:'sync'})
+// Unsaved input: ask in an in-app sheet (consistent with the rest of cash-out), not a browser dialog.
+const confirmDiscard = ref(false)
+const keepBtn = ref(null)
+const backBtn = ref(null)
+async function back() {
+  if (mobile.value.trim() || account.value.trim()) {
+    confirmDiscard.value = true
+    await nextTick(); keepBtn.value?.focus()
+    return
+  }
+  discard()
+}
+async function keepEditing() {
+  confirmDiscard.value = false
+  await nextTick(); backBtn.value?.focus()
+}
+function discard() {
+  confirmDiscard.value = false
+  saveCashOutDraft(props.draftUserId, {picker:null})
+  emit('back')
+}
 
 watch(full, (v) => { if (v) save.value = false })
 
@@ -129,15 +170,16 @@ function setType(t) {
 }
 
 function submit() {
+  if (props.busy || (props.alwaysSave && full.value)) return
   submitted.value = true
   if (type.value === 'ewallet') {
     const value = normalizeMobile(mobile.value)
     if (!provider.value || !value) return
-    emit('use', { type: 'ewallet', provider: provider.value, account: value, save: save.value && !full.value })
+    emit('use', { type: 'ewallet', provider: provider.value, account: value, save: (props.alwaysSave || save.value) && !full.value })
   } else {
     const value = normalizeBankAccount(account.value)
     if (!bankKey.value || !value) return
-    emit('use', { type: 'bank', provider: bankKey.value, account: value, save: save.value && !full.value })
+    emit('use', { type: 'bank', provider: bankKey.value, account: value, save: (props.alwaysSave || save.value) && !full.value })
   }
 }
 </script>
@@ -169,7 +211,7 @@ function submit() {
 .group { margin: 0; padding: 8px 12px 4px; font-size: 12px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); background: var(--bg-hover); }
 .bank { width: 100%; min-height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border: none; border-bottom: 1px solid var(--border); background: transparent; color: var(--text-primary); font-size: 15px; text-align: left; cursor: pointer; }
 .bank.on { background: rgba(22, 163, 74, 0.08); font-weight: 700; }
-.bank span { flex: 1; }
+.bank > span:not(.plogo) { flex: 1; }
 .bank-check { color: #16a34a; }
 .empty { margin: 0; padding: 14px 12px; font-size: 14px; color: var(--text-muted); }
 .save { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; color: var(--text-primary); cursor: pointer; }
@@ -177,4 +219,12 @@ function submit() {
 .save.disabled { color: var(--text-muted); cursor: not-allowed; }
 .primary { min-height: 48px; border: none; border-radius: 10px; background: #16a34a; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 4px; }
 .primary:focus-visible, .tile:focus-visible, .seg-btn:focus-visible, .bank:focus-visible, .back-btn:focus-visible { outline: 2px solid #16a34a; outline-offset: 2px; }
+.overlay { position: fixed; inset: 0; z-index: 1200; background: rgba(15, 23, 42, 0.45); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { width: min(480px, 100%); background: var(--bg-card); color: var(--text-primary); border-radius: 18px 18px 0 0; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); }
+.sheet-title { margin: 0 0 12px; font-size: 17px; }
+.actions { display: flex; gap: 8px; }
+.secondary, .danger { flex: 1; min-height: 48px; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; }
+.secondary { border: 1px solid var(--border); background: var(--bg-card); color: var(--text-primary); }
+.danger { border: none; background: var(--danger-button, #dc2626); color: #fff; }
+.secondary:focus-visible, .danger:focus-visible { outline: 2px solid #16a34a; outline-offset: 2px; }
 </style>

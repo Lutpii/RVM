@@ -9,6 +9,7 @@ use App\Models\ComposterDeposit;
 use App\Models\Location;
 use App\Models\RvmMachine;
 use App\Models\RecyclingSession;
+use App\Models\SessionItem;
 use App\Models\Transaction;
 use App\Models\AdminLog;
 use App\Models\PointsHistory;
@@ -640,6 +641,22 @@ class AdminController extends Controller
     }
 
     // Sessions & Transactions
+    public function sessionItems(Request $request): JsonResponse
+    {
+        $input = $request->validate([
+            'status' => 'sometimes|in:needs_check',
+            'per_page' => 'sometimes|integer|between:1,100',
+        ]);
+        app(\App\Services\DepositVerifier::class)->reconcileStale();
+        $items = SessionItem::where('status', SessionItem::NEEDS_CHECK)
+            ->select(['id', 'session_id', 'machine_id', 'user_id', 'status', 'material',
+                'deposit_job_id', 'deposit_reserved_at', 'dropped_at', 'credited_at', 'created_at', 'updated_at'])
+            ->with(['machine:id,name,machine_code', 'user:id,name'])
+            ->orderBy('created_at')->orderBy('id')->paginate((int) ($input['per_page'] ?? 20));
+
+        return response()->json(['success' => true, 'items' => $items]);
+    }
+
     public function allSessions(Request $request): JsonResponse
     {
         $sessions = $this->sessionsQuery($request)->paginate($this->resolvePerPage($request));

@@ -556,6 +556,7 @@
 
       <!-- ── SESSIONS ── -->
       <div v-if="activeTab === 'sessions'" class="tab-content">
+        <NeedsCheckItems />
         <div class="section-card">
           <div class="card-header">
             <h3 class="card-title-bar"><span class="title-sq"></span> {{ $t('adminUi.allSessions') }}</h3>
@@ -1286,6 +1287,7 @@ import { extractQrToken } from '@/utils/qrToken'
 import { materialIconSvg } from '@/utils/materialIcons'
 import AdminPagination from '@/components/admin/AdminPagination.vue'
 import CashOutTab from '@/components/admin/cashout/CashOutTab.vue'
+import NeedsCheckItems from '@/components/admin/NeedsCheckItems.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import DemoDataBadge from '@/components/DemoDataBadge.vue'
 import PlatformOverview from '@/components/admin/platform/PlatformOverview.vue'

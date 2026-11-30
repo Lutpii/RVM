@@ -85,6 +85,14 @@ class CashOutAdminTest extends TestCase
         $this->assertSame(1, AdminLog::where('target_id', $r->id)->count());
     }
 
+    // Live test 29 Nov: a bank reference typed with spaces (as shown in the Maybank app) did nothing.
+    public function test_paid_accepts_reference_with_inner_spaces(): void
+    {
+        $token = $this->claim();
+        $this->action('paid', ['claim_token' => $token, 'reference' => 'MBB 2911 0099'])->assertOk()->assertJsonPath('status', 'paid');
+        $this->assertSame('MBB 2911 0099', $this->redemption->fresh()->payout_reference);
+    }
+
     public function test_paid_requires_current_token(): void
     {
         $token = $this->claim();

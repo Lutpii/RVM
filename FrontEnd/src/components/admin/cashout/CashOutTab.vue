@@ -33,8 +33,8 @@
         </tr></thead>
         <tbody>
           <tr v-for="row in rows" :key="row.id">
-            <td>{{ row.user?.name }}</td>
-            <td><span class="prov"><ProviderLogo :type="row.destination.type" :provider="row.destination.provider" :size="20" /> {{ name(row) }}</span></td>
+            <td><div class="review-user">{{ row.user?.name }}<HighEarningTag :row="row" /></div></td>
+            <td><span class="prov"><ProviderLogo :type="row.destination.type" :provider="row.destination.provider" :bank-code="row.destination.bank_code" :size="20" /> {{ name(row) }}</span></td>
             <td class="money">RM {{ rm(row.amount_sen) }}</td>
             <td><span v-if="row.overdue && isOpen(row)" class="tag late"><PhWarning :size="13" weight="bold" aria-hidden="true" /> {{ $t('adminUi.cashOut.overdue', { time: waitingLabel(row.created_at) }) }}</span>
               <span v-else>{{ waitingLabel(row.created_at) }}</span></td>
@@ -48,7 +48,8 @@
         <li v-for="row in rows" :key="'c' + row.id">
           <button type="button" class="card" @click="openDetail(row.id)">
             <span class="card-top"><b>{{ row.user?.name }}</b><b class="money">RM {{ rm(row.amount_sen) }}</b></span>
-            <span class="prov"><ProviderLogo :type="row.destination.type" :provider="row.destination.provider" :size="20" /> {{ name(row) }}</span>
+            <HighEarningTag :row="row" />
+            <span class="prov"><ProviderLogo :type="row.destination.type" :provider="row.destination.provider" :bank-code="row.destination.bank_code" :size="20" /> {{ name(row) }}</span>
             <span class="card-bottom">
               <span v-if="row.overdue && isOpen(row)" class="tag late"><PhWarning :size="13" weight="bold" aria-hidden="true" /> {{ $t('adminUi.cashOut.overdue', { time: waitingLabel(row.created_at) }) }}</span>
               <span v-else class="muted">{{ waitingLabel(row.created_at) }}</span>
@@ -77,6 +78,7 @@ import api from '@/services/api'
 import { statusMeta, waitingLabel } from '@/utils/payout'
 import { buildAdminQuery, parseAdminQuery } from '@/utils/admin/adminTabState'
 import { overflowPage } from '@/utils/admin/paginationLabel'
+import { highEarningLabel } from '@/utils/admin/highEarning'
 import AdminPagination from '@/components/admin/AdminPagination.vue'
 import ProviderLogo from '@/components/cashout/ProviderLogo.vue'
 import { EWALLET_SHORT, rm } from '@/components/cashout/providers'
@@ -111,6 +113,14 @@ const StatusTag = (props) => {
   return h('span', { class: ['tag', flagged ? 'red' : meta.tone] }, [h(icons[flagged ? 'PhWarningCircle' : meta.icon], { size: 13, weight: 'bold', 'aria-hidden': 'true' }), ' ', label])
 }
 StatusTag.props = ['row']
+
+const HighEarningTag = (props) => {
+  const label = highEarningLabel(props.row, t)
+  return label ? h('span', { class: 'earning-tag' }, [
+    h(PhWarning, { size: 16, weight: 'bold', 'aria-hidden': 'true' }), label,
+  ]) : null
+}
+HighEarningTag.props = ['row']
 
 const name = (row) => EWALLET_SHORT[row.destination.provider] || row.destination.provider
 const isOpen = (row) => ['pending', 'processing'].includes(row.status)
@@ -155,6 +165,9 @@ onMounted(fetchRows)
 
 <style scoped>
 .cashout-tab { display: flex; flex-direction: column; gap: 14px; }
+.review-user { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+:deep(.earning-tag) { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 8px; border: 1px solid currentColor; border-radius: 8px; background: var(--bg-card); color: var(--text-primary); font-size: 13px; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+:deep(.earning-tag svg) { flex-shrink: 0; }
 .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .sum { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; }
 .sum small { font-size: 13px; color: var(--text-secondary); } .sum b { font-size: 18px; color: var(--text-primary); } .sum b.late { color: #dc2626; }
@@ -187,4 +200,6 @@ onMounted(fetchRows)
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tab:focus-visible, .open:focus-visible, .card:focus-visible { outline: 2px solid #16a34a; outline-offset: 2px; }
 @media (max-width: 767px) { .table { display: none; } .cards { display: flex; } }
+.tab, .open { min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 </style>

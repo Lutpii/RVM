@@ -7,29 +7,36 @@
       <section id="cash-out-history" aria-labelledby="cash-out-history-title">
         <h2 id="cash-out-history-title" tabindex="-1">{{ $t('cashOut.history.title') }}</h2>
         <p v-if="historyError" role="alert">{{ historyError }}</p>
-        <CashOutHistoryList v-else :items="items" :loading="loading" />
+        <CashOutHistoryList v-else :items="items" :loading="loading" @open="receipt = $event" />
       </section>
+      <CashOutReceiptSheet v-if="receipt" :item="receipt" @close="receipt = null" />
     </template>
   </main>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch, nextTick, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
+import { wantsHistorySection } from '@/utils/accountViews'
 import api, { isKioskMode } from '@/services/api'
 import { useAuthStore } from '@/store/auth'
 import { markSeen } from '@/utils/cashOutNotice'
 import CashOutForm from '@/components/cashout/CashOutForm.vue'
+import CashOutReceiptSheet from '@/components/cashout/CashOutReceiptSheet.vue'
 import CashOutHistoryList from '@/components/cashout/CashOutHistoryList.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 const { t } = useI18n()
 const kiosk = isKioskMode()
+const receipt = ref(null)
 const items = ref([])
 const loading = ref(true)
 const historyError = ref('')
+const sharedCashOutItems = inject('cashOutItems', null)
+if (sharedCashOutItems) watch(sharedCashOutItems, rows => { if (rows && !kiosk) items.value = rows })
 async function loadHistory() {
   if (isKioskMode()) return
   loading.value = true
@@ -44,6 +51,14 @@ async function loadHistory() {
     loading.value = false
   }
 }
+async function focusHistory() {
+  if (kiosk || loading.value || !wantsHistorySection(route.query)) return
+  await nextTick()
+  const section = document.getElementById('cash-out-history')
+  section?.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+  section?.querySelector('h2')?.focus({ preventScroll: true })
+}
+watch([() => route.query.section, loading], focusHistory)
 onMounted(loadHistory)
 </script>
 

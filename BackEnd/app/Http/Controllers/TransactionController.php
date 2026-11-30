@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\Transaction;
 use App\Models\RecyclingSession;
 use App\Models\RvmMachine;
-use App\Models\PointsHistory;
 use App\Models\DetectionLog;
+use App\Models\SessionItem;
+use App\Models\User;
 use App\Services\AiService;
 use App\Services\CompactorSettingsService;
+use App\Support\RealMachineGate;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
@@ -21,6 +24,10 @@ class TransactionController extends Controller
     // random 15-20 fallback), shared with the platform compactor.
 
     const BIN_FULL_THRESHOLD = 90; // 90% = full
+
+    // Demo kiosk tiles (FrontEnd utils/kioskDemo.js DEMO_ITEMS); glass is shown as rejected.
+    const DEMO_MATERIALS = ['plastic', 'aluminum', 'paper', 'glass'];
+    const DEMO_ACCEPTED  = ['plastic', 'aluminum', 'paper'];
 
     protected AiService $ai;
 
@@ -116,21 +123,49 @@ class TransactionController extends Controller
             'session_code' => 'required|string',
             'image'        => 'nullable|file|image|mimes:jpg,jpeg,png|max:5120',
         ]);
-        $session = $this->getActiveSession($request);
-        if (!$session) return $this->sessionError();
+        // Allocate identity while active, before camera HTTP can race a phone end.
+        // Current reads use the shared user -> session -> item lock order.
+        $allocation = DB::transaction(function () use ($request): SessionItem|JsonResponse {
+            User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            $session = RecyclingSession::where('session_code', $request->session_code)
+                ->where('user_id', $request->user()->id)->lockForUpdate()->first();
+            if (!$session) return $this->sessionError();
 
-        // Priority: explicit browser upload (dev/testing) -> real hardware camera -> null (AI service mocks).
+            $this->requireMachineKey($request, $session);
+            if ($session->status !== 'active') {
+                return response()->json([
+                    'success' => false, 'code' => 'session_not_active',
+                    'message' => __('messages.session_not_active'),
+                ], 400);
+            }
+            if (!$session->is_demo && $request->hasFile('image')) {
+                return response()->json([
+                    'success' => false, 'code' => 'image_upload_not_allowed',
+                    'message' => __('messages.image_upload_not_allowed'),
+                ], 422);
+            }
+
+            return $session->items()->create([
+                'machine_id' => $session->machine_id, 'user_id' => $session->user_id,
+                'status' => SessionItem::CAPTURED,
+            ]);
+        }, 3);
+        if ($allocation instanceof JsonResponse) return $allocation;
+
+        // Demo uploads stay local; demo sessions never trigger a hardware capture.
         $imagePath = null;
         if ($request->hasFile('image')) {
             $imagePath = $request->file('image')->store('captures', 'public');
-        } else {
+        } elseif (!$allocation->session->is_demo) {
             $imagePath = $this->ai->capture();
         }
+        $allocation->update(['image_path' => $imagePath]);
 
         return response()->json([
             'success'    => true,
             'message'    => __('messages.image_captured'),
             'step'       => 'image_captured',
+            'item_id'    => $allocation->id,
             'image_path' => $imagePath,
         ]);
     }
@@ -140,56 +175,74 @@ class TransactionController extends Controller
     {
         $request->validate([
             'session_code'      => 'required|string',
-            'material_selected' => 'nullable|in:aluminum,plastic,glass,paper',
-            'image_path'        => ['nullable', 'string', 'regex:#^captures/[A-Za-z0-9_-]+\.(jpe?g|png)$#i'],
+            // Demo kiosk only: the item the visitor picked. Real sessions ignore it.
+            'demo_material'     => 'nullable|string|in:' . implode(',', self::DEMO_MATERIALS),
         ]);
 
         $session  = $this->getSessionForItemInFlight($request);
         if (!$session) return $this->sessionError();
 
-        $selected = $request->material_selected; // null when no pre-selection
+        $snapshot = $this->withLockedItem($request, function ($session, $item) {
+            if (in_array($item->status, [SessionItem::CLASSIFIED, SessionItem::REJECTED], true)) {
+                return $this->classificationResponse($item);
+            }
+            if ($item->status !== SessionItem::CAPTURED) return $this->itemStateError();
+            return ['item' => $item, 'demo' => $session->is_demo];
+        });
+        if ($snapshot instanceof JsonResponse) return $snapshot;
 
-        // Call Python Flask AI service
-        $aiResult = $this->ai->classify($request->image_path);
-        $detected = $aiResult['material'] ?? $selected ?? 'plastic';
-        $confidence = $aiResult['confidence'] ?? 0;
-
-        // Log every classification attempt (independent of whether this
-        // transaction goes on to complete() or reject()) so exhibition data
-        // isn't lost when a session is abandoned mid-flow.
-        DetectionLog::create([
-            'image_path'       => $request->image_path,
-            'ai_detected_type' => $aiResult['material'] ?? null,
-            'ai_confidence'    => $aiResult['confidence'] ?? null,
-            'is_mock'          => $aiResult['mock'] ?? false,
-            'is_guest'         => false,
-            'session_id'       => $session->id,
-            'user_id'          => $session->user_id,
-            'machine_id'       => $session->machine_id,
-        ]);
-
-        // 'unknown' (nothing recognized) and 'reject' (recognized but no accept
-        // slot for this material — see ai_service/app.py's normalize_material)
-        // are never valid; otherwise, valid unless it mismatches a pre-selection.
-        if ($detected === 'unknown' || $detected === 'reject') {
-            $isValid = false;
+        // Use only the capture bound to this item. Demo classification is local;
+        // AiService::classify(null) simulates without calling the machine.
+        $item = $snapshot['item'];
+        $demo = $snapshot['demo'];
+        $demoChoice = $demo ? $request->input('demo_material') : null;
+        // A demo item is the visitor's pick with a simulated confidence; it never earns real points.
+        $aiResult = $demoChoice
+            ? ['material' => $demoChoice, 'confidence' => mt_rand(880, 980) / 1000, 'mock' => true]
+            : $this->ai->classify($demo ? null : $item->image_path);
+        $material = $aiResult['material'] ?? 'unknown';
+        $reason = null;
+        if (!$demo && ($aiResult['mock'] ?? false)) {
+            $reason = 'ai_unavailable';
+        } elseif (in_array($material, ['unknown', 'reject', ''], true)) {
+            $reason = 'not_recognised';
         } else {
-            $isValid = $selected === null ? true : ($detected === $selected);
+            // The demo machine shows what the real kiosk does with glass: recognised, not taken.
+            $acceptedMaterials = $demo ? self::DEMO_ACCEPTED : ['aluminum', 'plastic', 'glass', 'paper'];
+            if (!$demo) {
+                $state = $this->ai->state();
+                if (($state['status'] ?? null) === 404) {
+                    // Only the legacy 4-bin service lacks /state.
+                } elseif (($state['status'] ?? null) === 200 && ($state['body']['profile'] ?? null) === '2bin') {
+                    $acceptedMaterials = ['aluminum', 'plastic'];
+                } else {
+                    $reason = 'ai_unavailable';
+                }
+            }
+            if ($reason === null && !in_array($material, $acceptedMaterials, true)) $reason = 'not_supported';
         }
 
-        return response()->json([
-            'success'           => true,
-            'is_valid'          => $isValid,
-            'material_selected' => $selected,
-            'ai_detected'       => $detected,
-            'confidence'        => $confidence,
-            'all_predictions'   => $aiResult['all_predictions'] ?? [],
-            // true when AiService fell back to mockClassify(): the 2-bin
-            // kiosk then treats the item as unknown instead of dropping it.
-            'mock'              => (bool) ($aiResult['mock'] ?? false),
-            'message'           => __('messages.item_classified'),
-            'step'              => 'validated',
-        ]);
+        return $this->withLockedItem($request, function ($session, $item) use ($aiResult, $material, $reason) {
+            // Another request may have finished while AI HTTP was in flight.
+            // Persist one winner and one detection log; never overwrite it.
+            if (in_array($item->status, [SessionItem::CLASSIFIED, SessionItem::REJECTED], true)) {
+                return $this->classificationResponse($item);
+            }
+            if ($item->status !== SessionItem::CAPTURED) return $this->itemStateError();
+            $item->update([
+                'material' => $material, 'confidence' => $aiResult['confidence'] ?? 0,
+                'is_mock' => (bool) ($aiResult['mock'] ?? false),
+                'status' => $reason === null ? SessionItem::CLASSIFIED : SessionItem::REJECTED,
+                'reject_reason' => $reason,
+            ]);
+            DetectionLog::create([
+                'image_path' => $item->image_path, 'ai_detected_type' => $item->material,
+                'ai_confidence' => $item->confidence, 'is_mock' => $item->is_mock,
+                'is_guest' => $session->user_id === User::where('email', User::GUEST_EMAIL)->value('id'), 'session_id' => $session->id,
+                'user_id' => $session->user_id, 'machine_id' => $session->machine_id,
+            ]);
+            return $this->classificationResponse($item);
+        });
     }
 
     // Step 7: Weigh item
@@ -197,148 +250,47 @@ class TransactionController extends Controller
     {
         $request->validate([
             'session_code'      => 'required|string',
-            'material_selected' => 'nullable|in:aluminum,plastic,glass,paper',
-            'ai_detected_type'  => 'nullable|string',
-            'image_path'        => ['nullable', 'string', 'regex:#^captures/[A-Za-z0-9_-]+\.(jpe?g|png)$#i'],
         ]);
 
         $session  = $this->getSessionForItemInFlight($request);
         if (!$session) return $this->sessionError();
 
-        // Use AI detected type as material (since no pre-selection in new flow)
-        $material    = $request->ai_detected_type ?? $request->material_selected ?? 'plastic';
-        // No physical scale on this hardware — weight is simulated purely for bin-level
-        // tracking (see complete()) and storage; it's no longer shown to the user or
-        // used to derive points (points are now a fixed amount per material, see
-        // POINTS_PER_ITEM above).
-        $weightGrams = match($material) {
-            'aluminum', 'plastic'  => rand(9, 49),
-            'glass', 'paper'       => rand(50, 500),
-            'unknown', 'reject'    => 0,
-            default                => rand(9, 49),
-        };
-        $pointsEarned  = $rewardConfig->pointsFor($material);
-
-        // Server-authoritative result for this session's pending item — complete()
-        // reads this back instead of trusting client-supplied weight/points, so a
-        // forged request body can no longer mint arbitrary points (Cache::pull in
-        // complete() also makes this single-use, preventing replay).
-        Cache::put(
-            "rvm:pending_txn:{$session->id}",
-            ['weight_grams' => $weightGrams, 'points_earned' => $pointsEarned, 'material' => $material],
-            now()->addMinutes(15)
-        );
-
-        return response()->json([
-            'success'       => true,
-            'weight_grams'  => $weightGrams,
-            'points_earned' => $pointsEarned,
-            'material'      => $material,
-            'message'       => __('messages.points_earned_message', ['points' => $pointsEarned]),
-            'step'          => 'weighed',
-        ]);
+        return $this->withLockedItem($request, function ($session, $item) use ($rewardConfig) {
+            if ($item->status !== SessionItem::CLASSIFIED
+                || !in_array($item->material, ['aluminum', 'plastic', 'glass', 'paper'], true)) {
+                return $this->itemStateError();
+            }
+            if ($item->quoted_points === null) {
+                $item->update(['quoted_points' => $rewardConfig->pointsFor($item->material)]);
+            }
+            // No physical scale: retained solely for legacy bin-level tracking.
+            $weightGrams = match ($item->material) {
+                'aluminum', 'plastic' => rand(9, 49),
+                'glass', 'paper' => rand(50, 500),
+            };
+            // Weight is only an estimate for legacy bin tracking. Cache it per
+            // item; credit authority remains the durable classification/quote.
+            Cache::put("rvm:item_weight:{$item->id}", $weightGrams, now()->addMinutes(15));
+            return response()->json([
+                'success' => true, 'item_id' => $item->id, 'quoted_points' => $item->quoted_points,
+                'weight_grams' => $weightGrams, 'points_earned' => $item->quoted_points,
+                'material' => $item->material, 'message' => __('messages.item_quoted'), 'step' => 'weighed',
+            ]);
+        });
     }
 
-    // Step 8: Complete transaction (save to DB, update points)
-    public function complete(Request $request): JsonResponse
+    // Step 8: Complete only the server's durable item, once.
+    public function complete(Request $request, \App\Services\ItemCreditService $credits): JsonResponse
     {
         $request->validate([
-            'session_code'      => 'required|string',
-            'material_selected' => 'nullable|in:aluminum,plastic,glass,paper',
-            // Used as a bin column name below, so only the four real materials.
-            'ai_detected_type'  => 'nullable|in:aluminum,plastic,glass,paper',
-            'ai_confidence'     => 'nullable|numeric',
-            'image_path'        => ['nullable', 'string', 'regex:#^captures/[A-Za-z0-9_-]+\.(jpe?g|png)$#i'],
-            'idempotency_key'   => 'nullable|string|max:64',
+            'session_code' => 'required|string',
+            'idempotency_key' => 'nullable|string|max:64',
         ]);
-
         $session = $this->getSessionForItemInFlight($request);
         if (!$session) return $this->sessionError();
-
-        // Retry of an item this session already completed (the kiosk lost the
-        // first response): return that result, credit nothing (U04). Looked up
-        // only inside the caller's own active session, so a key can't reach
-        // another user's transaction.
-        $key = $request->idempotency_key;
-        if ($key !== null) {
-            $done = Transaction::where('session_id', $session->id)->where('idempotency_key', $key)->first();
-            if ($done) {
-                return response()->json($this->completedBody($done, $request->user()->fresh()->total_points) + ['replayed' => true]);
-            }
-        }
-
-        // weight_grams / points_earned are never taken from the client — they must
-        // have been computed and cached by weigh() for this exact session. Cache::pull
-        // also removes the entry, so the same weighed item can't be completed twice.
-        $pending = Cache::pull("rvm:pending_txn:{$session->id}");
-        if (!$pending) {
-            return response()->json([
-                'success' => false,
-                'message' => __('messages.no_pending_item'),
-            ], 400);
-        }
-        $weightGrams  = $pending['weight_grams'];
-        $pointsEarned = $pending['points_earned'];
-
-        $user    = $request->user();
-        $machine = $session->machine;
-
-        // Save transaction — material comes from AI detection (no pre-selection)
-        $materialUsed = $request->ai_detected_type ?? $request->material_selected ?? 'unknown';
-
-        // All-or-nothing: a failure part-way must not leave a transaction
-        // without its points, or points without their history row (U04).
-        $transaction = DB::transaction(function () use ($session, $user, $machine, $materialUsed, $weightGrams, $pointsEarned, $request, $key) {
-            $transaction = Transaction::create([
-                'session_id'        => $session->id,
-                'user_id'           => $user->id,
-                'machine_id'        => $machine->id,
-                'material_selected' => $materialUsed,
-                'ai_detected_type'  => $materialUsed,
-                'ai_confidence'     => $request->ai_confidence,
-                'is_valid'          => 1,
-                'weight_grams'      => $weightGrams,
-                'points_earned'     => $pointsEarned,
-                'points_deducted'   => 0,
-                'image_path'        => $request->image_path,
-                'idempotency_key'   => $key,
-            ]);
-
-            $user->increment('total_points', $pointsEarned);
-
-            PointsHistory::create([
-                'user_id'        => $user->id,
-                'transaction_id' => $transaction->id,
-                'session_id'     => $session->id,
-                'points_change'  => $pointsEarned,
-                'balance_after'  => $user->fresh()->total_points,
-                'type'           => 'earned',
-                'description'    => "Recycled {$weightGrams}g of {$materialUsed}",
-            ]);
-
-            $binField = $materialUsed . '_level';
-            $newLevel = min(100, $machine->$binField + (int)($weightGrams / 50));
-            $machine->update([$binField => $newLevel]);
-
-            if ($session->status === 'active') {
-                $session->increment('total_items');
-                $session->increment('points_earned', $pointsEarned);
-                $session->update(['end_points' => $user->fresh()->total_points]);
-            } else {
-                // Finished within the grace window after the session ended.
-                $session->refreshTotalsFromTransactions((int) $user->fresh()->total_points);
-            }
-
-            return $transaction;
-        });
-
-        // Drop the item into the physical bin only after the records are safely
-        // committed, so the hardware never moves for a rolled-back write.
-        if (!$session->is_demo) {
-            $this->ai->sort($materialUsed);
-        }
-
-        return response()->json($this->completedBody($transaction, $user->fresh()->total_points));
+        $request->validate(['item_id' => 'required|integer|min:1']);
+        return response()->json($credits->credit($session, (int) $request->item_id,
+            (new RealMachineGate)->machineFor($request)));
     }
 
     // Step 8b: Reject item (invalid material)
@@ -346,41 +298,39 @@ class TransactionController extends Controller
     {
         $request->validate([
             'session_code'      => 'required|string',
-            'material_selected' => 'required|in:aluminum,plastic,glass,paper,reject',
-            'ai_detected_type'  => 'required|string',
-            'ai_confidence'     => 'nullable|numeric',
-            'image_path'        => ['nullable', 'string', 'regex:#^captures/[A-Za-z0-9_-]+\.(jpe?g|png)$#i'],
         ]);
 
         $session = $this->getSessionForItemInFlight($request);
         if (!$session) return $this->sessionError();
 
-        $user    = $request->user();
-        $machine = $session->machine;
+        $result = $this->withLockedItem($request, function ($session, $item, $user) {
+            if (!in_array($item->status, [SessionItem::CAPTURED, SessionItem::CLASSIFIED, SessionItem::REJECTED], true)) {
+                return $this->itemStateError();
+            }
+            $transaction = Transaction::where('item_id', $item->id)->lockForUpdate()->first();
+            $created = $transaction === null;
+            if ($created) {
+                $item->update(['status' => SessionItem::REJECTED]);
+                $transaction = Transaction::create([
+                    'item_id' => $item->id, 'session_id' => $session->id,
+                    'user_id' => $session->user_id, 'machine_id' => $session->machine_id,
+                    'material_selected' => $item->material ?? 'unknown',
+                    'ai_detected_type' => $item->material, 'ai_confidence' => $item->confidence,
+                    'image_path' => $item->image_path, 'is_valid' => 0,
+                    'weight_grams' => 0, 'points_earned' => 0, 'points_deducted' => 0,
+                ]);
+                if ($session->status !== 'active') {
+                    $session->refreshTotalsFromTransactions((int) $user->total_points);
+                }
+            }
+            return ['transaction' => $transaction, 'points' => (int) $user->total_points, 'sort' => $created && !$session->is_demo];
+        });
+        if ($result instanceof JsonResponse) return $result;
+        $transaction = $result['transaction'];
+        Cache::forget("rvm:item_weight:{$transaction->item_id}");
 
-        // A rejected item earns nothing and costs nothing: the user simply gets
-        // it back. Same rule as the kiosk flow (unknown / reject = 0 points).
-        $transaction = Transaction::create([
-            'session_id'        => $session->id,
-            'user_id'           => $user->id,
-            'machine_id'        => $machine->id,
-            'material_selected' => $request->material_selected,
-            'ai_detected_type'  => $request->ai_detected_type,
-            'ai_confidence'     => $request->ai_confidence,
-            'is_valid'          => 0,
-            'weight_grams'      => 0,
-            'points_earned'     => 0,
-            'points_deducted'   => 0,
-            'image_path'        => $request->image_path,
-        ]);
-        $deduction = 0;
-
-        if ($session->status !== 'active') {
-            $session->refreshTotalsFromTransactions((int) $user->fresh()->total_points);
-        }
-
-        // Drop the rejected item into the reject bin, after the commit.
-        if (!$session->is_demo) {
+        // External actuation is outside the retried transaction, once per reject.
+        if ($result['sort']) {
             $this->ai->sort('reject');
         }
 
@@ -388,65 +338,38 @@ class TransactionController extends Controller
             'success'          => false,
             'message'          => __('messages.item_rejected'),
             'transaction_id'   => $transaction->id,
-            'points_deducted'  => $deduction,
-            'total_points'     => $user->fresh()->total_points,
-            'material_selected'=> $request->material_selected,
-            'ai_detected'      => $request->ai_detected_type,
+            'item_id'          => $transaction->item_id,
+            'points_deducted'  => 0,
+            'total_points'     => $result['points'],
+            'material_selected'=> $transaction->material_selected,
+            'ai_detected'      => $transaction->ai_detected_type,
             'step'             => 'rejected',
         ]);
     }
 
-    // Guest-safe hardware actions (no auth, no session, no points writes) —
-    // lets the kiosk's "Continue as Guest" flow still drive the real camera,
-    // AI classification, and sorting servo. hardwareClassify() does write one
-    // detection_logs row per classification, for exhibition accuracy review.
+    // Guest camera/classification use exactly the same durable item pipeline.
     public function hardwareCapture(Request $request): JsonResponse
     {
-        $request->validate([
-            'image' => 'nullable|file|image|mimes:jpg,jpeg,png|max:5120',
-        ]);
-
-        $imagePath = null;
-        if ($request->hasFile('image')) {
-            $imagePath = $request->file('image')->store('captures', 'public');
-        } else {
-            $imagePath = $this->ai->capture();
-        }
-
-        return response()->json(['success' => true, 'image_path' => $imagePath]);
+        if (!$this->bindGuestRequest($request)) return $this->sessionError();
+        return $this->captureImage($request);
     }
 
     public function hardwareClassify(Request $request): JsonResponse
     {
-        $request->validate([
-            'image_path' => ['nullable', 'string', 'regex:#^captures/[A-Za-z0-9_-]+\.(jpe?g|png)$#i'],
-        ]);
-
-        $aiResult = $this->ai->classify($request->image_path);
-        $detected = $aiResult['material'] ?? 'unknown';
-
-        DetectionLog::create([
-            'image_path'       => $request->image_path,
-            'ai_detected_type' => $aiResult['material'] ?? null,
-            'ai_confidence'    => $aiResult['confidence'] ?? null,
-            'is_mock'          => $aiResult['mock'] ?? false,
-            'is_guest'         => true,
-        ]);
-
-        return response()->json([
-            'success'         => true,
-            'is_valid'        => $detected !== 'unknown' && $detected !== 'reject',
-            'ai_detected'     => $detected,
-            'confidence'      => $aiResult['confidence'] ?? 0,
-            'all_predictions' => $aiResult['all_predictions'] ?? [],
-            'mock'            => (bool) ($aiResult['mock'] ?? false),
-            // Guests never hit complete() (no DB record — see
-            // RvmStore.processStep's isGuest branch), which is where a
-            // logged-in session's carbon_saved comes from. This is the one
-            // real (non-mocked) call guests make with the material already
-            // known, so it's included here instead for the guest flow to use.
-            'carbon_saved'    => \App\Services\CarbonService::forMaterial($detected),
-        ]);
+        if (!$this->bindGuestRequest($request)) return $this->sessionError();
+        $response = $this->classify($request);
+        $data = $response->getData(true);
+        if ($response->isSuccessful()) {
+            if ($data['accepted'] ?? false) {
+                $quote = $this->weigh($request, app(\App\Services\RewardConfigService::class));
+                if (!$quote->isSuccessful()) return $quote;
+                $data += array_intersect_key($quote->getData(true), array_flip(['quoted_points', 'weight_grams']));
+            }
+            $data['carbon_saved'] = ($data['accepted'] ?? false)
+                ? \App\Services\CarbonService::forMaterial($data['material']) : 0.0;
+            $response->setData($data);
+        }
+        return $response;
     }
 
     public function hardwareSort(Request $request): JsonResponse
@@ -463,6 +386,14 @@ class TransactionController extends Controller
     {
         $request->validate(['job' => 'nullable|string|max:64']);
         $result = $this->ai->state($request->query('job'));
+        if ($request->query('job') && $request->attributes->get('machine')) {
+            $items = SessionItem::where('machine_id', $request->attributes->get('machine')->id)
+                ->where('deposit_job_id', $request->query('job'))
+                ->whereIn('status', [SessionItem::DEPOSIT_PENDING, SessionItem::NEEDS_CHECK])->get();
+            foreach ($items as $item) {
+                app(\App\Services\DepositVerifier::class)->recordState($item, $request->query('job'), $result);
+            }
+        }
 
         // Only ai_service_4bin answers 404 here (it has no /state route), so
         // only that means "use the old /hardware/sort flow". Anything else —
@@ -485,6 +416,82 @@ class TransactionController extends Controller
 
     public function hardwareDeposit(Request $request, CompactorSettingsService $compactor): JsonResponse
     {
+        // A partial identity must never fall through to the maintenance proxy.
+        if ($request->exists('session_code') || $request->exists('item_id')) {
+            $request->validate([
+                'session_code' => 'required|string', 'item_id' => 'required|integer|min:1',
+                'allow_flush' => 'required|boolean',
+            ]);
+            // The physical machine authorises both member and guest deposits.
+            // Re-read under locks before making any lifecycle decision (TiDB).
+            $ownerId = RecyclingSession::where('session_code', $request->session_code)->value('user_id');
+            if ($ownerId === null) return $this->sessionError();
+            $reservation = DB::transaction(function () use ($request, $ownerId) {
+                User::whereKey($ownerId)->lockForUpdate()->firstOrFail();
+                $session = RecyclingSession::where('session_code', $request->session_code)
+                    ->where('user_id', $ownerId)->lockForUpdate()->first();
+                if (!$session) return $this->sessionError();
+                $this->requireMachineKey($request, $session);
+                if ($session->status !== 'active'
+                    && !(in_array($session->status, ['completed', 'expired'], true)
+                        && $session->ended_at?->gte(now()->subSeconds(RecyclingSession::IN_FLIGHT_GRACE_SECONDS)))) {
+                    return $this->sessionError();
+                }
+                $item = $session->items()->whereKey($request->item_id)
+                    ->where('user_id', $ownerId)->where('machine_id', $session->machine_id)
+                    ->lockForUpdate()->first();
+                if (!$item) {
+                    return response()->json(['success' => false, 'code' => 'item_not_found',
+                        'message' => __('messages.item_not_found')], 404);
+                }
+                if ($item->deposit_reserved_at !== null || in_array($item->status,
+                    [SessionItem::DEPOSIT_PENDING, SessionItem::DROPPED, SessionItem::NEEDS_CHECK, SessionItem::CREDITED], true)) {
+                    return response()->json(['success' => false, 'code' => 'deposit_already_started',
+                        'message' => __('messages.deposit_already_started')], 409);
+                }
+                if ($item->status !== SessionItem::CLASSIFIED) return $this->itemStateError();
+                if ($session->is_demo) {
+                    return response()->json(['item_id' => $item->id, 'simulated' => true,
+                        'status' => $item->status]);
+                }
+                if ($item->is_mock || !in_array($item->material, CompactorSettingsService::MATERIALS, true)) {
+                    return $this->itemStateError();
+                }
+                $item->update(['status' => SessionItem::DEPOSIT_PENDING, 'deposit_reserved_at' => now()]);
+                return $item;
+            }, 3);
+            if ($reservation instanceof JsonResponse) return $reservation;
+
+            // Never put this side effect in a retried transaction, or retry it
+            // after an uncertain response: the physical drop may have happened.
+            $result = $this->ai->deposit($reservation->material, $request->boolean('allow_flush'),
+                $compactor->capacityFor($reservation->material));
+            $jobId = $result['body']['job_id'] ?? null;
+            $validJob = is_string($jobId) && trim($jobId) !== '' && strlen($jobId) <= 64;
+            $accepted = $validJob && ($result['status'] ?? null) === 200
+                && ($result['body']['accepted'] ?? null) === true;
+            $status = DB::transaction(function () use ($reservation, $jobId, $validJob, $accepted) {
+                User::whereKey($reservation->user_id)->lockForUpdate()->firstOrFail();
+                RecyclingSession::whereKey($reservation->session_id)->lockForUpdate()->firstOrFail();
+                $item = SessionItem::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
+                $changes = [];
+                // Keep late job evidence even if a verifier/operator has already
+                // marked the reserved attempt uncertain; never reopen it.
+                if ($validJob && $item->deposit_job_id === null) $changes['deposit_job_id'] = $jobId;
+                if ($item->status === SessionItem::DEPOSIT_PENDING) {
+                    $changes['status'] = $accepted ? SessionItem::DEPOSIT_PENDING : SessionItem::NEEDS_CHECK;
+                }
+                if ($changes) $item->update($changes);
+                return $item->status;
+            }, 3);
+            if (!$accepted || $status === SessionItem::NEEDS_CHECK) {
+                return response()->json(['success' => false, 'error' => 'machine_unavailable',
+                    'item_id' => $reservation->id, 'status' => $status,
+                    'message' => __('messages.deposit_needs_check')], 503);
+            }
+            return response()->json(array_merge($result['body'], ['item_id' => $reservation->id, 'status' => $status]));
+        }
+
         $request->validate([
             'material'    => 'required|string|max:32',
             'allow_flush' => 'required|boolean',
@@ -528,8 +535,14 @@ class TransactionController extends Controller
     {
         $request->validate(['machine_id' => 'required|exists:rvm_machines,id,machine_type,rvm']);
 
-        $guest   = \App\Models\User::guest();
         $machine = RvmMachine::find($request->machine_id);
+        if (!$machine->is_demo) {
+            $this->requireMachineKey($request, new RecyclingSession(['machine_id' => $machine->id]));
+        }
+        if ($machine->status !== 'active') {
+            return response()->json(['success' => false, 'message' => __('messages.machine_not_active')], 400);
+        }
+        $guest = User::guest();
 
         // Unlike a real user, the guest placeholder is shared by every
         // concurrent guest on the kiosk — "one active session per user" would
@@ -550,84 +563,28 @@ class TransactionController extends Controller
         return response()->json(['success' => true, 'session_code' => $session->session_code]);
     }
 
-    // Step: record one guest item as a real transaction (points computed the
-    // same way a logged-in session's weigh()+complete() would - see those for
-    // the reasoning), then immediately mark it complete. Guests skip the
-    // separate weigh step entirely (no pre-selection UI, no Cache-staged
-    // pending item to confirm), so this does both in one call.
+    // Guests have no separate weigh screen; quote the stored classification
+    // once, then let the shared credit service verify proof and save a receipt.
     public function guestSessionComplete(Request $request, \App\Services\RewardConfigService $rewardConfig): JsonResponse
     {
-        $request->validate([
-            'session_code'     => 'required|string',
-            'ai_detected_type' => 'required|string',
-            'material_selected' => 'nullable|in:reject',
-            'ai_confidence'    => 'nullable|numeric',
-            'image_path'       => ['nullable', 'string', 'regex:#^captures/[A-Za-z0-9_-]+\.(jpe?g|png)$#i'],
-        ]);
-
-        $guest   = \App\Models\User::guest();
-        $session = RecyclingSession::where('session_code', $request->session_code)
-            ->where('user_id', $guest->id)
-            ->where('status', 'active')
-            ->first();
-        if (!$session) {
-            return response()->json(['success' => false, 'message' => __('messages.active_session_not_found')], 404);
+        if (!$this->bindGuestRequest($request)) return $this->sessionError();
+        $prepared = $this->withLockedItem($request, function ($session, $item) use ($rewardConfig) {
+            if ($item->status === SessionItem::CLASSIFIED && $item->quoted_points === null
+                && in_array($item->material, ['aluminum', 'plastic', 'glass', 'paper'], true)) {
+                $item->update(['quoted_points' => $rewardConfig->pointsFor($item->material)]);
+            }
+            return $item->status;
+        });
+        if ($prepared instanceof JsonResponse) return $prepared;
+        if ($prepared === SessionItem::REJECTED) {
+            $response = $this->reject($request);
+            if ($response->isSuccessful()) {
+                $response->setData($response->getData(true) + ['status' => SessionItem::REJECTED,
+                    'credited_points' => 0, 'simulated_points' => 0, 'points_earned' => 0, 'carbon_saved' => 0.0]);
+            }
+            return $response;
         }
-
-        $material = $request->ai_detected_type;
-        // A named reject (demo kiosk): the item is recognised but the machine does not take it.
-        $named    = $request->material_selected === 'reject';
-        $isValid  = !$named && $material !== 'unknown' && $material !== 'reject';
-
-        $weightGrams = match($material) {
-            'aluminum', 'plastic' => rand(9, 49),
-            'glass', 'paper'      => rand(50, 500),
-            default               => 0, // unknown/reject
-        };
-        $pointsEarned = $isValid ? $rewardConfig->pointsFor($material) : 0;
-
-        $transaction = Transaction::create([
-            'session_id'        => $session->id,
-            'user_id'           => $guest->id,
-            'machine_id'        => $session->machine_id,
-            'material_selected' => $named ? 'reject' : $material,
-            'ai_detected_type'  => $material,
-            'ai_confidence'     => $request->ai_confidence,
-            'is_valid'          => $isValid,
-            'weight_grams'      => $weightGrams,
-            'points_earned'     => $pointsEarned,
-            'points_deducted'   => 0,
-            'image_path'        => $request->image_path,
-        ]);
-
-        if ($isValid) {
-            $machine = $session->machine;
-            $guest->increment('total_points', $pointsEarned);
-            PointsHistory::create([
-                'user_id'        => $guest->id,
-                'transaction_id' => $transaction->id,
-                'session_id'     => $session->id,
-                'points_change'  => $pointsEarned,
-                'balance_after'  => $guest->fresh()->total_points,
-                'type'           => 'earned',
-                'description'    => "Recycled {$weightGrams}g of {$material} (guest)",
-            ]);
-
-            $binField = $material . '_level';
-            $machine->update([$binField => min(100, $machine->$binField + (int) ($weightGrams / 50))]);
-
-            $session->increment('total_items');
-            $session->increment('points_earned', $pointsEarned);
-            $session->update(['end_points' => $guest->fresh()->total_points]);
-        }
-
-        return response()->json([
-            'success'       => true,
-            'points_earned' => $pointsEarned,
-            'weight_grams'  => $weightGrams,
-            'material'      => $material,
-            'carbon_saved'  => $named ? 0 : \App\Services\CarbonService::forMaterial($material),
-        ]);
+        return $this->complete($request, app(\App\Services\ItemCreditService::class));
     }
 
     // Step: close out a guest session's recycling_sessions row (mirrors
@@ -636,45 +593,92 @@ class TransactionController extends Controller
     // in guestSessionComplete above).
     public function guestSessionEnd(Request $request): JsonResponse
     {
-        $request->validate(['session_code' => 'required|string']);
-
-        $guest   = \App\Models\User::guest();
-        $session = RecyclingSession::with('transactions')
-            ->where('session_code', $request->session_code)
-            ->where('user_id', $guest->id)
-            ->where('status', 'active')
-            ->first();
-        if (!$session) {
-            return response()->json(['success' => false, 'message' => __('messages.active_session_not_found')], 404);
-        }
-
-        $session->update(['status' => 'completed', 'ended_at' => now()]);
-
-        return response()->json([
-            'success' => true,
-            'session' => [
-                'session_code'  => $session->session_code,
-                'points_earned' => $session->points_earned,
-                'total_items'   => $session->total_items,
-            ],
-        ]);
+        if (!$this->bindGuestRequest($request)) return $this->sessionError();
+        return DB::transaction(function () use ($request) {
+            $guest = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            $session = RecyclingSession::where('session_code', $request->session_code)
+                ->where('user_id', $guest->id)->where('status', 'active')->lockForUpdate()->first();
+            if (!$session) return $this->sessionError();
+            $this->requireMachineKey($request, $session);
+            $txns = $session->transactions()->lockForUpdate()->get();
+            $session->update(['status' => 'completed', 'ended_at' => now(),
+                'total_items' => $txns->where('is_valid', true)->count(),
+                'points_earned' => $txns->where('is_valid', true)->sum('points_earned')
+                    - $txns->where('is_valid', false)->sum('points_deducted'),
+                'end_points' => $guest->total_points]);
+            return response()->json([
+                'success' => true,
+                'session' => [
+                    'session_code'  => $session->session_code,
+                    'points_earned' => $session->points_earned,
+                    'total_items'   => $session->total_items,
+                ],
+            ]);
+        }, 3);
     }
 
     // Helpers
-    // Response of a completed deposit; shared by the first call and a replay.
-    private function completedBody(Transaction $transaction, int $totalPoints): array
+    private function bindGuestRequest(Request $request): bool
     {
-        return [
-            'success'        => true,
-            'message'        => __('messages.transaction_completed'),
-            'transaction_id' => $transaction->id,
-            'points_earned'  => (int) $transaction->points_earned,
-            'total_points'   => $totalPoints,
-            'weight_grams'   => (int) $transaction->weight_grams,
-            'material'       => $transaction->material_selected,
-            'carbon_saved'   => \App\Services\CarbonService::forMaterial($transaction->material_selected),
-            'step'           => 'complete',
-        ];
+        $request->validate(['session_code' => 'required|string']);
+        $machine = (new RealMachineGate)->machineFor($request);
+        $guest = User::guest();
+        $session = RecyclingSession::where('session_code', $request->session_code)
+            ->where('user_id', $guest->id)
+            ->when($machine, fn ($q) => $q->where('machine_id', $machine->id),
+                fn ($q) => $q->where('is_demo', true))->first();
+        if (!$session) return false;
+        $request->setUserResolver(fn () => $guest);
+        return true;
+    }
+
+    // Callers gate the session before validating item_id, retaining a uniform
+    // refusal for every real item operation without a matching machine key.
+    private function withLockedItem(Request $request, callable $action): mixed
+    {
+        $request->validate(['item_id' => 'required|integer|min:1']);
+        return DB::transaction(function () use ($request, $action) {
+            $user = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            $session = RecyclingSession::where('session_code', $request->session_code)
+                ->where('user_id', $user->id)->lockForUpdate()->first();
+            if (!$session) return $this->sessionError();
+            $this->requireMachineKey($request, $session);
+            if ($session->status !== 'active'
+                && !(in_array($session->status, ['completed', 'expired'], true)
+                    && $session->ended_at?->gte(now()->subSeconds(RecyclingSession::IN_FLIGHT_GRACE_SECONDS)))) {
+                return $this->sessionError();
+            }
+            $item = $session->items()->whereKey($request->item_id)
+                ->where('machine_id', $session->machine_id)->where('user_id', $user->id)
+                ->lockForUpdate()->first();
+            if (!$item) {
+                return response()->json(['success' => false, 'code' => 'item_not_found',
+                    'message' => __('messages.item_not_found')], 404);
+            }
+            return $action($session, $item, $user);
+        }, 3);
+    }
+
+    private function itemStateError(): JsonResponse
+    {
+        return response()->json(['success' => false, 'code' => 'item_state_conflict',
+            'message' => __('messages.item_state_conflict')], 409);
+    }
+
+    private function classificationResponse(SessionItem $item): JsonResponse
+    {
+        $accepted = $item->status === SessionItem::CLASSIFIED;
+        return response()->json([
+            'success' => true, 'item_id' => $item->id, 'material' => $item->material,
+            'confidence' => (float) $item->confidence, 'accepted' => $accepted, 'reason' => $item->reject_reason,
+            // Compatibility aliases until the Task 8 client rollout. All derive
+            // from persisted evidence; client selection never influences them.
+            'is_valid' => $accepted, 'material_selected' => $item->material,
+            'ai_detected' => $item->material, 'mock' => $item->is_mock,
+            'message' => $accepted ? __('messages.item_classified')
+                : __('messages.' . ($item->reject_reason ?? 'item_rejected')),
+            'step' => 'validated',
+        ]);
     }
 
     // Item-start endpoints: the session must be active right now.
@@ -691,7 +695,7 @@ class TransactionController extends Controller
     // ended within the grace window so an item already in flight can finish.
     private function getSessionForItemInFlight(Request $request): ?RecyclingSession
     {
-        return RecyclingSession::with('machine')
+        $session = RecyclingSession::with('machine')
             ->where('session_code', $request->session_code)
             ->where('user_id', $request->user()->id)
             ->where(function ($q) {
@@ -702,6 +706,18 @@ class TransactionController extends Controller
                   });
             })
             ->first();
+        if ($session) $this->requireMachineKey($request, $session);
+        return $session;
+    }
+
+    private function requireMachineKey(Request $request, RecyclingSession $session): void
+    {
+        if (!(new RealMachineGate)->allows($request, $session)) {
+            throw new HttpResponseException(response()->json([
+                'success' => false, 'code' => 'machine_key_required',
+                'message' => __('messages.machine_key_required'),
+            ], 403));
+        }
     }
 
     private function sessionError(): JsonResponse

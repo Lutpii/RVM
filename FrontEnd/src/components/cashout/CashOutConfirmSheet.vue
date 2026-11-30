@@ -8,7 +8,7 @@
         <h3 id="co-confirm-title" class="title">{{ $t('cashOut.confirm.title') }}</h3>
 
         <div class="dest">
-          <ProviderLogo :type="destination.type" :provider="destination.provider" :size="32" />
+          <ProviderLogo :type="destination.type" :provider="destination.provider" :bank-code="destination.bank_code" :size="32" />
           <div class="dest-account">{{ destination.account }}</div>
           <div class="dest-provider">{{ destination.label }}</div>
         </div>
@@ -23,6 +23,7 @@
           <PhWarning :size="18" weight="bold" aria-hidden="true" />
           <span>{{ destination.type === 'bank' ? $t('cashOut.confirm.warningBank') : $t('cashOut.confirm.warning') }}</span>
         </p>
+        <p v-if="slow" class="warn" role="status" aria-live="polite">{{ $t('cashOut.slowHint') }}</p>
         <p v-if="message" class="msg" role="alert">{{ message }}</p>
 
         <div class="actions">
@@ -49,6 +50,7 @@ const props = defineProps({
   amountSen: { type: Number, required: true },
   points: { type: Number, required: true },
   balance: { type: Number, required: true },
+  slow: { type: Boolean, default: false },
   busy: { type: Boolean, default: false },
   message: { type: String, default: '' },
 })
@@ -89,5 +91,6 @@ watch(() => props.open, async (v) => {
 .primary:disabled, .secondary:disabled { opacity: 0.6; cursor: not-allowed; }
 .primary:focus-visible, .secondary:focus-visible { outline: 2px solid #16a34a; outline-offset: 2px; }
 .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.5); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 </style>

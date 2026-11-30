@@ -88,9 +88,11 @@ class OneMachineRuleTest extends TestCase
         $real = $this->makeMachine(false, 'Real');
         $demo = $this->makeMachine(true, 'Demo');
         $old = $this->makeSession($real, $u);
+        $qr = $this->pendingQr($demo);
+        $qr->update(['status' => 'scanned', 'scanned_by' => $u->id]);
 
         Sanctum::actingAs($u, ['*']);
-        $this->postJson('/api/sessions/start', ['machine_id' => $demo->id, 'qr_token' => 'ABC123'])
+        $this->postJson('/api/sessions/start', ['machine_id' => $demo->id, 'qr_token' => $qr->qr_token])
             ->assertStatus(409)
             ->assertJson(['success' => false, 'code' => 'active_session_elsewhere']);
         $this->assertSame('active', $old->fresh()->status);
@@ -102,9 +104,11 @@ class OneMachineRuleTest extends TestCase
         $a = $this->makeMachine(false, 'Machine A');
         $b = $this->makeMachine(false, 'Machine B');
         $old = $this->makeSession($a, $u);
+        $qr = $this->pendingQr($b);
+        $qr->update(['status' => 'scanned', 'scanned_by' => $u->id]);
 
         Sanctum::actingAs($u, ['*']);
-        $this->postJson('/api/sessions/start', ['machine_id' => $b->id, 'qr_token' => 'ABC123'])
+        $this->postJson('/api/sessions/start', ['machine_id' => $b->id, 'qr_token' => $qr->qr_token])
             ->assertStatus(409)
             ->assertJson([
                 'success' => false, 'code' => 'active_session_elsewhere',

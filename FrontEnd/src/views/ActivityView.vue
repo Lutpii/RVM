@@ -80,12 +80,13 @@
       <section v-for="group in groups" :key="group.key" class="day-group">
         <h2 class="day-label">{{ dayLabel(group) }}</h2>
         <div class="activity-list">
-          <component :is="entry.kind === 'session' ? 'button' : 'div'" v-for="entry in group.entries" :key="entry.id"
-                     :type="entry.kind === 'session' ? 'button' : undefined"
-                     :class="['activity-item', { clickable: entry.kind === 'session' }]"
-                     @click="entry.kind === 'session' && openSession(entry)">
+          <component :is="(entry.kind === 'session' || entry.kind === 'cashout' || (entry.kind === 'redemption' && !!entry.item?.voucher_code)) ? 'button' : 'div'" v-for="entry in group.entries" :key="entry.id"
+                     :type="(entry.kind === 'session' || entry.kind === 'cashout' || (entry.kind === 'redemption' && !!entry.item?.voucher_code)) ? 'button' : undefined"
+                     :class="['activity-item', { clickable: (entry.kind === 'session' || entry.kind === 'cashout' || (entry.kind === 'redemption' && !!entry.item?.voucher_code)) }]"
+                     @click="openEntry(entry)">
             <div :class="['activity-icon', 'icon-' + entry.kind]" aria-hidden="true">
-              <PhRecycle v-if="entry.kind === 'session' || entry.kind === 'item'" weight="regular" />
+              <ProviderLogo v-if="entry.kind === 'cashout'" :type="entry.destinationType" :provider="entry.provider" :size="24" />
+              <PhRecycle v-else-if="entry.kind === 'session' || entry.kind === 'item'" weight="regular" />
               <PhGift v-else-if="entry.kind === 'redemption'" weight="regular" />
               <PhCube v-else-if="entry.kind === 'compactor'" weight="regular" />
               <PhLeaf v-else-if="entry.kind === 'composter'" weight="regular" />
@@ -93,6 +94,7 @@
             </div>
             <div class="activity-info">
               <span class="activity-title">{{ titleOf(entry) }} <span v-if="entry.simulated" class="demo-chip platform-activity">{{ $t('platform.simulated') }}</span><span v-else-if="entry.isDemo" class="demo-chip">{{ $t('activity.demoChip') }}</span></span>
+              <span v-if="entry.kind === 'cashout'" :class="['cashout-badge', statusMeta(entry.status).tone]">{{ t(statusMeta(entry.status).labelKey) }}</span>
               <span class="activity-sub">{{ subtitleOf(entry) }}</span>
             </div>
             <span :class="['activity-pts', pointsClass(entry.pointsChange)]">{{ formatPoints(entry.pointsChange) }}</span>
@@ -103,6 +105,8 @@
       </section>
     </template>
 
+    <VoucherModal v-if="voucher" :voucher="voucher" :fresh="false" @close="voucher = null" />
+    <CashOutReceiptSheet v-if="receipt" :item="receipt" @close="receipt = null" />
     <Teleport to=".app-root">
       <SessionDetailModal v-if="openSessionCode" :session-code="openSessionCode" :is-demo="openSessionDemo" @close="openSessionCode = null" />
     </Teleport>
@@ -116,7 +120,12 @@ import { RouterLink } from 'vue-router'
 import { PhCaretRight, PhCube, PhFunnelSimple, PhGift, PhLeaf, PhPlusMinus, PhRecycle, PhX } from '@phosphor-icons/vue'
 import DemoDataBadge from '@/components/DemoDataBadge.vue'
 import { intlLocale } from '@/composables/useLanguage'
-import api from '@/services/api'
+import api, { isKioskMode } from '@/services/api'
+import VoucherModal from '@/components/VoucherModal.vue'
+import CashOutReceiptSheet from '@/components/cashout/CashOutReceiptSheet.vue'
+import ProviderLogo from '@/components/cashout/ProviderLogo.vue'
+import { EWALLET_SHORT, rm } from '@/components/cashout/providers'
+import { statusMeta } from '@/utils/payout'
 import { buildActivityTimeline, filterTimeline, groupByDay, activeFilterCount } from '@/utils/activityTimeline'
 import SessionDetailModal from '@/components/SessionDetailModal.vue'
 
@@ -135,13 +144,21 @@ const timeline  = ref([])
 const loading   = ref(true)
 const panelOpen = ref(false)
 const filters   = reactive({ tab: 'all', range: 'all', material: 'all' })
+const voucher = ref(null)
+const receipt = ref(null)
+function openEntry(entry) {
+  if (entry.kind === 'cashout') receipt.value = entry.item
+  else if (entry.kind === 'redemption' && entry.item?.voucher_code) voucher.value = entry.item
+  else if (entry.kind === 'session') openSession(entry)
+}
 const openSessionCode = ref(null)
 const openSessionDemo = ref(false)
 
 const pointsHistoryFailed = ref(false)
 const sessionsFailed      = ref(false)
 const redemptionsFailed   = ref(false)
-const hasLoadError = computed(() => pointsHistoryFailed.value || sessionsFailed.value || redemptionsFailed.value)
+const cashOutsFailed = ref(false)
+const hasLoadError = computed(() => cashOutsFailed.value || pointsHistoryFailed.value || sessionsFailed.value || redemptionsFailed.value)
 
 const filterCount = computed(() => activeFilterCount(filters))
 const groups = computed(() => groupByDay(filterTimeline(timeline.value, filters, new Date()), new Date()))
@@ -170,6 +187,7 @@ function materialList(materials) {
 }
 function titleOf(e) {
   if (e.kind === 'session') return e.machineName ? t('activity.recycledAt', { machine: e.machineName }) : t('activity.recycledSession')
+  if (e.kind === 'cashout') return t('activity.cashOut', { rm: rm(e.amountSen), provider: EWALLET_SHORT[e.provider] || e.provider || '' })
   if (e.kind === 'redemption') return t('activity.redemption', { name: e.title })
   return e.title
 }
@@ -216,12 +234,18 @@ onMounted(async () => {
     redemptionsFailed.value = true
   }
 
-  timeline.value = buildActivityTimeline(pointsHistory, sessions, redemptions)
+  let cashOuts = []
+  if (!isKioskMode()) {
+    try { cashOuts = (await api.get('/user/redemptions')).data.redemptions || [] }
+    catch { cashOutsFailed.value = true }
+  }
+  timeline.value = buildActivityTimeline(pointsHistory, sessions, redemptions, cashOuts)
   loading.value = false
 })
 </script>
 
 <style scoped>
+.cashout-badge { font-size:12px; font-weight:700; color:var(--text-primary); padding:3px 7px; border:1px solid var(--border); border-radius:8px; align-self:flex-start; }
 .activity-page { padding: 20px 16px 32px; max-width: 640px; margin: 0 auto; }
 .page-title { font-size: 20px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px; }
 .loading-placeholder { display: flex; justify-content: center; padding: 24px; }
@@ -259,7 +283,7 @@ onMounted(async () => {
 .filter-btn.active { border-color: var(--accent-blue); color: var(--accent-blue); }
 .filter-count {
   min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent-blue); color: #fff;
-  font-size: 11px; line-height: 18px; text-align: center;
+  font-size: 12px; line-height: 18px; text-align: center;
 }
 
 /* filter panel */
@@ -310,7 +334,7 @@ button.activity-item:last-child { border-bottom: none; }
 .icon-compactor { color: #b45309; }
 .icon-composter { color: var(--accent-green); }
 .activity-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.demo-chip { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; font-size: 10px; font-weight: 700; line-height: 1.5; vertical-align: middle; }
+.demo-chip { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; font-size: 12px; font-weight: 700; line-height: 1.5; vertical-align: middle; }
 .activity-title { font-size: 14px; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
 .activity-sub { font-size: 12px; color: var(--text-muted); }
 .activity-pts { font-size: 15px; font-weight: 700; flex-shrink: 0; }
@@ -323,7 +347,8 @@ button.activity-item:last-child { border-bottom: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner-sm { animation-duration: 2s; } }
 @media (min-width: 769px) {
-  .activity-page {
+  .cashout-badge { font-size:12px; font-weight:700; color:var(--text-primary); padding:3px 7px; border:1px solid var(--border); border-radius:8px; align-self:flex-start; }
+.activity-page {
     max-width: var(--recycler-desktop-content-width);
     padding-inline: var(--recycler-desktop-gutter);
   }

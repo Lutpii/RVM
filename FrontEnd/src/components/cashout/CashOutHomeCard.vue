@@ -9,7 +9,7 @@
     </div>
     <RouterLink to="/cash-out" class="cash-out-link">
       <PhWallet :size="22" aria-hidden="true" />
-      <span>{{ $t('dashboard.cashOut') }}</span>
+      <span>{{ maxSen === null ? $t('dashboard.cashOut') : $t('dashboard.cashOutValue', { rm: maxSen % 100 === 0 ? String(maxSen / 100) : rm(maxSen) }) }}</span>
       <span v-if="notice" class="unseen-dot" :aria-label="$t('cashOut.notice.unseen')"></span>
       <PhCaretRight :size="18" aria-hidden="true" />
     </RouterLink>
@@ -17,12 +17,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, inject, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { PhWallet, PhX, PhCaretRight } from '@phosphor-icons/vue'
-import api, { isKioskMode } from '@/services/api'
+import api, { isKioskMode, readCashOutUpdate } from '@/services/api'
 import { useAuthStore } from '@/store/auth'
+import { maxCashOutSen } from '@/utils/payout'
 import { dismissResult, latestUnseenResult, loadSeen } from '@/utils/cashOutNotice'
 import ProviderLogo from './ProviderLogo.vue'
 import { EWALLET_SHORT, rm } from './providers'
@@ -30,6 +31,8 @@ import { EWALLET_SHORT, rm } from './providers'
 const auth = useAuthStore()
 const { t, te } = useI18n()
 const kiosk = isKioskMode()
+const config = ref(null)
+const maxSen = computed(() => maxCashOutSen(config.value?.settings, Number(auth.user?.total_points || 0), config.value?.remaining_today_sen))
 const items = ref([])
 const notice = computed(() => latestUnseenResult(items.value, loadSeen(auth.user?.id)))
 const noticeText = computed(() => {
@@ -40,11 +43,19 @@ const noticeText = computed(() => {
     ? t('cashOut.notice.paid', { rm: rm(item.amount_sen), provider: EWALLET_SHORT[item.destination?.provider] || item.destination?.provider || '', masked: (item.destination?.masked || '').replace(/ /g, ' ').replace(/-/g, '‑'), ref: item.payout_reference || '' })
     : t('cashOut.notice.returned', { rm: rm(item.amount_sen), points: Number(item.points_spent || 0).toLocaleString('en-MY'), reason })
 })
+const sharedCashOutItems = inject('cashOutItems', null)
+const cashOutRevision = inject('cashOutRevision', null)
+if (sharedCashOutItems) watch(sharedCashOutItems, rows => { if (rows && !kiosk) items.value = rows })
+if (cashOutRevision) watch(cashOutRevision, async () => {
+  if (isKioskMode()) return
+  try { config.value = (await readCashOutUpdate('/user/cash-out/config')).data } catch { /* Keep last valid preview. */ }
+})
 function dismiss() {
   items.value = dismissResult(auth.user?.id, items.value, notice.value)
 }
 onMounted(async () => {
   if (isKioskMode()) return
+  try { config.value = (await api.get('/user/cash-out/config')).data } catch { /* Optional value preview. */ }
   try {
     const { data } = await api.get('/user/redemptions')
     items.value = data.redemptions || []

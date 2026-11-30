@@ -15,3 +15,10 @@ describe('password change rules (security #6)', () => {
     expect(passwordChangeErrorKey({ newPw: 'abcdefgh', confirm: 'abcdefgh' })).toBeNull()
   })
 })
+
+import {passwordChecklist} from './passwordRules'
+it('live checklist checks length, difference, and matching confirmation',()=>{
+ expect(passwordChecklist({current:'old-pass',newPw:'old-pass',confirm:'old-pass'})).toEqual({length:true,different:false,matches:true})
+ expect(passwordChecklist({current:'old-pass',newPw:'12345678',confirm:'no'})).toEqual({length:true,different:true,matches:false})
+ expect(passwordChecklist({current:'old-pass',newPw:'12345678',confirm:'12345678'})).toEqual({length:true,different:true,matches:true})
+})

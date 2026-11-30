@@ -95,6 +95,7 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
 
     // Auth
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+    Route::post('/auth/logout-all', [AuthController::class, 'logoutAll']);
     Route::get('/auth/me', [AuthController::class, 'me']);
 
     // QR scan (user scans RVM QR code)
@@ -118,7 +119,9 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
     Route::get('/user/reward-rate', [RewardController::class, 'rate']);
     Route::post('/user/redeem', [CashOutController::class, 'store']);
     Route::get('/user/redemptions', [CashOutController::class, 'history']);
+    Route::get('/user/support-contact', [UserController::class, 'supportContact']);
     Route::get('/user/cash-out/config', [CashOutController::class, 'config']);
+    Route::post('/user/payout-accounts', [CashOutController::class, 'saveAccount']);
     Route::get('/user/payout-accounts', [CashOutController::class, 'accounts']);
     Route::delete('/user/payout-accounts/{id}', [CashOutController::class, 'deleteAccount'])->whereNumber('id');
 
@@ -174,6 +177,7 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
         Route::post('/machines/{id}/maintenance-records', [AdminController::class, 'createMaintenanceRecord'])->whereNumber('id');
         Route::patch('/maintenance-records/{recordId}/close', [AdminController::class, 'closeMaintenanceRecord'])->whereNumber('recordId');
         Route::get('/sessions', [AdminController::class, 'allSessions']);
+        Route::get('/session-items', [AdminController::class, 'sessionItems']);
         Route::get('/transactions', [AdminController::class, 'allTransactions']);
         Route::get('/stats', [AdminController::class, 'stats']);
         Route::post('/maps/resolve', [AdminController::class, 'resolveMapsLink'])->middleware('throttle:30,1');

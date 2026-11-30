@@ -12,6 +12,7 @@
             <button type="button" class="nav-link" @click="scrollToId('how')">{{ $t('landing.navHow') }}</button>
             <button type="button" class="nav-link" @click="scrollToId('rewards')">{{ $t('landing.navRewards') }}</button>
             <button type="button" class="nav-link" @click="scrollToId('faq')">{{ $t('landing.navFaq') }}</button>
+            <button type="button" class="nav-link" @click="scrollToId('contact')">{{ $t('landing.navContact') }}</button>
             <button type="button" class="nav-round" @click="toggleTheme()"
               :aria-label="theme === 'dark' ? $t('landing.switchToLight') : $t('landing.switchToDark')">
               <PhSun v-if="theme === 'dark'" :size="19" aria-hidden="true" />
@@ -219,6 +220,15 @@
       </div>
     </section>
 
+    <!-- ═══ Contact (DSME, as on DSME's own contact page) ═══ -->
+    <section id="contact" class="wrap-pad section" aria-labelledby="contact-title">
+      <div v-reveal class="wrap">
+        <h2 id="contact-title" class="section-title">{{ $t('landing.contact.title') }}</h2>
+        <p class="contact-intro">{{ $t('landing.contact.intro') }}</p>
+        <ContactDetails :contact="DSME_CONTACT" />
+      </div>
+    </section>
+
     <!-- ═══ Footer: centred stack on every width ═══ -->
     <footer class="wrap-pad foot">
       <div class="wrap foot-inner">
@@ -229,6 +239,7 @@
         <nav class="foot-links" :aria-label="$t('landing.footerLabel')">
           <RouterLink to="/login">{{ $t('nav.login') }}</RouterLink>
           <RouterLink to="/register">{{ $t('nav.register') }}</RouterLink>
+          <a href="#contact" @click.prevent="scrollToId('contact')">{{ $t('landing.navContact') }}</a>
           <RouterLink to="/privacy" class="muted">{{ $t('landing.privacy') }}</RouterLink>
         </nav>
       </div>
@@ -242,6 +253,8 @@ import { useRouter, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import LanguageSwitch from '@/components/LanguageSwitch.vue'
 import CountUp from '@/components/landing/CountUp.vue'
+import ContactDetails from '@/components/ContactDetails.vue'
+import { DSME_CONTACT } from '@/config/supportContact'
 import { getLenis } from '@/composables/useLenisScroll'
 import CarbonSourcesNote from '@/components/platform/CarbonSourcesNote.vue'
 import PlatformMachinesSection from '@/components/platform/PlatformMachinesSection.vue'
@@ -646,4 +659,5 @@ h1, h2, h3 { font-family: 'Plus Jakarta Sans', 'DM Sans', sans-serif; }
   .nav-round { min-width: 40px; height: 40px; }
   .nav-login { height: 40px; padding: 0 10px; }
 }
+.contact-intro { margin: 0 0 18px; max-width: 60ch; color: var(--text-secondary); line-height: 1.5; }
 </style>

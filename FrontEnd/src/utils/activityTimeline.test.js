@@ -128,3 +128,17 @@ describe('isDemo', () => {
     expect(by('redemption-9').isDemo).toBe(false)
   })
 })
+
+it('cash-outs appear once with negative points',()=>{
+ const row={id:10,amount_sen:500,points_spent:500,status:'pending',destination:{type:'ewallet',provider:'GrabPay'},created_at:'2026-11-30T01:00:00Z'}
+ const entries=buildActivityTimeline([{id:10,type:'redeemed',points_change:-500}],[],[],[row])
+ expect(entries).toHaveLength(1); expect(entries[0]).toMatchObject({id:'cashout-10',kind:'cashout',amountSen:500,provider:'GrabPay',destinationType:'ewallet',status:'pending',pointsChange:-500,item:row})
+})
+it('rejected cash-out and refund both sit in Rewards and net to zero',()=>{
+ const entries=buildActivityTimeline([{id:12,type:'refund',points_change:500,description:'Returned',created_at:'2026-11-30T02:00:00Z'}],[],[],[{id:10,points_spent:500,status:'rejected',created_at:'2026-11-30T01:00:00Z'}])
+ const rewards=filterTimeline(entries,{tab:'rewards'}); expect(rewards.map(e=>e.kind)).toEqual(['refund','cashout']); expect(rewards.reduce((sum,e)=>sum+e.pointsChange,0)).toBe(0)
+ expect(rewards[0].title).toBe('Returned')
+})
+it('legacy cash-out without destination type does not throw',()=>{
+ const entries=buildActivityTimeline([],[],[],[{id:1,points_spent:10,destination:null}]); expect(entries[0]).toMatchObject({id:'cashout-1',pointsChange:-10}); expect(entries[0].destinationType).toBeNull()
+})
