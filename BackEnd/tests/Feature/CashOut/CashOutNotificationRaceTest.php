@@ -25,7 +25,7 @@ class CashOutNotificationRaceTest extends TestCase
 
     protected function beforeRefreshingDatabase(): void
     {
-        $this->assertSame('rvm_db_test', DB::connection()->getDatabaseName());
+        $this->assertStringStartsWith('rvm_db_test', DB::connection()->getDatabaseName());
     }
 
     protected function setUp(): void

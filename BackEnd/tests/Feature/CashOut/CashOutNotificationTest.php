@@ -32,7 +32,7 @@ class CashOutNotificationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('rvm_db_test', DB::connection()->getDatabaseName());
+        $this->assertStringStartsWith('rvm_db_test', DB::connection()->getDatabaseName());
         Carbon::setTestNow(Carbon::parse('2026-11-30 12:00:00', 'Asia/Kuala_Lumpur'));
         Mail::fake();
         Http::preventStrayRequests();

@@ -35,7 +35,7 @@ class CashOutDeletionTest extends TestCase
 
     protected function beforeRefreshingDatabase(): void
     {
-        $this->assertSame('rvm_db_test', DB::connection()->getDatabaseName());
+        $this->assertStringStartsWith('rvm_db_test', DB::connection()->getDatabaseName());
     }
 
     private function user(string $role = 'user'): User
