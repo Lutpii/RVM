@@ -65,7 +65,7 @@ class FormalReportService
 
     private function writeHeader(Worksheet $sheet, int $row, ?string $dateFrom, ?string $dateTo, $machines, string $scope = 'all'): int
     {
-        $sheet->setCellValue("A{$row}", 'RVM Recycling Report');
+        $sheet->setCellValue("A{$row}", 'Ultra RVM Recycling Report');
         $sheet->getStyle("A{$row}")->getFont()->setBold(true)->setSize(14);
         $row++;
 

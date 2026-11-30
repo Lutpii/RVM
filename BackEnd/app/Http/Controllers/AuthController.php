@@ -614,7 +614,7 @@ class AuthController extends Controller
 
         try {
             if ($user->phone) {
-                $message = "🌱 *RVM - Reverse Vending Machine*
+                $message = "🌱 *Ultra RVM - Reverse Vending Machine*
 
 Your verification code is:
 *{$otp}*

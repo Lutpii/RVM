@@ -20,7 +20,7 @@ class OtpMail extends Mailable implements ShouldQueue
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'RVM: Your verification code',
+            subject: 'Ultra RVM: Your verification code',
         );
     }
 

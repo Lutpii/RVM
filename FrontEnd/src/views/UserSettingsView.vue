@@ -206,8 +206,8 @@
         </template>
 
         <CashOutRecipients v-else-if="view === 'recipients'" @back="goBack" />
-        <section v-else-if="view === 'help' && contact" class="form-card">
-          <h2>{{ $t('settings.helpContact') }}</h2>
+        <!-- The page header already names this view; the contact cards carry their own surfaces. -->
+        <section v-else-if="view === 'help' && contact" :aria-label="$t('settings.helpContact')">
           <ContactDetails :contact="contact" />
         </section>
         <!-- Account info + danger zone -->

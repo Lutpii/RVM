@@ -45,7 +45,7 @@ class BinCollectionRequested extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'RVM: Bin Collection Requested (' . $this->machines->count() . ' machine(s))',
+            subject: 'Ultra RVM: Bin Collection Requested (' . $this->machines->count() . ' machine(s))',
         );
     }
 

@@ -83,7 +83,7 @@ class AdminExportExcelTest extends TestCase
         }
         $this->assertNotNull($detailHeaderRow, 'Expected a transaction-details "ID" header row');
 
-        $this->assertSame('RVM Recycling Report', $sheet->getCell('A1')->getValue());
+        $this->assertSame('Ultra RVM Recycling Report', $sheet->getCell('A1')->getValue());
         $this->assertSame('Carbon Saved (kg)', $sheet->getCell("I{$detailHeaderRow}")->getValue());
         $this->assertSame(0.226, $sheet->getCell('I' . ($detailHeaderRow + 1))->getValue());
 
