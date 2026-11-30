@@ -59,7 +59,7 @@ class LastLoginTest extends TestCase
 
     public function test_google_login_records_the_time(): void
     {
-        $user = $this->makeUser(['email' => 'g@test.local', 'phone' => null]);
+        $user = $this->makeUser(['email' => 'g@test.local', 'phone' => null, 'google_id' => 'g-1']); // already linked (#7: no email linking)
         $googleUser = (new SocialiteUser())->map(['id' => 'g-1', 'name' => 'Lia', 'email' => 'g@test.local', 'avatar' => null]);
         $provider = Mockery::mock();
         $provider->shouldReceive('stateless')->andReturnSelf();

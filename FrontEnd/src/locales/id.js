@@ -187,6 +187,8 @@ export default {
     phoneRequired: 'Silakan masukkan nomor telepon.',
     loginFailed: 'Gagal masuk.',
     accountSuspended: 'Akun Anda dinonaktifkan sementara. Silakan hubungi administrator.',
+    googleEmailInUse: 'Email ini sudah dipakai akun lain. Silakan masuk dengan email atau nomor HP dan kata sandi.',
+    googleAuthFailed: 'Masuk dengan Google tidak selesai. Silakan coba lagi.',
     otpFailedSend: 'Gagal mengirim OTP.',
     otpInvalid: 'Kode OTP salah.',
     otpPlaceholder: 'Masukkan 6 digit OTP',

@@ -50,7 +50,7 @@
               </button>
             </div>
           </div>
-          <div v-if="error" class="error-msg">{{ error }}</div>
+          <div v-if="error" class="error-msg" role="alert">{{ error }}</div>
           <button type="submit" class="submit-btn" :disabled="loading">
             <span v-if="loading" class="spinner"></span>
             {{ loading ? '...' : $t('auth.loginBtn') }}
@@ -62,7 +62,7 @@
         <div v-if="loginMethod === 'email' && showOtp" class="otp-section">
           <h3 class="otp-heading">{{ $t('auth.verifyWhatsapp') }}</h3>
           <p class="otp-info">{{ $t('auth.verifyToContinue') }}</p>
-          <div v-if="error" class="error-msg">{{ error }}</div>
+          <div v-if="error" class="error-msg" role="alert">{{ error }}</div>
           <div class="form-group">
             <label>{{ $t('auth.otpLabel') }}</label>
             <input v-model="otpCode" type="text" maxlength="6" :placeholder="$t('auth.otpPlaceholder')" class="otp-input" />
@@ -83,7 +83,7 @@
               <label>{{ $t('auth.phone') }}</label>
               <input v-model="form.phone" type="tel" :placeholder="$t('auth.phonePlaceholder')" autocomplete="tel" />
             </div>
-            <div v-if="error" class="error-msg">{{ error }}</div>
+            <div v-if="error" class="error-msg" role="alert">{{ error }}</div>
             <button class="submit-btn whatsapp-btn" @click="handleSendOtp" :disabled="loading">
               <span v-if="loading" class="spinner"></span>
               {{ loading ? '...' : $t('auth.sendOtp') }}
@@ -95,7 +95,7 @@
               <label>{{ $t('auth.otpLabel') }}</label>
               <input v-model="form.otp" type="text" maxlength="6" :placeholder="$t('auth.otpPlaceholder')" class="otp-input" autocomplete="one-time-code" />
             </div>
-            <div v-if="error" class="error-msg">{{ error }}</div>
+            <div v-if="error" class="error-msg" role="alert">{{ error }}</div>
             <button class="submit-btn" @click="handleVerifyOtp" :disabled="loading">
               <span v-if="loading" class="spinner"></span>
               {{ loading ? '...' : $t('auth.verifyOtp') }}
@@ -119,6 +119,7 @@
 import { ref, onUnmounted } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { loginQueryErrorKey } from '@/utils/loginQueryError'
 import { useAuthStore } from '@/store/auth'
 import { googleLoginEnabled } from '@/utils/featureFlags'
 import { PhEye, PhEyeSlash } from '@phosphor-icons/vue'
@@ -132,8 +133,9 @@ const loginMethod = ref('email')
 const form = ref({ email: '', password: '', phone: '', otp: '' })
 const loading = ref(false)
 const error = ref('')
-// Sent here by api.js (or the Google callback) when the account is suspended (A08).
-if (route.query.error === 'account_suspended') error.value = t('auth.accountSuspended')
+// Sent here by api.js or the Google callback: suspended account (A08), Google email in use (#7).
+const queryErrorKey = loginQueryErrorKey(route.query.error)
+if (queryErrorKey) error.value = t(queryErrorKey)
 const otpSent = ref(false)
 const showPwd = ref(false)
 
