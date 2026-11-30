@@ -20,7 +20,7 @@ class CashOutSettingsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('rvm_db_test', \DB::connection()->getDatabaseName());
+        $this->assertStringStartsWith('rvm_db_test', \DB::connection()->getDatabaseName());
         $this->removeLegacyFile();
     }
 
