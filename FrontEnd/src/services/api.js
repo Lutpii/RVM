@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { oneIdentityHeaders, createIdentityGuard } from '@/utils/authIdentity'
 import { platformMode } from '@/utils/featureFlags'
 
 const api = axios.create({
@@ -27,6 +28,8 @@ export function registerClearAuth(fn) { _clearAuthFn = fn }
 // switch language mid-session via UserSettingsView without a page reload.
 api.interceptors.request.use((config) => {
   config.headers['X-App-Locale'] = localStorage.getItem('rvm_lang') || 'en'
+  // Security #10: never send the kiosk grant and this browser's own login together.
+  oneIdentityHeaders(config.headers, _kioskMode)
   return config
 })
 
@@ -36,6 +39,9 @@ api.interceptors.request.use((config) => {
 if (platformMode) api.defaults.headers.common['X-Platform'] = '1'
 
 const KIOSK_TOKEN_STORAGE_KEY = 'rvm_kiosk_token'
+
+// Changes whenever the identity changes; see utils/authIdentity.js (security #10).
+export const identityGuard = createIdentityGuard()
 
 function readStoredKioskToken() {
   if (typeof sessionStorage === 'undefined') return null
@@ -54,6 +60,7 @@ if (storedKioskToken) {
 }
 
 export function setKioskToken(token) {
+  identityGuard.bump()
   _kioskMode = !!token
   if (token) {
     api.defaults.headers.common['X-Kiosk-Token'] = token

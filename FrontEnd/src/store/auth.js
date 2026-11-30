@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import api, { registerClearAuth } from '@/services/api'
+import api, { registerClearAuth, identityGuard } from '@/services/api'
 import { resolveCachedPoints } from '@/utils/resolveCachedPoints'
 import { resetIdleActivity, clearIdleActivity } from '@/utils/idleActivity'
 
@@ -12,6 +12,7 @@ export const useAuthStore = defineStore('auth', () => {
   const isAdmin    = computed(() => user.value?.role === 'admin')
 
   function setAuth(userData, tokenValue) {
+    identityGuard.bump()
     // Restore cached points if backend returns a lower value (e.g. a kiosk
     // session just ended and logout raced ahead of the backend committing the
     // points update) — see resolveCachedPoints for why this only trusts a
@@ -43,6 +44,7 @@ export const useAuthStore = defineStore('auth', () => {
   // clears this tab's in-memory/axios state, so a real user's own login is
   // untouched if they navigate back to their own dashboard.
   function suspendForKiosk() {
+    identityGuard.bump()
     user.value  = null
     token.value = null
     delete api.defaults.headers.common['Authorization']
@@ -52,6 +54,7 @@ export const useAuthStore = defineStore('auth', () => {
   // re-reads whatever this browser's own login (if any) is from localStorage,
   // since suspendForKiosk() never touched storage, only the reactive state.
   function rehydrate() {
+    identityGuard.bump()
     const storedUser  = JSON.parse(localStorage.getItem('rvm_user') || 'null')
     const storedToken = localStorage.getItem('rvm_token') || null
     user.value  = storedUser
@@ -62,6 +65,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function clearAuth() {
+    identityGuard.bump()
     // Save points per-user before clearing so re-login restores them if backend is stale.
     // setAuth() only honors this within CACHE_MAX_AGE_MS of savedAt.
     if (user.value?.id != null && user.value?.total_points != null) {
@@ -147,7 +151,10 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       if (token.value) {
         api.defaults.headers.common['Authorization'] = `Bearer ${token.value}`
+        const ticket = identityGuard.current()
         const res = await api.get('/auth/me')
+        // Security #10: a kiosk scan, logout or login happened meanwhile; this answer is stale.
+        if (!identityGuard.isCurrent(ticket)) return
         if (res.data.success) {
           user.value = res.data.user
           localStorage.setItem('rvm_user', JSON.stringify(res.data.user))

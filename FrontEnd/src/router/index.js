@@ -1,6 +1,8 @@
 import { isKioskFlowRoute, KIOSK_ENTRY_ROUTE_NAMES } from '@/utils/kioskFlow'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
+import { setKioskToken } from '@/services/api'
+import { leaveKioskFlow } from '@/utils/authIdentity'
 import { isDemoMachine } from '@/utils/demoMachine'
 
 // The demo kiosk may only run for machines marked is_demo (fails closed).
@@ -241,7 +243,8 @@ router.beforeEach(async (to, from, next) => {
     // pages count as part of it) — restore this browser's own login (if any)
     // from storage, since suspendForKiosk() only cleared the in-memory state,
     // never localStorage itself.
-    authStore.rehydrate()
+    // Security #10: the kiosk grant goes first, so the restored login is never sent with it.
+    leaveKioskFlow({ clearKioskToken: () => setKioskToken(null), rehydrate: () => authStore.rehydrate() })
   }
 
   if (to.meta.requiresAuth && !authStore.isLoggedIn) {
