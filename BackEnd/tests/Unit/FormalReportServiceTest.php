@@ -66,7 +66,7 @@ class FormalReportServiceTest extends TestCase
         $spreadsheet = (new FormalReportService())->build('2026-09-01', '2026-09-30');
         $sheet = $spreadsheet->getActiveSheet();
 
-        $this->assertSame('RVM Recycling Report', $sheet->getCell('A1')->getValue());
+        $this->assertSame('Ultra RVM Recycling Report', $sheet->getCell('A1')->getValue());
         $this->assertStringContainsString('2026-09-01', $sheet->getCell('A3')->getValue());
         $this->assertStringContainsString('2026-09-30', $sheet->getCell('A3')->getValue());
         $this->assertStringContainsString('RVM UMPSA Gambang', $sheet->getCell('A4')->getValue());

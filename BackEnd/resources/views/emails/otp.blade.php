@@ -2,19 +2,19 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>Verify Your RVM Account</title>
+    <title>Verify Your Ultra RVM Account</title>
 </head>
 
 <body style="font-family: Arial, sans-serif; color: #1a202c; max-width: 480px; margin: 0 auto; padding: 24px;">
 
     <h2 style="color: #22c55e; margin-bottom: 24px;">
-        RVM | Reverse Vending Machine
+        Ultra RVM | Reverse Vending Machine
     </h2>
 
     <p>Hi {{ $name }},</p>
 
     <p>
-        Thanks for signing up for RVM. You're almost done creating your account.
+        Thanks for signing up for Ultra RVM. You're almost done creating your account.
     </p>
 
     <p>
@@ -41,16 +41,16 @@
 
     <p style="color: #718096; font-size: 13px;">
         For your security, please don't share this code with anyone.
-        If you didn't create an RVM account, you can safely ignore this email.
+        If you didn't create an Ultra RVM account, you can safely ignore this email.
     </p>
 
     <p style="margin-top: 24px;">
-        Thank you for joining RVM and taking a simple step towards better recycling,
+        Thank you for joining Ultra RVM and taking a simple step towards better recycling,
         reducing our carbon footprint, and building a more sustainable community.
     </p>
 
     <p style="margin-top: 24px;">
-        RVM Team<br>
+        Ultra RVM Team<br>
         <strong>DSME Engineering Sdn. Bhd.</strong>
     </p>
 

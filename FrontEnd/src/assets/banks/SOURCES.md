@@ -28,6 +28,10 @@ Fetched 2026-11-30 by Claude. Square site icons (favicon / touch icon) published
 | `agrobank` | https://www.agrobank.com.my/wp-content/uploads/2025/09/siteiconAgro-1.png (via Edge) |
 | `coopbank_pertama` | https://www.cbp.com.my/sites/default/files/cbp_logo_2024_min.png (CBP emblem cropped, via Edge) |
 
-Still missing (the tile shows the bank icon fallback): `bank_of_china` (only a 16 px favicon), `icbc` (no logo found on malaysia.icbc.com.cn / icbcmy.com), `kaf_digital` (white logo made for a dark header; not recoloured).
+| `bank_of_china` | https://commons.wikimedia.org/wiki/File:Bank_of_China_Holdings_Logo.svg (BOC group emblem cropped from the wordmark; same emblem as Bank of China (Malaysia)) |
+| `icbc` | https://commons.wikimedia.org/wiki/File:ICBClogo.jpg (red ICBC emblem cropped; the Commons "ICBC China logo.svg" is a different mark and was not used) |
+| `kaf_digital` | https://www.kafdigitalbank.com.my/ site icon (KAF on its own gradient, 100 px, upscaled to 128 px; not recoloured) |
+
+All 26 banks now have a logo file (added 2026-12-01).
 
 Wide wordmarks were cropped to the brand symbol so they stay legible in the 32-40 px tile; colours and proportions were not changed. Rendered to 128 px PNG on white in Edge (canvas), 2026-11-30.

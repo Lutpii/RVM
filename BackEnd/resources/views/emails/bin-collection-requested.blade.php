@@ -5,7 +5,7 @@
     <title>Bin Collection Requested</title>
 </head>
 <body style="font-family: sans-serif; color: #1a202c; max-width: 600px; margin: 0 auto;">
-    <h2 style="color: #22c55e;">♻️ RVM Bin Collection Request</h2>
+    <h2 style="color: #22c55e;">♻️ Ultra RVM Bin Collection Request</h2>
     <p>The following {{ count($machineSummaries) }} machine(s) have at least one bin at 90% capacity or above and need collection:</p>
 
     @foreach ($machineSummaries as $machine)
@@ -22,6 +22,6 @@
         </div>
     @endforeach
 
-    <p style="color: #718096; font-size: 13px;">Sent automatically by the RVM Smart Recycling admin panel.</p>
+    <p style="color: #718096; font-size: 13px;">Sent automatically by the Ultra RVM Smart Recycling admin panel.</p>
 </body>
 </html>

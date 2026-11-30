@@ -23,7 +23,7 @@ class FormalReportGenerated extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'RVM Recycling Report — ' . $this->periodLabel,
+            subject: 'Ultra RVM Recycling Report — ' . $this->periodLabel,
         );
     }
 
