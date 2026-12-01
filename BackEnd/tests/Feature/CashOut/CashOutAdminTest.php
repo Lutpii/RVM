@@ -20,7 +20,7 @@ use Tests\TestCase;
 
 class CashOutAdminTest extends TestCase
 {
-    use RefreshDatabase, ReadsExcelDownloads;
+    use RefreshDatabase, ReadsExcelDownloads, MakesRedemptions;
 
     private User $admin;
     private User $user;
@@ -47,7 +47,7 @@ class CashOutAdminTest extends TestCase
 
     private function row(array $overrides = []): RewardRedemption
     {
-        $row = RewardRedemption::create(array_merge([
+        $row = $this->realRedemption(array_merge([
             'user_id' => $this->user->id, 'reward_name' => 'Cash Redemption', 'points_spent' => 500,
             'amount_sen' => 500, 'cash_amount_rm' => '5.00', 'ewallet_provider' => 'Maybank',
             'ewallet_account' => '701234564821', 'destination_type' => 'bank', 'bank_code' => 'maybank',
@@ -265,7 +265,7 @@ class CashOutAdminTest extends TestCase
 
     public function test_admin_redemptions_list_excludes_cash_rows(): void
     {
-        RewardRedemption::create(['user_id' => $this->user->id, 'reward_name' => 'Voucher', 'points_spent' => 100]);
+        $this->realRedemption(['user_id' => $this->user->id, 'reward_name' => 'Voucher', 'points_spent' => 100]);
         $this->getJson('/api/admin/redemptions')->assertOk()->assertJsonCount(1, 'redemptions.data')
             ->assertJsonPath('redemptions.data.0.reward_name', 'Voucher');
     }
@@ -308,7 +308,7 @@ class CashOutAdminTest extends TestCase
                 'claimed_by' => $this->admin->id, 'claim_token' => $token = (string) Str::uuid()]);
             foreach (['claim', 'release', 'needs-check', 'resolve', 'paid', 'reject'] as $action) {
                 $this->action($action, ['claim_token' => $token, 'reference' => 'GATEWAY', 'resolution' => 'release', 'reason_code' => 'other', 'reason_text' => 'No override'])
-                    ->assertConflict()->assertJsonPath('code', 'invalid_state');
+                    ->assertConflict()->assertJsonPath('code', 'not_payable');
             }
             $this->assertSame($status, $this->redemption->fresh()->payout_status);
             $this->assertSame($needsCheck, $this->redemption->fresh()->needs_reconciliation);

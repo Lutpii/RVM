@@ -5,10 +5,14 @@
         <PhArrowLeft weight="bold" aria-hidden="true" />
       </RouterLink>
       <h2>{{ $t('scan.title') }}</h2>
-      <p>{{ $t('scan.subtitle') }}</p>
+      <p v-if="!kioskContinuation">{{ $t('scan.subtitle') }}</p>
     </div>
 
-    <div class="scan-body">
+    <div v-if="kioskContinuation" class="kiosk-continuation">
+      <PhLink class="continuation-icon" weight="regular" aria-hidden="true" />
+      <p role="status" aria-atomic="true">{{ $t('scan.kioskContinuation') }}</p>
+    </div>
+    <div v-else class="scan-body">
       <div class="manual-section">
 
         <!-- Camera scanner -->
@@ -182,6 +186,7 @@ const token           = ref('')
 const loading         = ref(false)
 const error           = ref('')
 const success         = ref('')
+const kioskContinuation = ref(false)
 const machines        = ref([])
 const loadingMachines = ref(true)
 const machinesLoadError = ref(false)
@@ -290,6 +295,7 @@ function onQrDetected(data) {
 }
 
 async function handleScan() {
+  if (loading.value || kioskContinuation.value) return
   const raw = token.value.trim()
   if (!raw) return
   token.value = extractQrToken(raw)
@@ -300,15 +306,29 @@ async function handleScan() {
   elsewhere.value = null
   try {
     const res = await api.post('/qr/scan', { token: token.value.trim() })
-    if (res.data.success) {
-      success.value = t('scan.connected')
-      rvm.setMachine(res.data.machine)
+    const onKiosk = res.data.continuation === 'kiosk'
+    if (res.data.success || onKiosk) {
+      if (!onKiosk) {
+        success.value = t('scan.connected')
+        rvm.setMachine(res.data.machine)
+      }
 
       try {
         const sessionRes = await api.post('/sessions/start', {
-          machine_id: res.data.machine_id,
+          ...(!onKiosk ? { machine_id: res.data.machine_id } : {}),
           qr_token:   token.value.trim(),
         })
+        if (sessionRes.data.continuation === 'kiosk') {
+          stopCamera()
+          rvm.resetSession()
+          success.value = ''
+          kioskContinuation.value = true
+          return
+        }
+        if (onKiosk) {
+          error.value = t('scan.failedStartSession')
+          return
+        }
         if (sessionRes.data.success) {
           setTimeout(() => router.push({ name: 'session-connected' }), 800)
         }
@@ -397,6 +417,7 @@ onMounted(async () => {
   if (route.query.token) {
     token.value = route.query.token
     await handleScan()
+    if (kioskContinuation.value) return
   }
 
   try {
@@ -415,6 +436,16 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.kiosk-continuation {
+  max-width: 100%;
+  margin: 24px auto;
+  padding: 24px;
+  color: var(--text-primary);
+  font-size: 16px;
+  line-height: 1.5;
+  text-align: center;
+}
+.continuation-icon { width: 32px; height: 32px; margin-bottom: 16px; color: var(--accent-green); }
 .scan-page { min-height: 100vh; background: var(--bg-primary); display: flex; flex-direction: column; }
 .scan-header { background: var(--grad-header); padding: 20px 20px 24px; text-align: center; position: relative; }
 .back-btn {

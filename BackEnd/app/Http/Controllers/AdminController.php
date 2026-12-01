@@ -32,6 +32,8 @@ use App\Services\DetectionCaptureStorage;
 use App\Services\PlatformSettingsService;
 use App\Services\RewardConfigService;
 use App\Services\AdminTableExport;
+use App\Support\RecordClass;
+use App\Support\ReportingScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -65,43 +67,43 @@ class AdminController extends Controller
     public function dashboard(Request $request): JsonResponse
     {
         $scope = $this->dataScope($request);
-        $stats = Cache::remember("admin:dashboard:stats:{$scope}", self::CACHE_TTL_SECONDS, fn () => $this->computeDashboardStats($scope));
+        $stats = Cache::remember("admin:dashboard:stats:{$scope}:v2", self::CACHE_TTL_SECONDS, fn () => $this->computeDashboardStats($scope));
 
         return response()->json(['success' => true, 'stats' => $stats]);
     }
 
-    // 'data' query param: all | real | demo (anything else = all).
+    // Immutable origin scope; the legacy data parameter remains an alias.
     private function dataScopeLabel(Request $request): string
     {
-        return ['all' => 'All', 'real' => 'Real only', 'demo' => 'Demo only'][$this->dataScope($request)];
+        return __('messages.reporting_scope_' . $this->dataScope($request));
     }
 
     private function dataScope(Request $request): string
     {
-        $value = $request->input('data');
-        return in_array($value, ['all', 'real', 'demo'], true) ? $value : 'all';
+        return ReportingScope::requested($request);
     }
 
-    private function computeDashboardStats(string $scope = 'all'): array
+    private function computeDashboardStats(string $scope = 'real'): array
     {
-        $totalUsers        = User::count();
-        $totalMachines     = RvmMachine::rvmOnly()->count();
-        $activeSessions    = RecyclingSession::dataScope($scope)->where('status', 'active')->count();
-        $totalTransactions = Transaction::dataScope($scope)->count();
-        $totalPointsGiven  = Transaction::dataScope($scope)->where('is_valid', 1)->sum('points_earned');
-        $activeUsers       = User::where('role', 'user')->whereHas('recyclingSessions')->count();
-        $redemptionsToday  = Transaction::dataScope($scope)->where('is_valid', 1)->whereDate('created_at', today())->count();
+        $totalUsers        = ReportingScope::accounts(User::query(), $scope)->where('email', '!=', User::GUEST_EMAIL)->count();
+        $totalMachines     = ReportingScope::machines(RvmMachine::rvmOnly(), $scope)->count();
+        $activeSessions    = ReportingScope::sessions(RecyclingSession::query(), $scope)->where('status', 'active')->count();
+        $totalTransactions = ReportingScope::transactions(Transaction::query(), $scope)->count();
+        $totalPointsGiven  = ReportingScope::transactions(Transaction::query(), $scope)->where('is_valid', 1)->sum($scope === 'demo' ? 'demo_points_earned' : 'points_earned');
+        $activeUsers       = ReportingScope::accounts(User::query(), $scope)->where('email', '!=', User::GUEST_EMAIL)
+            ->whereHas('recyclingSessions', fn ($q) => ReportingScope::sessions($q, $scope))->count();
+        $redemptionsToday  = ReportingScope::transactions(Transaction::query(), $scope)->where('is_valid', 1)->whereDate('created_at', today())->count();
 
-        $materialCounts = Transaction::dataScope($scope)->where('is_valid', 1)
+        $materialCounts = ReportingScope::transactions(Transaction::query(), $scope)->where('is_valid', 1)
             ->selectRaw('material_selected, COUNT(*) as count')
             ->groupBy('material_selected')
             ->pluck('count', 'material_selected');
 
         $totalCarbonSaved = \App\Services\CarbonService::forCounts($materialCounts);
 
-        $materialStats = Transaction::dataScope($scope)->where('is_valid', 1)
+        $materialStats = ReportingScope::transactions(Transaction::query(), $scope)->where('is_valid', 1)
             ->where('created_at', '>=', now()->subDays(6)->startOfDay())
-            ->selectRaw('material_selected, COUNT(*) as count, SUM(points_earned) as total_points')
+            ->selectRaw('material_selected, COUNT(*) as count, SUM(' . ($scope === 'demo' ? 'demo_points_earned' : 'points_earned') . ') as total_points')
             ->groupBy('material_selected')
             ->get()
             ->map(function ($row) {
@@ -109,7 +111,7 @@ class AdminController extends Controller
                 return $row;
             });
 
-        $recentSessions = RecyclingSession::dataScope($scope)->with(['user', 'machine'])
+        $recentSessions = ReportingScope::sessions(RecyclingSession::query(), $scope)->with(['user', 'machine'])
             ->latest()
             ->take(10)
             ->get()
@@ -118,11 +120,11 @@ class AdminController extends Controller
                 'user_name'     => $s->user?->name ?? 'Guest',
                 'machine_name'  => $s->machine?->name ?? '—',
                 'status'        => $s->status,
-                'points_earned' => $s->points_earned,
+                'points_earned' => $scope === 'demo' ? $s->demo_points_earned : $s->points_earned,
                 'started_at'    => $s->started_at,
             ]);
 
-        $fullBins = RvmMachine::rvmOnly()->where(fn ($query) => $query->where('aluminum_level', '>=', 90)
+        $fullBins = ReportingScope::machines(RvmMachine::rvmOnly(), $scope)->where(fn ($query) => $query->where('aluminum_level', '>=', 90)
             ->orWhere('plastic_level', '>=', 90)
             ->orWhere('glass_level', '>=', 90)
             ->orWhere('paper_level', '>=', 90))
@@ -140,6 +142,9 @@ class AdminController extends Controller
                 'material_stats'       => $materialStats,
                 'recent_sessions'      => $recentSessions,
                 'full_bins'            => $fullBins,
+                // Review counts are separate diagnostics, never added to scoped KPIs.
+                'unresolved_redemptions' => ReportingScope::applyClass(RewardRedemption::query(), 'reward_redemptions', 'unresolved')->count(),
+                'quarantined_redemptions' => ReportingScope::redemptions(RewardRedemption::query(), 'quarantine')->count(),
         ];
     }
 
@@ -150,9 +155,12 @@ class AdminController extends Controller
 
     public function users(Request $request): JsonResponse
     {
-        $users = $this->usersQuery($request)->paginate($this->resolvePerPage($request));
+        $users = $this->usersQuery($request)->paginate($this->resolvePerPage($request))->withQueryString();
 
-        return response()->json(['success' => true, 'users' => $users]);
+        return response()->json(['success' => true, 'users' => $users, 'demo_role' => [
+            'enabled' => \App\Support\DemoRoleFlag::enabled(),
+            'account_count' => User::query()->effectiveRole('demo')->count(),
+        ]]);
     }
 
     public function exportUsers(Request $request, AdminTableExport $export)
@@ -161,12 +169,13 @@ class AdminController extends Controller
         $this->log($request->user(), 'export_csv', 'users', 0, "Exported {$users->count()} users (Excel)", [], ['exportUsers', ['n' => $users->count()]]);
 
         return $export->download('Users', 'rvm_users', [
+            'Data' => $this->dataScopeLabel($request),
             'Search' => trim((string) $request->query('search', '')),
             'Sorted by' => $request->query('sort') ? $request->query('sort') . ' ' . ($request->query('direction') === 'asc' ? 'ascending' : 'descending') : null,
         ], ['User ID', 'Name', 'Email', 'Phone', 'Points', 'Role', 'Account status', 'Verified', 'Registered', 'Last login'],
         $users->map(fn ($u) => [
             $this->displayUserId($u),
-            $u->name, $u->email, $u->phone, (int) $u->total_points, $u->role,
+            $u->name, $u->email, $u->phone, (int) ($u->isDemo() ? $u->demo_total_points : $u->total_points), $u->effectiveRole(),
             $u->account_status ?? 'active', $u->is_verified ? 'Yes' : 'No',
             $u->created_at?->format('Y-m-d H:i'),
             $u->last_login_at?->format('Y-m-d H:i'),
@@ -200,10 +209,13 @@ class AdminController extends Controller
             : 'id';
         $sortDirection = $request->query('direction') === 'asc' ? 'asc' : 'desc';
 
+        $scope = $this->dataScope($request);
+        if ($scope === 'demo' && $sortColumn === 'total_points') $sortColumn = 'demo_total_points';
+
         // The shared guest placeholder account (see User::guest()) isn't a
         // real person — hide it from user management, same as it's excluded
         // from anywhere users are browsed/managed individually.
-        $query = User::where('email', '!=', User::GUEST_EMAIL)->orderBy($sortColumn, $sortDirection);
+        $query = ReportingScope::accounts(User::query(), $scope)->where('email', '!=', User::GUEST_EMAIL)->orderBy($sortColumn, $sortDirection);
         if ($search !== '') {
             $displayNo = $this->searchedDisplayNo($search);
             $query->where(function ($q) use ($search, $displayNo) {
@@ -221,7 +233,15 @@ class AdminController extends Controller
     {
         $user = User::with(['recyclingSessions', 'transactions'])->find($id);
         if (!$user) return response()->json(['success' => false, 'message' => __('messages.user_not_found')], 404);
+        $user->setAttribute('saved_recipients_count', \App\Models\UserPayoutAccount::where('user_id', $user->id)->count());
         return response()->json(['success' => true, 'user' => $user]);
+    }
+
+    public function createUser(Request $request, \App\Services\AccountRoleService $roles): JsonResponse
+    {
+        $user = $roles->create($request->user(), $request->only(['name', 'email', 'phone',
+            'password', 'password_confirmation', 'role']));
+        return response()->json(['success' => true, 'message' => __('messages.account_created'), 'user' => $user], 201);
     }
 
     public function updateUser(Request $request, int $id): JsonResponse
@@ -233,11 +253,15 @@ class AdminController extends Controller
             'email'        => 'sometimes|email|max:255|unique:users,email,' . $id,
             'phone'        => 'nullable|string|max:20',
             'total_points' => 'sometimes|integer|min:0',
+            'demo_total_points' => 'sometimes|integer|min:0|max:9223372036854775807',
             'is_verified'  => 'sometimes|boolean',
-            'role'         => 'sometimes|in:user,admin',
+            'role'         => 'sometimes|in:user,admin,demo',
             'account_status' => 'sometimes|in:active,suspended',
         ]);
 
+        if (array_key_exists('role', $data) && (array_key_exists('total_points', $data) || array_key_exists('demo_total_points', $data))) {
+            throw new \App\Services\AccountRoleException('role_and_balance_together');
+        }
         $admin = $request->user();
         // An admin can't lock themselves out (A08).
         if ((int) $id === (int) $admin->id && ($data['account_status'] ?? 'active') !== 'active') {
@@ -251,13 +275,44 @@ class AdminController extends Controller
         $user = null;
         try {
             DB::transaction(function () use ($id, $data, $admin, &$changes, &$user) {
-                $user = User::lockForUpdate()->findOrFail($id);
+                if (array_key_exists('total_points', $data) || array_key_exists('demo_total_points', $data) || array_key_exists('role', $data)) {
+                    \App\Support\OpsPause::assertOpen();
+                }
+                $roleBefore = null;
+                if (array_key_exists('role', $data)) {
+                    // changeRole takes the FIRST user-lock pass, including the active-admin set.
+                    $before = User::findOrFail($id);
+                    $roleBefore = $before->effectiveRole();
+                    $user = app(\App\Services\AccountRoleService::class)->changeRole($admin, $before, $data['role']);
+                }
+                $locked = User::whereIn('id', [$admin->id, $id])->orderBy('id')->lockForUpdate()->get();
+                $admin = $locked->firstWhere('id', $admin->id);
+                if (!$admin || !$admin->isAdminRole() || $admin->account_status !== 'active') {
+                    throw new \App\Services\AccountRoleException('admin_required', 403);
+                }
+                $user = $locked->firstWhere('id', $id);
+                abort_unless($user, 404);
+                if ($roleBefore !== null && $roleBefore !== $user->effectiveRole()) {
+                    $changes['role'] = [$roleBefore, $user->effectiveRole()];
+                }
+                if (array_key_exists('total_points', $data) && $user->isDemo()) {
+                    throw new \App\Services\AccountRoleException('real_points_for_demo');
+                }
+                if (array_key_exists('demo_total_points', $data)) {
+                    if (!$user->isDemo()) throw new \App\Services\AccountRoleException('demo_points_for_real');
+                    $old = $user->demo_total_points;
+                    $row = app(\App\Services\DemoWallet::class)->adjust($user, $admin, (int) $data['demo_total_points'], __('messages.demo_points_adjustment'));
+                    $changes['demo_total_points'] = [$old, $row->balance_after];
+                    $user = User::whereKey($id)->lockForUpdate()->firstOrFail();
+                }
+                if ((array_key_exists('total_points', $data) || array_key_exists('demo_total_points', $data)) && !$user->canEarnOrSpend()) {
+                    throw new \App\Services\AccountRoleException('role_change_not_allowed');
+                }
                 // X41: demoting or suspending an admin who holds an In-transfer claim would strand it.
-                $losesAdmin = $user->role === 'admin' && ($data['role'] ?? 'admin') !== 'admin';
-                if ($losesAdmin || ($user->account_status !== 'suspended' && ($data['account_status'] ?? null) === 'suspended')) {
+                if ($user->account_status !== 'suspended' && ($data['account_status'] ?? null) === 'suspended') {
                     app(CashOutService::class)->assertNoHeldClaims($user);
                 }
-                $user->fill($data);
+                $user->fill(\Illuminate\Support\Arr::except($data, ['role', 'demo_total_points']));
                 foreach ($user->getDirty() as $field => $new) {
                     $changes[$field] = [$user->getOriginal($field), $new];
                 }
@@ -283,13 +338,35 @@ class AdminController extends Controller
                         'description'    => "Admin adjustment by {$admin->name}",
                     ]);
                 }
+                $this->log($admin, 'update_user', 'user', $id, "Updated user: {$user->name}", ['changes' => $changes], ['updateUser', ['name' => $user->name]]);
             });
         } catch (CashOutException $e) {
             return response()->json(array_merge(['success' => false, 'code' => $e->errorCode, 'message' => $e->getMessage()], $e->payload), $e->httpStatus);
         }
-        $this->log($admin, 'update_user', 'user', $id, "Updated user: {$user->name}", ['changes' => $changes], ['updateUser', ['name' => $user->name]]);
 
         return response()->json(['success' => true, 'user' => $user]);
+    }
+
+    public function resetDemoPoints(Request $request, \App\Services\DemoWallet $wallet): JsonResponse
+    {
+        try {
+            $count = DB::transaction(function () use ($request, $wallet) {
+                \App\Support\OpsPause::assertOpen();
+                $count = $wallet->resetAll($request->user());
+                DB::table('operational_audit_logs')->insert(['principal' => 'admin:'.$request->user()->id,
+                    'actor_id' => $request->user()->id, 'action' => 'demo_points_reset_all', 'created_at' => now(),
+                    'details' => json_encode(['reset_accounts' => $count], JSON_THROW_ON_ERROR)]);
+                return $count;
+            });
+        } catch (\App\Services\DemoWalletException $e) {
+            if ($e->errorCode === 'simulated_cash_outs_open') {
+                return response()->json(['success' => false, 'code' => $e->errorCode,
+                    'message' => __('messages.simulated_cash_outs_open'), 'open' => $e->payload['count']], 409);
+            }
+            return response()->json(['success' => false, 'code' => $e->errorCode,
+                'message' => __('messages.'.$e->errorCode)], $e->httpStatus);
+        }
+        return response()->json(['success' => true, 'reset_accounts' => $count, 'message' => __('messages.demo_points_reset_all')]);
     }
 
     public function deleteUser(Request $request, int $id): JsonResponse
@@ -422,9 +499,6 @@ class AdminController extends Controller
 
     public function updateMachine(Request $request, int $id): JsonResponse
     {
-        $machine = RvmMachine::find($id);
-        if (!$machine) return response()->json(['success' => false, 'message' => __('messages.admin_machine_not_found')], 404);
-
         $validated = $request->validate([
             'name'          => 'sometimes|required|string|max:100',
             'location_name' => 'nullable|string|max:255',
@@ -434,22 +508,40 @@ class AdminController extends Controller
             'is_demo'       => 'sometimes|boolean',
         ] + $this->platformMachineRules());
 
-        if (isset($validated['machine_type']) && $validated['machine_type'] !== $machine->machine_type
-            && ($machine->api_key_hash || $this->machineHasHistory($machine))) {
-            return response()->json(['success' => false, 'message' => __('messages.machine_has_history')], 409);
+        $response = DB::transaction(function () use ($request, $id, $validated) {
+            $machine = RvmMachine::whereKey($id)->lockForUpdate()->first();
+            if (!$machine) return response()->json(['success' => false, 'message' => __('messages.admin_machine_not_found')], 404);
+            $attributes = $this->platformMachineAttributes($validated, $machine) + $validated;
+            $classChanged = (array_key_exists('is_demo', $validated) && (bool) $validated['is_demo'] !== $machine->is_demo)
+                || (array_key_exists('is_demo', $attributes) && (bool) $attributes['is_demo'] !== $machine->is_demo);
+            if ($classChanged
+                && ((int) $machine->activity_count > 0 || $this->machineHasHistory($machine))) {
+                return response()->json(['success' => false, 'code' => 'machine_class_locked',
+                    'message' => __('messages.machine_class_locked')], 422);
+            }
+            if (isset($validated['machine_type']) && $validated['machine_type'] !== $machine->machine_type
+                && ($machine->api_key_hash || (int) $machine->activity_count > 0 || $this->machineHasHistory($machine))) {
+                return response()->json(['success' => false, 'message' => __('messages.machine_has_history')], 409);
+            }
+
+            $machine->update($this->platformMachineAttributes($validated, $machine) + [
+                'name'          => $validated['name']          ?? $machine->name,
+                'location_name' => array_key_exists('location_name', $validated) ? $validated['location_name'] : $machine->location_name,
+                'latitude'      => array_key_exists('latitude',  $validated) && $validated['latitude']  !== '' ? $validated['latitude']  : $machine->latitude,
+                'longitude'     => array_key_exists('longitude', $validated) && $validated['longitude'] !== '' ? $validated['longitude'] : $machine->longitude,
+                'status'        => $validated['status'] ?? $machine->status,
+                'is_demo'       => $validated['is_demo'] ?? $machine->is_demo,
+            ]);
+
+            return response()->json(['success' => true, 'machine' => $machine->fresh()]);
+        }, 3);
+        // AdminLog's user foreign key takes a user-row lock. Keep that write
+        // outside the machine-only edit transaction (starts lock user first).
+        if ($response->getStatusCode() === 200) {
+            $name = $response->getData()->machine->name;
+            $this->log($request->user(), 'update_machine', 'machine', $id, "Updated machine: {$name}", [], ['updateMachine', ['name' => $name]]);
         }
-
-        $machine->update($this->platformMachineAttributes($validated, $machine) + [
-            'name'          => $validated['name']          ?? $machine->name,
-            'location_name' => array_key_exists('location_name', $validated) ? $validated['location_name'] : $machine->location_name,
-            'latitude'      => array_key_exists('latitude',  $validated) && $validated['latitude']  !== '' ? $validated['latitude']  : $machine->latitude,
-            'longitude'     => array_key_exists('longitude', $validated) && $validated['longitude'] !== '' ? $validated['longitude'] : $machine->longitude,
-            'status'        => $validated['status'] ?? $machine->status,
-            'is_demo'       => $validated['is_demo'] ?? $machine->is_demo,
-        ]);
-
-        $this->log($request->user(), 'update_machine', 'machine', $id, "Updated machine: {$machine->name}", [], ['updateMachine', ['name' => $machine->name]]);
-        return response()->json(['success' => true, 'machine' => $machine->fresh()]);
+        return $response;
     }
 
     public function deleteMachine(Request $request, int $id): JsonResponse
@@ -659,12 +751,18 @@ class AdminController extends Controller
 
     public function allSessions(Request $request): JsonResponse
     {
-        $sessions = $this->sessionsQuery($request)->paginate($this->resolvePerPage($request));
+        $scope = $this->dataScope($request);
+        $sessions = $this->sessionsQuery($request)->paginate($this->resolvePerPage($request))->withQueryString()
+            ->through(function ($row) use ($scope) {
+                if ($scope === 'demo') $row->setAttribute('points_earned', $row->demo_points_earned);
+                return $row;
+            });
         return response()->json(['success' => true, 'sessions' => $sessions]);
     }
 
     public function exportSessions(Request $request, AdminTableExport $export)
     {
+        $scope = $this->dataScope($request);
         $sessions = $this->sessionsQuery($request)->get();
         $this->log($request->user(), 'export_csv', 'sessions', 0, "Exported {$sessions->count()} sessions (Excel)", [], ['exportSessions', ['n' => $sessions->count()]]);
 
@@ -674,7 +772,7 @@ class AdminController extends Controller
         ], ['Session code', 'User', 'User ID', 'Machine', 'Status', 'Items accepted', 'Points earned', 'Started', 'Ended'],
         $sessions->map(fn ($s) => [
             $s->session_code, $s->user?->name ?? 'Guest', $this->displayUserId($s->user),
-            $s->machine?->name, $s->status, (int) $s->total_items, (int) $s->points_earned,
+            $s->machine?->name, $s->status, (int) $s->total_items, (int) ($scope === 'demo' ? $s->demo_points_earned : $s->points_earned),
             $s->started_at ? \Illuminate\Support\Carbon::parse($s->started_at)->format('Y-m-d H:i') : null,
             $s->ended_at ? \Illuminate\Support\Carbon::parse($s->ended_at)->format('Y-m-d H:i') : null,
         ]));
@@ -684,7 +782,7 @@ class AdminController extends Controller
     {
         $search = trim((string) $request->query('search', ''));
 
-        $query = RecyclingSession::dataScope($this->dataScope($request))->with(['user', 'machine'])->latest();
+        $query = ReportingScope::sessions(RecyclingSession::query(), $this->dataScope($request))->with(['user', 'machine'])->latest();
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->where('status', 'like', "%{$search}%")
@@ -703,7 +801,7 @@ class AdminController extends Controller
         // Totals for everything the filters match (not just this page), so the
         // admin sees at a glance how many items were accepted and rejected.
         $totals = (clone $query)->reorder()->toBase()
-            ->selectRaw('COUNT(*) AS items, COALESCE(SUM(is_valid = 1), 0) AS accepted, COALESCE(SUM(points_earned), 0) AS points')
+            ->selectRaw('COUNT(*) AS items, COALESCE(SUM(is_valid = 1), 0) AS accepted, COALESCE(SUM(' . ($this->dataScope($request) === 'demo' ? 'demo_points_earned' : 'points_earned') . '), 0) AS points')
             ->first();
         $summary = [
             'items'    => (int) $totals->items,
@@ -712,12 +810,17 @@ class AdminController extends Controller
             'points'   => (int) $totals->points,
         ];
 
-        $transactions = $query->paginate($this->resolvePerPage($request));
+        $scope = $this->dataScope($request);
+        $transactions = $query->paginate($this->resolvePerPage($request))->withQueryString()->through(function ($row) use ($scope) {
+            if ($scope === 'demo') $row->setAttribute('points_earned', $row->demo_points_earned);
+            return $row;
+        });
         return response()->json(['success' => true, 'transactions' => $transactions, 'summary' => $summary]);
     }
 
     public function exportTransactions(Request $request, AdminTableExport $export)
     {
+        $scope = $this->dataScope($request);
         $transactions = $this->transactionsQuery($request)->get();
         $this->log($request->user(), 'export_csv', 'transactions', 0, "Exported {$transactions->count()} transactions (Excel)", [], ['exportTransactions', ['n' => $transactions->count()]]);
 
@@ -732,7 +835,8 @@ class AdminController extends Controller
             'To' => $request->query('date_to'),
             'Data' => $this->dataScopeLabel($request),
         ], ['Date', 'Time', 'User', 'User ID', 'Machine', 'Location', 'Item', 'Result', 'Reason', 'AI confidence %', 'Points'],
-        $transactions->map(function ($tx) {
+        $transactions->map(function ($tx) use ($scope) {
+            if ($scope === 'demo') $tx->setAttribute('points_earned', $tx->demo_points_earned);
             $selected = strtolower((string) $tx->material_selected);
             $detected = strtolower((string) $tx->ai_detected_type);
             return [
@@ -795,7 +899,7 @@ class AdminController extends Controller
             'date_to'    => 'nullable|date|after_or_equal:date_from',
         ]);
 
-        $query = Transaction::dataScope($this->dataScope($request))->with(['user', 'machine', 'session'])->latest();
+        $query = ReportingScope::transactions(Transaction::query(), $this->dataScope($request))->with(['user', 'machine', 'session'])->latest();
 
         if (!empty($filters['machine_id'])) $query->where('machine_id', $filters['machine_id']);
         if (!empty($filters['date_from']))  $query->whereDate('created_at', '>=', $filters['date_from']);
@@ -1384,27 +1488,39 @@ class AdminController extends Controller
 
     public function exportRedemptions(Request $request, AdminTableExport $export)
     {
-        $redemptions = RewardRedemption::with('user')->orderByDesc('created_at')->get();
+        $scope = $this->voucherScope($request);
+        $query = RewardRedemption::with('user');
+        ReportingScope::applyClass($query, 'reward_redemptions', $scope);
+        $redemptions = $query->orderByDesc('created_at')->get();
         $this->log($request->user(), 'export_csv', 'reward_redemptions', 0, "Exported {$redemptions->count()} redemptions (Excel)", [], ['exportRedemptions', ['n' => $redemptions->count()]]);
 
-        return $export->download('Redemption history', 'rvm_redemptions', [],
-            ['Date', 'User', 'User ID', 'Reward', 'Points spent', 'Cash (RM)', 'E-wallet', 'E-wallet account', 'Voucher code', 'Voucher used'],
+        return $export->download('Redemption history', 'rvm_redemptions', [__('messages.voucher_scope') => __('messages.reporting_scope_' . $scope)],
+            ['Date', 'User', 'User ID', 'Reward', 'Points spent', 'Cash (RM)', 'E-wallet', 'E-wallet account', 'Voucher code', 'Voucher used', __('messages.voucher_fulfilment')],
             $redemptions->map(fn ($r) => [
                 $r->created_at?->format('Y-m-d H:i'), $r->user?->name ?? $r->user_name_snapshot, $this->displayUserId($r->user),
                 $r->reward_name, (int) $r->points_spent, $r->cash_amount_rm,
                 $r->ewallet_provider, $this->maskedCashAccount($r), $r->voucher_code,
                 $r->used_at?->format('Y-m-d H:i') ?? 'Not yet',
+                $scope === 'demo' ? __($r->isCashOut() ? 'messages.cash_out_demo_notice' : 'messages.voucher_demo_notice') : null,
             ]));
     }
 
     public function redemptions(Request $request): JsonResponse
     {
-        $redemptions = RewardRedemption::with('user')
-            ->whereNull('ewallet_provider')
+        $scope = $this->voucherScope($request);
+        $query = RewardRedemption::with('user', 'rewardItem:id,name_en,name_id')->whereNull('ewallet_provider');
+        ReportingScope::applyClass($query, 'reward_redemptions', $scope);
+        $redemptions = $query
             ->orderByDesc('created_at')
-            ->paginate($this->resolvePerPage($request));
+            ->paginate($this->resolvePerPage($request))->withQueryString()
+            ->through(fn (RewardRedemption $row) => RewardController::formatRedemption($row));
 
         return response()->json(['success' => true, 'redemptions' => $redemptions]);
+    }
+
+    private function voucherScope(Request $request): string
+    {
+        return $this->dataScope($request);
     }
 
     private function maskedCashAccount(RewardRedemption $r): ?string
@@ -1421,13 +1537,34 @@ class AdminController extends Controller
     public function useVoucher(Request $request, string $code): JsonResponse
     {
         return DB::transaction(function () use ($request, $code) {
+            \App\Support\OpsPause::assertOpen();
+            $scope = $request->validate(['scope' => 'sometimes|in:real,demo'])['scope'] ?? null;
+            // Read identity only, then lock/recheck actor and owner together before
+            // the redemption. The operations barrier prevents concurrent admissions.
+            $identity = RewardRedemption::whereNull('ewallet_provider')->where('voucher_code', strtoupper($code))->first();
+            if (!$identity) {
+                return response()->json(['success' => false, 'message' => __('messages.voucher_not_found')], 404);
+            }
+            $users = User::whereKey(array_filter([$request->user()->id, $identity->user_id]))
+                ->orderBy('id')->lockForUpdate()->get();
+            $actor = $users->firstWhere('id', $request->user()->id);
+            if (!$actor || !$actor->isAdminRole() || $actor->account_status === 'suspended') {
+                return response()->json(['success' => false, 'message' => __('messages.admin_required')], 403);
+            }
             $redemption = RewardRedemption::with('user:id,name')
+                ->whereNull('ewallet_provider')
                 ->where('voucher_code', strtoupper($code))
                 ->lockForUpdate()
                 ->first();
 
             if (!$redemption) {
                 return response()->json(['success' => false, 'message' => __('messages.voucher_not_found')], 404);
+            }
+            $simulated = RecordClass::simulatable($redemption);
+            if ((!$simulated && !RecordClass::payable($redemption))
+                || ($scope === 'real' && $simulated) || ($scope === 'demo' && !$simulated)) {
+                return response()->json(['success' => false, 'code' => 'not_payable',
+                    'message' => __('messages.voucher_not_fulfillable')], 409);
             }
             if ($redemption->used_at) {
                 return response()->json([
@@ -1437,10 +1574,17 @@ class AdminController extends Controller
                 ], 409);
             }
 
-            $redemption->update(['used_at' => now(), 'used_by' => $request->user()->id]);
-            $this->log($request->user(), 'use_voucher', 'reward_redemption', $redemption->id, "Marked voucher {$redemption->voucher_code} as used", [], ['useVoucher', ['code' => $redemption->voucher_code]]);
+            $redemption->update(['used_at' => now(), 'used_by' => $actor->id]);
+            if ($simulated) {
+                $this->log($actor, 'use_simulated_voucher', 'reward_redemption', $redemption->id,
+                    __('messages.voucher_demo_used'),
+                    ['voucher_code' => $redemption->voucher_code, 'is_demo' => true, 'fulfillable' => false]);
+            } else {
+                $this->log($actor, 'use_voucher', 'reward_redemption', $redemption->id, "Marked voucher {$redemption->voucher_code} as used", [], ['useVoucher', ['code' => $redemption->voucher_code]]);
+            }
 
-            return response()->json(['success' => true, 'voucher' => RewardController::formatVoucher($redemption)]);
+            return response()->json(['success' => true, 'voucher' => RewardController::formatVoucher($redemption),
+                'message' => $simulated ? __('messages.voucher_demo_used') : __('messages.voucher_used')]);
         });
     }
 
@@ -1452,7 +1596,7 @@ class AdminController extends Controller
     // backend endpoint at all.
     public function requestBinCollection(Request $request): JsonResponse
     {
-        $machines = RvmMachine::rvmOnly()->where(fn ($query) => $query->where('aluminum_level', '>=', 90)
+        $machines = RvmMachine::rvmOnly()->where('is_demo', false)->where(fn ($query) => $query->where('aluminum_level', '>=', 90)
             ->orWhere('plastic_level', '>=', 90)
             ->orWhere('glass_level', '>=', 90)
             ->orWhere('paper_level', '>=', 90))
@@ -1487,19 +1631,19 @@ class AdminController extends Controller
     public function chartData(Request $request): JsonResponse
     {
         $scope = $this->dataScope($request);
-        $data = Cache::remember("admin:dashboard:chart-data:{$scope}", self::CACHE_TTL_SECONDS, fn () => $this->computeChartData($scope));
+        $data = Cache::remember("admin:dashboard:chart-data:{$scope}:v2", self::CACHE_TTL_SECONDS, fn () => $this->computeChartData($scope));
 
         return response()->json(array_merge(['success' => true], $data));
     }
 
-    private function computeChartData(string $scope = 'all'): array
+    private function computeChartData(string $scope = 'real'): array
     {
         $days   = collect(range(6, 0))->map(fn($i) => now()->subDays($i)->format('Y-m-d'));
         $labels = $days->map(fn($d) => \Carbon\Carbon::parse($d)->format('D'))->values();
 
         $materials = ['plastic', 'aluminum', 'paper', 'glass'];
 
-        $raw = \App\Models\Transaction::dataScope($scope)->where('is_valid', 1)
+        $raw = ReportingScope::transactions(Transaction::query(), $scope)->where('is_valid', 1)
             ->where('created_at', '>=', now()->subDays(6)->startOfDay())
             ->selectRaw('DATE(created_at) as day, material_selected, COUNT(*) as count')
             ->groupBy('day', 'material_selected')
@@ -1514,7 +1658,7 @@ class AdminController extends Controller
         }
 
         // Category breakdown totals (kg CO2e saved, all-time, per material)
-        $breakdownCounts = \App\Models\Transaction::dataScope($scope)->where('is_valid', 1)
+        $breakdownCounts = ReportingScope::transactions(Transaction::query(), $scope)->where('is_valid', 1)
             ->selectRaw('material_selected, COUNT(*) as count')
             ->groupBy('material_selected')
             ->pluck('count', 'material_selected');
@@ -1523,13 +1667,13 @@ class AdminController extends Controller
         $today     = now()->toDateString();
         $yesterday = now()->subDay()->toDateString();
 
-        $todayCounts = \App\Models\Transaction::dataScope($scope)->where('is_valid', 1)
+        $todayCounts = ReportingScope::transactions(Transaction::query(), $scope)->where('is_valid', 1)
             ->whereDate('created_at', $today)
             ->selectRaw('material_selected, COUNT(*) as cnt')
             ->groupBy('material_selected')
             ->pluck('cnt', 'material_selected');
 
-        $yesterdayCounts = \App\Models\Transaction::dataScope($scope)->where('is_valid', 1)
+        $yesterdayCounts = ReportingScope::transactions(Transaction::query(), $scope)->where('is_valid', 1)
             ->whereDate('created_at', $yesterday)
             ->selectRaw('material_selected, COUNT(*) as cnt')
             ->groupBy('material_selected')
@@ -1589,13 +1733,14 @@ class AdminController extends Controller
             'email' => 'required|email',
             'date_from' => 'nullable|date',
             'date_to' => 'nullable|date|after_or_equal:date_from',
-            'data' => 'nullable|in:all,real,demo',
+            'data' => 'sometimes|in:real,demo,quarantine',
+            'scope' => 'sometimes|in:real,demo,quarantine',
         ]);
 
         $dateFrom = $validated['date_from'] ?? null;
         $dateTo = $validated['date_to'] ?? null;
 
-        $spreadsheet = (new FormalReportService())->build($dateFrom, $dateTo, $validated['data'] ?? 'all');
+        $spreadsheet = (new FormalReportService())->build($dateFrom, $dateTo, $this->dataScope($request));
         $writer = new Xlsx($spreadsheet);
 
         ob_start();

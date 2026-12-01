@@ -5,18 +5,40 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class RecyclingSession extends Model {
+    use \App\Models\Concerns\RecordsMachineActivity;
     // How long an item already in flight may still finish after the session ended.
     public const IN_FLIGHT_GRACE_SECONDS = 120;
 
     protected $table    = 'recycling_sessions';
     protected $fillable = ['session_code','user_id','machine_id','status','start_points','end_points','points_earned','total_items','started_at','ended_at'];
-    protected $casts    = ['started_at' => 'datetime', 'ended_at' => 'datetime', 'is_demo' => 'boolean'];
+    protected $casts    = ['started_at' => 'datetime', 'ended_at' => 'datetime', 'is_demo' => 'boolean',
+        'credit_currency' => 'string', 'demo_start_points' => 'integer',
+        'demo_end_points' => 'integer', 'demo_points_earned' => 'integer'];
 
-    protected static function booted(): void
+    protected function snapshotMachine(RvmMachine $machine): void
     {
-        static::creating(function (self $model) {
-            $model->is_demo = (bool) ($model->machine_id && RvmMachine::find($model->machine_id)?->is_demo);
-        });
+        // A start service can supply its already locked owner/currency snapshot.
+        // Never replace it with a plain read from a stale transaction snapshot.
+        $this->is_demo = $machine->is_demo;
+        if ($this->credit_currency === null) {
+            $owner = $this->activityOwner;
+            $this->credit_currency = $machine->is_demo ? ($owner?->isDemo() ? 'demo' : 'none') : 'real';
+            $this->demo_start_points = $this->credit_currency === 'demo' ? (int) $owner->demo_total_points : 0;
+            $this->demo_end_points = $this->demo_start_points;
+        }
+        $this->demo_points_earned ??= 0;
+    }
+
+    /**
+     * The wallet an item credit may use. The persisted demo flag wins: a demo session
+     * never pays real points, and a real session pays real points or nothing.
+     * Sessions created before the currency column existed keep their old meaning.
+     */
+    public function creditCurrency(): string
+    {
+        $currency = $this->credit_currency;
+        if ($this->is_demo) return $currency === 'demo' ? 'demo' : 'none';
+        return $currency === null || $currency === 'real' ? 'real' : 'none';
     }
 
     // 'real' -> non-demo rows, 'demo' -> demo rows, anything else -> no filter.

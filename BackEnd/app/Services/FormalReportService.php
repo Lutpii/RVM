@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\RewardRedemption;
 use App\Models\RvmMachine;
 use App\Models\Transaction;
+use App\Support\ReportingScope;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -33,17 +34,20 @@ class FormalReportService
     // total row), a standalone points-redeemed line, then the transaction
     // detail table — as a single Spreadsheet. Shared by the download and
     // email-delivery endpoints so both always produce identical reports.
-    public function build(?string $dateFrom, ?string $dateTo, string $scope = 'all'): Spreadsheet
+    public function build(?string $dateFrom, ?string $dateTo, string $scope = 'real'): Spreadsheet
     {
-        $query = Transaction::dataScope($scope)->with(['user', 'machine'])->latest();
+        $query = ReportingScope::transactions(Transaction::query(), $scope)->with(['user', 'machine'])->latest();
         if ($dateFrom) $query->whereDate('created_at', '>=', $dateFrom);
         if ($dateTo) $query->whereDate('created_at', '<=', $dateTo);
         $transactions = $query->get();
+        if ($scope === 'demo') $transactions->each(fn ($tx) => $tx->setAttribute('points_earned', $tx->demo_points_earned));
 
-        $machines = RvmMachine::rvmOnly()->orderBy('name')
-            ->when($scope === 'real', fn ($q) => $q->where('is_demo', false))
-            ->when($scope === 'demo', fn ($q) => $q->where('is_demo', true))
-            ->get();
+        // Origin can be demo/quarantined even on a real machine. Include those
+        // machines in the summary as well as the selected inventory's zero rows.
+        $machines = RvmMachine::rvmOnly()->where(function ($q) use ($scope, $transactions) {
+            $q->whereIn('id', $transactions->pluck('machine_id'))
+                ->orWhere(fn ($q) => ReportingScope::machines($q, $scope));
+        })->orderBy('name')->get();
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -63,7 +67,7 @@ class FormalReportService
         return $spreadsheet;
     }
 
-    private function writeHeader(Worksheet $sheet, int $row, ?string $dateFrom, ?string $dateTo, $machines, string $scope = 'all'): int
+    private function writeHeader(Worksheet $sheet, int $row, ?string $dateFrom, ?string $dateTo, $machines, string $scope = 'real'): int
     {
         $sheet->setCellValue("A{$row}", 'Ultra RVM Recycling Report');
         $sheet->getStyle("A{$row}")->getFont()->setBold(true)->setSize(14);
@@ -80,7 +84,7 @@ class FormalReportService
         $sheet->setCellValue("A{$row}", "Machines: {$machineNames}");
         $row++;
 
-        $dataLabel = ['real' => 'Real only', 'demo' => 'Demo only'][$scope] ?? 'All';
+        $dataLabel = __('messages.reporting_scope_' . $scope);
         $sheet->setCellValue("A{$row}", "Data: {$dataLabel}");
         $row++;
 
@@ -149,14 +153,14 @@ class FormalReportService
         return $row;
     }
 
-    private function writePointsRedeemedLine(Worksheet $sheet, int $row, ?string $dateFrom, ?string $dateTo, string $scope = 'all'): int
+    private function writePointsRedeemedLine(Worksheet $sheet, int $row, ?string $dateFrom, ?string $dateTo, string $scope = 'real'): int
     {
-        $query = RewardRedemption::query();
+        $query = ReportingScope::redemptions(RewardRedemption::query(), $scope);
         if ($dateFrom) $query->whereDate('created_at', '>=', $dateFrom);
         if ($dateTo) $query->whereDate('created_at', '<=', $dateTo);
         $pointsRedeemed = (int) $query->sum('points_spent');
 
-        $sheet->setCellValue("A{$row}", "Total Points Redeemed (" . ($scope === 'all' ? 'all machines' : 'all data') . "): {$pointsRedeemed}");
+        $sheet->setCellValue("A{$row}", "Total Points Redeemed (" . __('messages.reporting_scope_' . $scope) . "): {$pointsRedeemed}");
         $row++;
 
         return $row;

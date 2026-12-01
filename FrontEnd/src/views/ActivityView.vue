@@ -94,7 +94,7 @@
             </div>
             <div class="activity-info">
               <span class="activity-title">{{ titleOf(entry) }} <span v-if="entry.simulated" class="demo-chip platform-activity">{{ $t('platform.simulated') }}</span><span v-else-if="entry.isDemo" class="demo-chip">{{ $t('activity.demoChip') }}</span></span>
-              <span v-if="entry.kind === 'cashout'" :class="['cashout-badge', statusMeta(entry.status).tone]">{{ t(statusMeta(entry.status).labelKey) }}</span>
+              <span v-if="entry.kind === 'cashout'" :class="['cashout-badge', statusMeta(entry.status).tone]">{{ t(cashOutStatusKey(entry.item) || statusMeta(entry.status).labelKey) }}</span>
               <span class="activity-sub">{{ subtitleOf(entry) }}</span>
             </div>
             <span :class="['activity-pts', pointsClass(entry.pointsChange)]">{{ formatPoints(entry.pointsChange) }}</span>
@@ -114,6 +114,7 @@
 </template>
 
 <script setup>
+import {cashOutStatusKey} from '@/utils/simulated'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
@@ -187,6 +188,7 @@ function materialList(materials) {
 }
 function titleOf(e) {
   if (e.kind === 'session') return e.machineName ? t('activity.recycledAt', { machine: e.machineName }) : t('activity.recycledSession')
+  if (e.kind === 'cashout' && e.simulated) return `${t('demoRole.simulatedRm')} ${rm(e.amountSen)}`
   if (e.kind === 'cashout') return t('activity.cashOut', { rm: rm(e.amountSen), provider: EWALLET_SHORT[e.provider] || e.provider || '' })
   if (e.kind === 'redemption') return t('activity.redemption', { name: e.title })
   return e.title

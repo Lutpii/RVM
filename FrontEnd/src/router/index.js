@@ -5,7 +5,8 @@ import { setKioskToken } from '@/services/api'
 import { leaveKioskFlow } from '@/utils/authIdentity'
 import { isDemoMachine } from '@/utils/demoMachine'
 
-// The demo kiosk may only run for machines marked is_demo (fails closed).
+// The per-code kiosk lookup confirms an active demo machine (fails closed).
+// Role-filtered phone discovery intentionally cannot bootstrap these routes.
 async function demoMachineGuard(to) {
   const machineCode = to.params.machineCode
   if (await isDemoMachine(machineCode)) return true
@@ -231,6 +232,11 @@ router.beforeEach(async (to, from, next) => {
 
   const authStore = useAuthStore()
 
+  if (authStore.isLoggedIn && authStore.mustChangePassword
+      && !(to.path === '/account' && to.query.view === 'password')) {
+    return next({ path: '/account', query: { view: 'password' } })
+  }
+
   // A kiosk screen always starts guest and waits for a QR scan — never
   // silently inherit a regular Bearer session left in this browser's
   // storage (e.g. from testing both the phone and kiosk flows on one
@@ -264,7 +270,7 @@ router.beforeEach(async (to, from, next) => {
     return next({ name: 'dashboard' })
   }
 
-  if (to.meta.requiresAdmin && authStore.user?.role !== 'admin') {
+  if (to.meta.requiresAdmin && !authStore.isAdmin) {
     // The cached rvm_user (and its role) is only ever refreshed on the
     // Dashboard/Settings pages mounting — a browser that's been sitting
     // logged in since before an admin promoted this user still has the old
@@ -274,11 +280,15 @@ router.beforeEach(async (to, from, next) => {
     if (authStore.token) {
       await authStore.fetchMe()
     }
-    if (authStore.user?.role !== 'admin') {
+    if (!authStore.isAdmin) {
       return next({ name: 'dashboard' })
     }
   }
 
+  if (authStore.isLoggedIn && authStore.mustChangePassword
+      && !(to.path === '/account' && to.query.view === 'password')) {
+    return next({ path: '/account', query: { view: 'password' } })
+  }
   next()
 })
 

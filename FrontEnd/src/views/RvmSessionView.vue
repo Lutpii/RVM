@@ -62,7 +62,7 @@
                 : $t('session.compactorEmpty') }}
           </p>
           <button class="simulate-btn min-h-kiosk-touch" @click="simulateInsert">
-            {{ $t('session.simulateBtn') }}
+            {{ $t('session.insertBtn') }}
           </button>
         </div>
 
@@ -394,7 +394,7 @@ const outcome = computed(() => rvm.currentStep === 'receipt_limit'
   : receiptOutcome(rvm.currentTransaction))
 const checkingReceipt = ref(false)
 // Seed start_points for local summary tracking
-rvm.localSummary.start_points = auth.user?.total_points ?? rvm.session?.start_points ?? 0
+rvm.localSummary.start_points = rvm.session?.start_points ?? auth.displayBalance ?? 0
 const itemWeight     = ref(0)
 const itemPoints     = ref(0)
 const itemCarbon     = ref(0)
@@ -828,9 +828,9 @@ async function confirmEndSession() {
   try {
     const res = await rvm.endSession()
     const finalPoints = res?.session?.current_points ?? res?.session?.end_points ?? displayPoints.value
-    if (auth.user) auth.updatePoints(finalPoints)
+    if (auth.user) auth.updatePoints(finalPoints, res?.session?.credit_currency ?? rvm.session?.credit_currency ?? 'real')
   } catch {
-    if (auth.user) auth.updatePoints(displayPoints.value)
+    // A failed end response carries no authoritative wallet update.
   }
   if (isKioskRoute.value) {
     router.push(`/kiosk/${kioskMachineCode.value}/summary`)

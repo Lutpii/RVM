@@ -11,12 +11,14 @@
         <div v-if="loading" class="center"><div class="spinner-sm"></div></div>
         <p v-else-if="error" class="error-msg">{{ error }}</p>
         <template v-else-if="voucher">
-          <div :class="['status-badge', voucher.status]">
-            <PhCheckCircle v-if="voucher.status === 'valid'" weight="fill" aria-hidden="true" />
+          <div :class="['status-badge', normalizedStatus.state]">
+            <PhCheckCircle v-if="normalizedStatus.state === 'valid'" weight="fill" aria-hidden="true" />
             <PhXCircle v-else weight="fill" aria-hidden="true" />
-            {{ voucher.status === 'valid' ? $t('voucher.statusValid') : $t('voucher.statusUsed') }}
+            {{ $t(normalizedStatus.labelKey) }}
           </div>
 
+          <p v-if="isSimulated(voucher)" class="hint">{{ $t('demoRole.voucherBand') }}</p>
+          <p v-if="!isSimulated(voucher) && voucher.notice" class="hint" role="status">{{ voucher.notice }}</p>
           <strong class="voucher-code">{{ voucher.code }}</strong>
 
           <dl class="details">
@@ -42,7 +44,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { voucherStatus } from '@/utils/voucherStatus'
+import {isSimulated} from '@/utils/simulated'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { rewardText } from '@/utils/rewardText'
@@ -54,6 +58,7 @@ const route = useRoute()
 const auth = useAuthStore()
 const { t, locale } = useI18n()
 const voucher = ref(null)
+const normalizedStatus = computed(() => voucherStatus(voucher.value))
 const loading = ref(true)
 const error = ref('')
 const marking = ref(false)
@@ -132,4 +137,5 @@ onMounted(load)
 .error-msg { color: var(--accent-red); font-weight: 600; font-size: 13px; text-align: center; margin: 0; }
 .spinner-sm { width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent-blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.status-badge.unavailable { color:var(--text-primary); background:var(--bg-hover); border:1px solid var(--border); }
 </style>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\RvmMachine;
 use App\Models\Transaction;
 use App\Services\CarbonService;
+use App\Support\ReportingScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 
@@ -21,7 +22,7 @@ class PublicStatsController extends Controller
 
     public function show(): JsonResponse
     {
-        $stats = Cache::remember('rvm:public_stats', now()->addMinutes(5), function () {
+        $stats = Cache::remember('rvm:public_stats:real:v2', now()->addMinutes(5), function () {
             $allTime = $this->countsByMaterial(null);
             $month = $this->countsByMaterial(now()->startOfMonth());
 
@@ -35,7 +36,7 @@ class PublicStatsController extends Controller
             return [
                 'items_recycled'  => array_sum($allTime),
                 'carbon_saved_kg' => $this->carbon($allTime),
-                'machines'        => RvmMachine::rvmOnly()->count(),
+                'machines'        => RvmMachine::rvmOnly()->where('is_demo', false)->count(),
                 'month' => [
                     'year'            => (int) now()->year,
                     'month'           => (int) now()->month,
@@ -54,7 +55,7 @@ class PublicStatsController extends Controller
     /** @return array<string, int> accepted items per material */
     private function countsByMaterial($since): array
     {
-        $q = Transaction::where('is_valid', 1)->whereIn('material_selected', self::MATERIALS)
+        $q = ReportingScope::transactions(Transaction::query(), 'real')->where('is_valid', 1)->whereIn('material_selected', self::MATERIALS)
             ->whereHas('machine', fn ($machine) => $machine->rvmOnly());
         if ($since) $q->where('created_at', '>=', $since);
 

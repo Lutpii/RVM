@@ -44,6 +44,15 @@ beforeEach(() => {
   state.auth=reactive({isLoggedIn:true,user:{id:1,total_points:100},updatePoints(points){this.user.total_points=points}})
   state.get.mockImplementation(async path=>({data:path.includes('config')?config:{redemptions:[]}}))
 })
+
+it('forced password blocks background discovery until the password gate clears', async () => {
+  state.auth.mustChangePassword=true
+  state.read.mockResolvedValue({data:{redemptions:[]}})
+  mount();await flush()
+  expect(state.read).not.toHaveBeenCalled()
+  state.auth.mustChangePassword=false;await flush()
+  expect(state.read).toHaveBeenCalledTimes(1)
+})
 afterEach(() => {app?.unmount();app=null;vi.useRealTimers();vi.unstubAllGlobals()})
 
 it('App retries failed startup discovery and begins live updates', async () => {

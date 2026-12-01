@@ -5,7 +5,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Transaction extends Model {
     protected $fillable = ['session_id','user_id','machine_id','item_id','material_selected','ai_detected_type','ai_confidence','is_valid','weight_grams','points_earned','points_deducted','image_path','idempotency_key'];
-    protected $casts = ['is_demo' => 'boolean'];
+    protected $casts = ['is_demo' => 'boolean', 'demo_points_earned' => 'integer'];
 
     protected static function booted(): void
     {

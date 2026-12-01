@@ -13,6 +13,7 @@ use App\Services\UserImpactService;
 use App\Services\CashOut\CashOutService;
 use App\Services\CashOut\CashOutException;
 use App\Support\AvatarIcon;
+use App\Support\{MachineAudience, ReportingScope};
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
@@ -33,7 +34,9 @@ class UserController extends Controller
                 'avatar_url'   => $user->avatar_url,
                 'avatar_icon'  => $user->avatar_icon,
                 'total_points' => $user->total_points,
-                'role'         => $user->role,
+                'role'         => $user->effectiveRole(),
+                'demo_total_points' => (int) $user->demo_total_points,
+                'must_change_password' => (bool) $user->must_change_password,
                 'is_verified'  => $user->is_verified,
                 'created_at'   => $user->created_at,
                 'has_password' => !empty($user->password_hash),
@@ -101,7 +104,7 @@ class UserController extends Controller
             return response()->json(['success' => false, 'code' => 'password_same_as_current',
                 'message' => __('messages.password_same_as_current')], 422);
         }
-        $user->update(['password_hash' => Hash::make($request->new_password)]);
+        $user->forceFill(['password_hash' => Hash::make($request->new_password), 'must_change_password' => false])->save();
         // A new password ends every other device's session (OWASP: invalidate sessions on
         // credential change); the device that changed it stays signed in.
         // Only a stored token row can be kept; any other credential (e.g. TransientToken) keeps none.
@@ -132,9 +135,26 @@ class UserController extends Controller
     {
         $platform = \App\Support\PlatformRequest::wants($request);
         $userId = $request->user()->id;
-        $history = PointsHistory::with('transaction')
-            ->where('user_id', $userId)
-            ->when(!$platform, fn ($query) => $query->whereNull('source'))
+        if ($request->user()->isDemo()) {
+            $history = \App\Models\DemoPointsHistory::where('user_id', $userId)
+                ->when(!$platform, fn ($q) => $q->whereNotIn('source_kind', ['compactor', 'composter']))
+                ->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->withQueryString();
+            $history->getCollection()->transform(function ($entry) {
+                $entry->setAttribute('is_demo', true);
+                $entry->setAttribute('description', __('messages.history_demo_points'));
+                if (in_array($entry->source_kind, ['compactor', 'composter'], true)) {
+                    $entry->setAttribute('source', $entry->source_kind);
+                    $source = $entry->source_kind === 'compactor'
+                        ? CompactorBatch::find($entry->source_id) : ComposterDeposit::find($entry->source_id);
+                    $entry->setAttribute('description', $entry->source_kind === 'compactor'
+                        ? __('messages.history_compactor', ['n' => ($source?->plastic_count ?? 0) + ($source?->aluminum_count ?? 0)])
+                        : __('messages.history_composter', ['kg' => (float) ($source?->weight_kg ?? 0)]));
+                }
+                return $entry;
+            });
+            return response()->json(['success' => true, 'history' => $history]);
+        }
+        $history = ReportingScope::realPoints(PointsHistory::with('transaction')->where('user_id', $userId), $platform)
             ->orderByDesc('created_at')
             ->orderByDesc('id') // same-second rows: newest first (BUG-001)
             ->paginate(20);
@@ -145,9 +165,6 @@ class UserController extends Controller
         // frozen in that language forever otherwise (e.g. a user who
         // recycles today and switches language tomorrow would see old
         // entries stuck in the old language).
-        $demoSessions = RecyclingSession::whereIn('id', $history->getCollection()->pluck('session_id')->filter()->unique())
-            ->pluck('is_demo', 'id');
-
         $batchCounts = collect();
         $depositWeights = collect();
         if ($platform) {
@@ -161,17 +178,16 @@ class UserController extends Controller
                 ->pluck('weight_kg', 'id');
         }
 
-        $history->getCollection()->transform(function (PointsHistory $entry) use ($demoSessions, $batchCounts, $depositWeights) {
+        $history->getCollection()->transform(function (PointsHistory $entry) use ($batchCounts, $depositWeights) {
             $entry->description = match ($entry->source) {
                 'compactor' => __('messages.history_compactor', ['n' => $batchCounts[$entry->source_id] ?? 0]),
                 'composter' => __('messages.history_composter', ['kg' => (float) ($depositWeights[$entry->source_id] ?? 0)]),
                 default => $this->describeHistoryEntry($entry),
             };
-            $simulated = in_array($entry->source, ['compactor', 'composter'], true);
-            if ($simulated) {
+            if ($entry->source !== null) {
                 $entry->makeVisible('source');
             }
-            $entry->setAttribute('is_demo', $simulated || ($demoSessions[$entry->session_id] ?? false));
+            $entry->setAttribute('is_demo', false);
 
             return $entry;
         });
@@ -210,9 +226,11 @@ class UserController extends Controller
         $platform = \App\Support\PlatformRequest::wants($request);
         $totals = $impact->summaryFor($user, $platform);
 
-        $month = PointsHistory::where('user_id', $user->id)
-            ->where('created_at', '>=', $monthStart)
-            ->when(!$platform, fn ($query) => $query->whereNull('source'))
+        $scope = $user->isDemo() ? 'demo' : 'real';
+        $ledger = $user->isDemo() ? \App\Models\DemoPointsHistory::query()
+                ->when(!$platform, fn ($q) => $q->whereNotIn('source_kind', ['compactor', 'composter']))
+            : ReportingScope::realPoints(PointsHistory::query(), $platform);
+        $month = $ledger->where('user_id', $user->id)->where('created_at', '>=', $monthStart)
             ->selectRaw('COALESCE(SUM(CASE WHEN points_change > 0 THEN points_change ELSE 0 END), 0) AS earned,
                          COALESCE(SUM(CASE WHEN points_change < 0 THEN -points_change ELSE 0 END), 0) AS redeemed')
             ->first();
@@ -220,12 +238,16 @@ class UserController extends Controller
         return response()->json([
             'success' => true,
             'summary' => [
-                'total_points'        => (int) $user->total_points,
+                'total_points'        => $user->isDemo() ? null : (int) $user->total_points,
+                'currency' => $scope,
+                'display_points' => (int) ($user->isDemo() ? $user->demo_total_points : $user->total_points),
+                'rm_label' => $user->isDemo() ? __('messages.reporting_simulated_rm') : 'RM',
+                'impact_label' => $user->isDemo() ? 'estimated' : 'actual',
                 'items_recycled'      => $totals['items'],
                 'carbon_saved_kg'     => $platform ? $totals['carbon'] : round($totals['carbon'], 2),
                 'earned_this_month'   => (int) $month->earned,
                 'redeemed_this_month' => (int) $month->redeemed,
-                'active_vouchers'     => RewardRedemption::where('user_id', $user->id)
+                'active_vouchers'     => ReportingScope::redemptions(RewardRedemption::query(), $scope)->where('user_id', $user->id)
                     ->whereNotNull('voucher_code')->whereNull('used_at')->count(),
             ],
         ]);
@@ -233,7 +255,7 @@ class UserController extends Controller
 
     public function sessions(Request $request): JsonResponse
     {
-        $sessions = RecyclingSession::with('machine')
+        $sessions = ReportingScope::sessions(RecyclingSession::with('machine'), $request->user()->isDemo() ? 'demo' : 'real')
             ->where('user_id', $request->user()->id)
             ->orderByDesc('started_at')
             ->paginate(10);
@@ -247,7 +269,7 @@ class UserController extends Controller
      */
     public function activeSession(Request $request): JsonResponse
     {
-        $session = RecyclingSession::with('machine')
+        $session = MachineAudience::sessions(RecyclingSession::with('machine'), $request)
             ->where('user_id', $request->user()->id)
             ->where('status', 'active')
             ->orderByDesc('started_at')

@@ -142,3 +142,8 @@ it('rejected cash-out and refund both sit in Rewards and net to zero',()=>{
 it('legacy cash-out without destination type does not throw',()=>{
  const entries=buildActivityTimeline([],[],[],[{id:1,points_spent:10,destination:null}]); expect(entries[0]).toMatchObject({id:'cashout-1',pointsChange:-10}); expect(entries[0].destinationType).toBeNull()
 })
+
+it('timeline marks simulated cash-outs and vouchers',()=>{
+ const entries=buildActivityTimeline([],[],[{id:1,is_demo:true,points_spent:100}],[{id:2,simulated:true,points_spent:100}])
+ expect(entries.every(e=>e.simulated===true)).toBe(true)
+})

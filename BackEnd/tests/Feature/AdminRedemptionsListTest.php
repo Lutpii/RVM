@@ -3,15 +3,15 @@
 namespace Tests\Feature;
 
 use App\Models\RewardItem;
-use App\Models\RewardRedemption;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
+use Tests\Feature\CashOut\MakesRedemptions;
 
 class AdminRedemptionsListTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, MakesRedemptions;
 
     public function test_lists_redemptions_across_all_users(): void
     {
@@ -28,8 +28,8 @@ class AdminRedemptionsListTest extends TestCase
             'password_hash' => bcrypt('password'), 'role' => 'user', 'is_verified' => 1, 'total_points' => 0,
         ]);
         $item = RewardItem::create(['name' => 'Item', 'points_cost' => 10, 'is_active' => true]);
-        RewardRedemption::create(['user_id' => $userA->id, 'reward_item_id' => $item->id, 'reward_name' => 'Item', 'points_spent' => 10]);
-        RewardRedemption::create(['user_id' => $userB->id, 'reward_item_id' => $item->id, 'reward_name' => 'Item', 'points_spent' => 10]);
+        $this->realRedemption(['user_id' => $userA->id, 'reward_item_id' => $item->id, 'reward_name' => 'Item', 'points_spent' => 10]);
+        $this->realRedemption(['user_id' => $userB->id, 'reward_item_id' => $item->id, 'reward_name' => 'Item', 'points_spent' => 10]);
 
         Sanctum::actingAs($admin, ['*']);
         $res = $this->getJson('/api/admin/redemptions')->assertOk();

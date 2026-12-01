@@ -3,14 +3,14 @@
     <button v-if="showBack" type="button" class="back-btn" @click="$emit('back')">
       <PhCaretLeft :size="18" weight="bold" aria-hidden="true" /> {{ $t('cashOut.add.back') }}
     </button>
-    <h3 class="title">{{ $t('cashOut.manage.title') }}</h3>
+    <h3 class="title">{{ $t(simulated ? 'demoRole.recipients' : 'cashOut.manage.title') }}</h3>
 
     <slot name="actions"></slot>
     <p v-if="!accounts.length" class="empty">{{ $t('cashOut.manage.empty') }}</p>
     <ul v-else class="list">
       <li v-for="a in accounts" :key="a.id" class="row">
         <ProviderLogo :type="a.destination_type" :provider="a.provider" :bank-code="a.bank_code" />
-        <div class="info"><strong>{{ EWALLET_SHORT[a.provider] || a.provider }}</strong><small>{{ a.masked }}</small></div>
+        <div class="info"><strong>{{ EWALLET_SHORT[a.provider] || a.provider }}</strong><small>{{ a.masked }} <span v-if="a.simulated">{{ $t('demoRole.simulated') }}</span></small></div>
         <button type="button" class="remove" :aria-label="`${$t('cashOut.manage.remove')} ${EWALLET_SHORT[a.provider] || a.provider} ${a.masked}`" @click="target = a">
           {{ $t('cashOut.manage.remove') }}
         </button>
@@ -20,7 +20,7 @@
 
     <Teleport to="body">
       <div v-if="target" class="overlay" @click.self="!busy && (target = null)">
-        <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="co-remove-title" @keydown.esc="!busy && (target = null)">
+        <div ref="removeRoot" tabindex="-1" @keydown="onRemoveKey" class="sheet" role="dialog" aria-modal="true" aria-labelledby="co-remove-title" @keydown.esc="!busy && (target = null)">
           <h3 id="co-remove-title" class="sheet-title">
             {{ $t('cashOut.manage.removeTitle', { name: `${EWALLET_SHORT[target.provider] || target.provider} ${target.masked}` }) }}
           </h3>
@@ -37,14 +37,15 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick, inject } from 'vue'
+import { ref, watch, inject } from 'vue'
+import { useModalFocus } from '@/composables/useModalFocus'
 import { useI18n } from 'vue-i18n'
 import { PhCaretLeft } from '@phosphor-icons/vue'
 import api from '@/services/api'
 import { EWALLET_SHORT } from './providers'
 import ProviderLogo from './ProviderLogo.vue'
 
-defineProps({ accounts: { type: Array, default: () => [] }, showBack: { type: Boolean, default: true } })
+defineProps({ simulated: Boolean, accounts: { type: Array, default: () => [] }, showBack: { type: Boolean, default: true } })
 const emit = defineEmits(['back', 'changed'])
 const { t } = useI18n()
 const showToast = inject('showToast', null)
@@ -54,10 +55,9 @@ const busy = ref(false)
 const error = ref('')
 const cancelBtn = ref(null)
 
-watch(target, async (v) => {
-  error.value = ''
-  if (v) { await nextTick(); cancelBtn.value?.focus() }
-})
+const removeRoot = ref(null)
+const onRemoveKey = useModalFocus(removeRoot, () => !!target.value, () => cancelBtn.value)
+watch(target, () => { error.value = '' })
 
 async function remove() {
   busy.value = true

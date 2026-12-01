@@ -4,11 +4,10 @@ namespace App\Services;
 
 use App\Models\CompactorBatch;
 use App\Models\ComposterDeposit;
-use App\Models\Location;
-use App\Models\PointsHistory;
 use App\Models\RvmMachine;
 use App\Models\User;
 use Carbon\Carbon;
+use App\Support\DemoRoleFlag;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -16,39 +15,22 @@ class PlatformSimulation
 {
     private const LOCK = 'platform:simulation';
     public const LAST_TICK = 'platform:last_tick';
-    // The only machines generate() creates; purge deletes these and nothing else, so
-    // a compactor/composter an admin added by hand survives `rvm:demo-data --purge`.
+    // Generator-owned platform fixture codes; ownership is durable, never inferred from the code.
     public const GENERATED_CODES = ['RVM-PEKAN', 'CMP-PEKAN', 'CPS-PEKAN', 'CMP-DSME'];
 
     public function __construct(private PlatformCreditService $credits)
     {
     }
 
-    public function generate(Carbon $start, Carbon $end, RvmMachine $dsme): array
+    public function generate(Carbon $start, Carbon $end, RvmMachine $dsme, ?int $runId = null): array
     {
-        return $this->locked(function () use ($start, $end, $dsme) {
-            $pekan = Location::firstOrCreate(['name' => 'UMPSA Pekan Hub']);
-            $puchong = $dsme->location ?? Location::firstOrCreate(['name' => 'DSME Puchong'], [
-                'latitude' => $dsme->latitude, 'longitude' => $dsme->longitude,
-            ]);
-            if (!$dsme->location_id) {
-                $dsme->update(['location_id' => $puchong->id]);
-            }
-
-            // Machines of one station share its name, so the home page shows one card each.
-            $this->demoMachine('RVM-PEKAN', 'RVM UMPSA Pekan', 'rvm', $pekan);
-            $this->demoMachine('CMP-PEKAN', 'RVM UMPSA Pekan', 'compactor', $pekan);
-            $this->demoMachine('CPS-PEKAN', 'RVM UMPSA Pekan', 'composter', $pekan);
-            $this->demoMachine('CMP-DSME', $dsme->name, 'compactor', $puchong);
-            Cache::forget('rvm:public_stats');
-            Cache::forget('platform:public_stats');
-
-            return $this->fill($start, $end);
-        });
+        // CLI already holds ops; never acquire a cache lock after that barrier.
+        return $this->fill($start, $end, $runId);
     }
 
     public function tick(Carbon $now): array
     {
+        if (!config('platform.enabled') || !DemoRoleFlag::ticksEnabled()) return ['compactor_batches' => 0, 'composter_deposits' => 0, 'booth_skipped' => 0];
         return $this->locked(function () use ($now) {
             $lastTick = Cache::get(self::LAST_TICK);
             $from = $lastTick ? Carbon::parse($lastTick)->setTimezone($now->timezone) : $now->copy()->subMinutes(10);
@@ -56,13 +38,13 @@ class PlatformSimulation
                 $from = $now->copy()->subDay();
             }
             if ($from->gte($now)) {
-                return ['compactor_batches' => 0, 'composter_deposits' => 0];
+                return ['compactor_batches' => 0, 'composter_deposits' => 0, 'booth_skipped' => 0];
             }
 
             $counts = $this->fill($from, $now);
             Cache::forever(self::LAST_TICK, $now->toIso8601String());
             if (array_sum($counts) > 0) {
-                Cache::forget('platform:public_stats');
+                foreach (['stats', 'chart-data'] as $report) Cache::forget("admin:dashboard:{$report}:demo:v2");
             }
 
             return $counts;
@@ -75,59 +57,34 @@ class PlatformSimulation
     }
 
     // Called inside the generator's locked purge transaction.
-    public function purgeRows(): array
+    public function purgeRows(array $removableUserIds = []): array
     {
-        $earned = PointsHistory::whereIn('source', ['compactor', 'composter'])
-            ->selectRaw('user_id, SUM(points_change) AS points')->groupBy('user_id')->pluck('points', 'user_id');
-        foreach ($earned as $userId => $points) {
-            $user = User::query()->lockForUpdate()->find($userId);
-            if ($user && !DemoDataGenerator::isDemoEmail($user->email)) {
-                // Preserve completed redemptions. Only remove points still available.
-                $user->decrement('total_points', min((int) $points, $user->total_points));
-            }
+        // Only wholly removable fixture owners supplied by the generator may lose events.
+        // Retained booth/manual accounts keep their full graph and wallet, including source keys.
+        $counts = [];
+        foreach (['compactor_batches', 'composter_deposits'] as $table) {
+            $ids = DB::table($table)->whereIn('user_id', $removableUserIds)->where('is_demo', true)->pluck('id');
+            DB::table('demo_source_keys')->where('entity_type', $table)->whereIn('entity_id', $ids)->update(['entity_id' => null]);
+            $counts[$table] = DB::table($table)->whereIn('id', $ids)->delete();
         }
-
-        PointsHistory::whereIn('source', ['compactor', 'composter'])->delete();
-        $counts = [
-            'compactor_batches' => CompactorBatch::where('is_demo', true)->delete(),
-            'composter_deposits' => ComposterDeposit::where('is_demo', true)->delete(),
-        ];
-        $machines = RvmMachine::where('is_demo', true)->whereIn('machine_code', self::GENERATED_CODES)
-            ->whereDoesntHave('sessions')->whereDoesntHave('transactions');
-        $locations = (clone $machines)->whereNotNull('location_id')->pluck('location_id');
-        $counts['platform_machines'] = $machines->delete();
-        $counts['platform_locations'] = Location::whereKey($locations->all())->whereDoesntHave('machines')->delete();
-
-        return $counts;
+        return $counts + ['platform_machines' => 0, 'platform_locations' => 0];
     }
 
-    private function demoMachine(string $code, string $name, string $type, Location $location): void
-    {
-        RvmMachine::firstOrCreate(['machine_code' => $code], [
-            'name' => $name,
-            'machine_type' => $type,
-            'location_id' => $location->id,
-            'location_name' => $location->name,
-            'latitude' => $location->latitude,
-            'longitude' => $location->longitude,
-            'status' => 'active',
-            'is_demo' => true,
-        ]);
-    }
-
-    private function fill(Carbon $from, Carbon $through): array
+    private function fill(Carbon $from, Carbon $through, ?int $runId = null): array
     {
         $email = config('platform.booth_email');
-        $booth = $email ? User::where('email', $email)->where('role', 'user')->first() : null;
-        $users = User::where('email', 'like', '%' . DemoDataGenerator::EMAIL_SUFFIX)->where('role', 'user')->orderBy('id')
+        $booth = $email ? User::where('email', $email)->effectiveRole('demo')->where('account_status', 'active')->first() : null;
+        $users = User::where('email', 'like', '%' . DemoDataGenerator::EMAIL_SUFFIX)->effectiveRole('demo')->where('account_status', 'active')->orderBy('id')
             ->when($booth, fn ($query) => $query->whereKeyNot($booth->id))->get()->values();
-        $counts = ['compactor_batches' => 0, 'composter_deposits' => 0];
+        $counts = ['compactor_batches' => 0, 'composter_deposits' => 0, 'booth_skipped' => (int) (!$booth)];
         if (!$booth && $users->isEmpty()) {
             return $counts;
         }
 
         $machines = RvmMachine::whereIn('machine_type', ['compactor', 'composter'])
-            ->where('is_demo', true)->where('status', 'active')->orderBy('id')->get();
+            ->where('is_demo', true)->where('status', 'active')
+            ->when($runId, fn ($q) => $q->whereIn('id', DB::table('demo_source_keys')->where('entity_type', 'rvm_machines')->whereNotNull('entity_id')->select('entity_id')))
+            ->orderBy('id')->get();
         foreach ($machines as $machine) {
             $isCompactor = $machine->machine_type === 'compactor';
             $activity = $isCompactor ? CompactorBatch::query() : ComposterDeposit::query();
@@ -153,12 +110,12 @@ class PlatformSimulation
                     if ($isCompactor) {
                         $items = 10 + crc32("items:{$seed}") % 21;
                         $plastic = (int) round($items * 0.7);
-                        $this->credits->creditCompactorBatch($user, $machine, $plastic, $items - $plastic, crc32("reject:{$seed}") % 4, $at);
+                        $created = $this->credits->creditCompactorBatch($user, $machine, $plastic, $items - $plastic, crc32("reject:{$seed}") % 4, $at, $runId);
                     } else {
                         $kg = (50 + crc32("weight:{$seed}") % 451) / 100;
-                        $this->credits->creditComposterDeposit($user, $machine, $kg, $at);
+                        $created = $this->credits->creditComposterDeposit($user, $machine, $kg, $at, $runId);
                     }
-                    $counts[$key]++;
+                    if ($created) $counts[$key]++;
                 }
             }
         }

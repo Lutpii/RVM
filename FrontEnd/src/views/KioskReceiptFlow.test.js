@@ -13,7 +13,7 @@ import SessionSummaryView from './SessionSummaryView.vue'
 import { depositItem, getHardwareState } from '@/services/compactor'
 
 vi.mock('@/services/api', () => ({ default: { post: vi.fn(), get: vi.fn() }, setKioskToken: vi.fn() }))
-vi.mock('@/store/auth', () => ({ useAuthStore: () => ({ user: null, updatePoints: vi.fn() }) }))
+vi.mock('@/store/auth', () => ({ useAuthStore: () => ({ user: null, displayBalance: 0, updatePoints: vi.fn() }) }))
 const { push } = vi.hoisted(() => ({ push: vi.fn() }))
 const { mountedHooks, unmountHooks } = vi.hoisted(() => ({ mountedHooks: [], unmountHooks: [] }))
 // SSR intentionally skips mounted hooks. Capture them to exercise the real
@@ -75,6 +75,37 @@ async function exercise(View, action, configure, runTimers = true) {
 const saved = { success: true, item_id: 81, transaction_id: 91, status: 'credited',
   credited_points: 0, simulated_points: 0, total_points: 0, code: 'transaction_completed', material: 'plastic' }
 
+it('a kiosk member keeps the session opening balance while browser auth is suspended', async () => {
+  const {rvm}=await exercise(RvmSessionView,()=>nextTick(),undefined,false)
+  expect(rvm.localSummary.start_points).toBe(100)
+})
+
+it('demo session resumes after reload via the lookup', async () => {
+  const storage = new Map()
+  vi.stubGlobal('sessionStorage', { getItem: key => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) })
+  // Save through the real store, then discard the first app/store instance.
+  await exercise(DemoKioskSessionView, () => nextTick(), rvm => {
+    rvm.guestMachineCode = 'RVM-A'
+    rvm.currentStep = 'receipt_pending'
+    rvm.currentItem = { item_id: 81, material: 'paper', accepted: true, quoteReady: true }
+  }, false)
+  api.get.mockImplementation(async path => {
+    if (path !== '/kiosk/machines/RVM-A') throw new Error('Use the per-code lookup')
+    return { data: { id: 1, machine_code: 'RVM-A', is_demo: true, status: 'active' } }
+  })
+  api.post.mockResolvedValue({ data: { ...saved, material: 'paper', simulated_points: 5, code: 'item_simulated' } })
+  const { html, rvm } = await exercise(DemoKioskSessionView, state => state.checkReceipt(), rvm => {
+    rvm.session = null
+    expect(rvm.restoreKioskSession('RVM-A')).toBe(true)
+  }, false)
+  expect(api.get).toHaveBeenCalledExactlyOnceWith('/kiosk/machines/RVM-A')
+  expect(api.post).toHaveBeenCalledExactlyOnceWith('/transactions/complete', { session_code: 'S-8', item_id: 81 })
+  expect(rvm.session.session_code).toBe('S-8')
+  expect(rvm.currentStep).toBe('complete')
+  expect(html).toContain('Simulated, not added to your balance')
+})
+
 it('failed weigh shows pending and never sends complete or records points', async () => {
   api.post.mockRejectedValue(new Error('offline'))
   const { html, rvm } = await exercise(RvmSessionView, s => s.awardPoints())
@@ -104,7 +135,7 @@ it('saved zero and server total zero replace the quote and balance', async () =>
   expect(html).not.toContain('+20')
 })
 it('demo sends the picked item to the server and shows the server material and simulated receipt', async () => {
-  api.get.mockResolvedValue({ data: { machines: [{ id: 1, machine_code: 'RVM-A', is_demo: true }] } })
+  api.get.mockResolvedValue({ data: { id: 1, machine_code: 'RVM-A', is_demo: true, status: 'active' } })
   api.post.mockImplementation(async path => ({ data: path.endsWith('capture-image')
     ? { success: true, item_id: 81, image_path: null }
     : path.endsWith('/classify') ? { success: true, item_id: 81, accepted: true, material: 'paper', confidence: 0.9 }
@@ -128,7 +159,7 @@ it.each(['plastic', 'aluminum', 'paper', 'glass'])('reload before demo classific
     getItem: key => storage.get(key) ?? null,
     setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key),
   })
-  api.get.mockResolvedValue({ data: { machines: [{ id: 1, machine_code: 'RVM-A', is_demo: true }] } })
+  api.get.mockResolvedValue({ data: { id: 1, machine_code: 'RVM-A', is_demo: true, status: 'active' } })
   api.post.mockImplementation(async path => ({ data: path.endsWith('capture-image')
     ? { success: true, item_id: 81, image_path: null }
     : path.endsWith('/classify') ? { success: true, item_id: 81, accepted: material !== 'glass', material,
@@ -217,11 +248,36 @@ it('summary fallback uses the last server balance and labels stored simulation s
     rvm.session.current_points = 0
     rvm.session.start_points = 100
     rvm.localSummary.start_points = 100
-    rvm.recordReceipt({ ...saved, code: 'item_simulated', simulated_points: 5 })
+    rvm.recordReceipt({ ...saved, code: 'item_simulated', credit_currency: 'none', simulated_points: 5 })
   }, false)
   expect(state.finalPoints).toBe(0)
   expect(state.earnedPoints).toBe(0)
   expect(html).toContain('Simulated, not added to your balance')
+})
+
+it.each(['demo', 'none'])('summary receipt distinguishes credited DEMO from no credit (%s)', async currency => {
+  api.get.mockRejectedValue(new Error('offline'))
+  const { html } = await exercise(SessionSummaryView, async () => {
+    for (const mounted of mountedHooks) await mounted()
+  }, rvm => {
+    rvm.session.credit_currency = currency
+    rvm.recordReceipt({ ...saved, code: 'item_simulated', credit_currency: currency,
+      simulated_points: 18, demo_credited_points: currency === 'demo' ? 18 : 0, demo_total_points: 118 })
+  }, false)
+  expect(html.includes(messages.en.receipt.simulated)).toBe(currency === 'none')
+  if (currency === 'demo') expect(html).toContain(messages.en.demoRole.awardSaved)
+})
+
+it('server-loaded DEMO summary renders populated transaction awards', async () => {
+  api.get.mockResolvedValue({ data: { summary: { credit_currency: 'demo', start_points: 900,
+    end_points: 900, points_earned: 0, demo_start_points: 100, demo_end_points: 118,
+    demo_points_earned: 18, transactions: [{ material: 'plastic', is_valid: true,
+      points_earned: 0, demo_points_earned: 18, carbon_saved: 0.01 }] } } })
+  const { html, state } = await exercise(SessionSummaryView, async () => {
+    for (const mounted of mountedHooks) await mounted()
+  }, rvm => { rvm.session.credit_currency = 'demo' }, false)
+  expect(state.earnedPoints).toBe(18)
+  expect(html).toMatch(/txn-pts[^>]*>\s*\+18/)
 })
 
 it('guest donation header shows this session saved points rather than the shared account balance', async () => {
@@ -272,3 +328,11 @@ it('leaving while guest start is in flight prevents late navigation', async () =
   }, undefined, false)
 })
 
+
+it.each(['demo','none'])('kiosk receipt shows the demo award only for demo accounts (%s)',async currency=>{
+ const receipt={...saved,credit_currency:currency,demo_credited_points:currency==='demo'?18:0,simulated_points:18,demo_total_points:118,code:'item_simulated'}
+ const {html,state}=await exercise(DemoKioskSessionView,s=>{s.rvm.currentTransaction=receipt;s.rvm.recordReceipt(receipt);s.applyReceipt(receipt)},undefined,false)
+ expect(state.outcome.creditedPoints).toBe(currency==='demo'?18:0)
+ expect(html).toContain(currency==='demo'?'Demo points':messages.en.session.pointsEarned)
+ if(currency==='demo')expect(html).not.toContain(messages.en.receipt.simulated)
+})

@@ -74,6 +74,10 @@
           <PhFlask aria-hidden="true" />
           <span>{{ simulatedPoints }} — {{ $t('receipt.simulated') }}</span>
         </div>
+        <div v-if="hasDemoAward" class="simulation-receipt" role="status" aria-atomic="true">
+          <PhFlask aria-hidden="true" />
+          <span>{{ $t('demoRole.awardSaved') }}</span>
+        </div>
         <div class="summary-row highlight">
           <span class="row-label"><PhGlobe class="carbon-icon" weight="regular" /> {{ $t('summary.carbonSaved') }}</span>
           <span class="row-value earned row-carbon">{{ (summary.carbon_saved || 0).toFixed(3) }} kg CO2</span>
@@ -148,13 +152,14 @@ const isDemo = computed(() => isDemoKioskPath(route))
 const demoCounts = computed(() => itemCounts(summary.value?.transactions))
 const finalPoints = computed(() => summary.value?.end_points ?? null)
 const earnedPoints = computed(() => summary.value?.points_earned ?? 0)
-const simulatedReceipts = computed(() => rvm.localSummary.transactions.filter(t => t.code === 'item_simulated'))
+const simulatedReceipts = computed(() => rvm.localSummary.transactions.filter(t => t.code === 'item_simulated' && t.credit_currency === 'none'))
+const hasDemoAward = computed(() => rvm.localSummary.transactions.some(t => t.code === 'item_simulated' && t.credit_currency === 'demo'))
 const hasSimulatedReceipt = computed(() => simulatedReceipts.value.length > 0)
 const simulatedPoints = computed(() => simulatedReceipts.value.reduce((sum, t) => sum + (t.simulated_points ?? 0), 0))
 
 
 watch(summary, (val) => {
-  if (val?.end_points != null) auth.updatePoints(val.end_points)
+  if (val?.end_points != null) auth.updatePoints(val.end_points, val.credit_currency ?? rvm.session?.credit_currency ?? 'real')
 })
 
 // Demo kiosk only (K10): return to start after 10 s, same as pressing the button.
@@ -251,6 +256,7 @@ onMounted(async () => {
       const transactions = apiSummary?.transactions ?? local.transactions
       const { total_items, points_earned, carbon_saved } = computeFromTransactions(transactions)
       summary.value = {
+        credit_currency: apiSummary?.credit_currency ?? rvm.session?.credit_currency,
         user_name:    apiSummary?.user_name || auth.user?.name || t('summary.defaultUserName'),
         session_code: apiSummary?.session_code || rvm.session?.session_code,
         start_points: apiSummary?.start_points ?? local.start_points,

@@ -598,6 +598,7 @@ pwDifferent: "Berbeda dari kata sandi saat ini",pwMatches: "Konfirmasi cocok",lo
     openAdminPanel: 'Buka Panel Admin',
   },
   scan: {
+    kioskContinuation: 'Lanjutkan di layar kios.',
     elsewhereTitle: 'Anda masih punya sesi di {machine}',
     elsewhereText: 'Selesaikan dulu di sana, atau akhiri di sini.',
     viewSession: 'Lihat sesi',

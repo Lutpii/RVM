@@ -6,6 +6,7 @@ use App\Models\CompactorBatch;
 use App\Models\ComposterDeposit;
 use App\Models\RvmMachine;
 use Carbon\Carbon;
+use App\Support\ReportingScope;
 
 class PlatformTelemetry
 {
@@ -40,9 +41,9 @@ class PlatformTelemetry
         return min(100, 6 + (int) floor($minutesSinceEmpty / 14));
     }
 
-    public function compactor(RvmMachine $machine, Carbon $now): array
+    public function compactor(RvmMachine $machine, Carbon $now, ?string $scope = null): array
     {
-        $counts = CompactorBatch::query()->where('machine_id', $machine->id)
+        $counts = CompactorBatch::query()->when($scope !== null, fn ($q) => ReportingScope::platformBatches($q, $scope))->where('machine_id', $machine->id)
             ->whereBetween('created_at', [$now->copy()->startOfDay(), $now])
             ->selectRaw('COUNT(*) AS batches, SUM(plastic_count + aluminum_count) AS items, SUM(non_target_count) AS non_targets')
             ->firstOrFail();
@@ -62,7 +63,7 @@ class PlatformTelemetry
         ];
     }
 
-    public function composter(RvmMachine $machine, Carbon $now): array
+    public function composter(RvmMachine $machine, Carbon $now, ?string $scope = null): array
     {
         $day = $now->toDateString();
         $hour = $now->format('Y-m-d H');
@@ -85,7 +86,7 @@ class PlatformTelemetry
             $age < 17 => 'cooling',
             default => 'maturing',
         };
-        $kg = ComposterDeposit::query()->where('machine_id', $machine->id)
+        $kg = ComposterDeposit::query()->when($scope !== null, fn ($q) => ReportingScope::platformDeposits($q, $scope))->where('machine_id', $machine->id)
             ->whereBetween('created_at', [$now->copy()->startOfDay(), $now])
             ->sum('weight_kg');
 
@@ -106,11 +107,11 @@ class PlatformTelemetry
     }
 
     // The compactor/composter reading for a machine (null for Ultra RVM).
-    public function reading(RvmMachine $machine, Carbon $now): ?array
+    public function reading(RvmMachine $machine, Carbon $now, ?string $scope = null): ?array
     {
         return match ($machine->machine_type) {
-            'compactor' => $this->compactor($machine, $now),
-            'composter' => $this->composter($machine, $now),
+            'compactor' => $this->compactor($machine, $now, $scope),
+            'composter' => $this->composter($machine, $now, $scope),
             default => null,
         };
     }
@@ -121,9 +122,9 @@ class PlatformTelemetry
      *
      * @return list<array{level: string, code: string}>
      */
-    public function alerts(RvmMachine $machine, Carbon $now, ?array $reading = null): array
+    public function alerts(RvmMachine $machine, Carbon $now, ?array $reading = null, ?string $scope = null): array
     {
-        $reading ??= $this->reading($machine, $now);
+        $reading ??= $this->reading($machine, $now, $scope);
         $status = $this->status($machine, $now);
         $alerts = match ($status) {
             'full' => [['level' => 'critical', 'code' => 'full']],

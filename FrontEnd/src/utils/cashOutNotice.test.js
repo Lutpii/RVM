@@ -60,3 +60,8 @@ describe('settled cash-out notices', () => {
     }
   })
 })
+
+it('seen notices are separate per user and currency',()=>{
+ const storage=memoryStorage();markSeen(1,[{...item(1,'paid'),simulated:true}],storage)
+ expect(loadSeen(1,storage,'demo')).toEqual({'1':'paid'});expect(loadSeen(1,storage,'real')).toEqual({});expect(loadSeen(2,storage,'demo')).toEqual({})
+})

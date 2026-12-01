@@ -15,6 +15,7 @@ use Tests\TestCase;
 
 class ItemClassifyQuoteTest extends TestCase
 {
+    use \Tests\Feature\Concerns\DrivesDemoKiosk;
     use RefreshDatabase;
 
     private RecyclingSession $session;
@@ -254,7 +255,7 @@ class ItemClassifyQuoteTest extends TestCase
     {
         $this->session->forceFill(['is_demo' => true])->save();
         $this->item->update(['image_path' => null]);
-        $this->withHeader('X-Machine-Key', '');
+        $this->onDemoKiosk($this->session);
         $this->postStep('classify', ['demo_material' => 'plastic'])->assertOk()
             ->assertJsonPath('accepted', true)->assertJsonPath('mock', true)->assertJsonPath('material', 'plastic');
         $this->postStep('weigh')->assertOk();
@@ -267,7 +268,7 @@ class ItemClassifyQuoteTest extends TestCase
     {
         $this->session->forceFill(['is_demo' => true])->save();
         $this->item->update(['image_path' => null]);
-        $this->withHeader('X-Machine-Key', '');
+        $this->onDemoKiosk($this->session);
         $result = $this->postStep('classify', ['demo_material' => $choice])->assertOk()
             ->assertJsonPath('material', $choice)->assertJsonPath('accepted', $accepted)
             ->assertJsonPath('reason', $reason)->assertJsonPath('mock', true);

@@ -7,15 +7,15 @@ const props = defineProps({ outcome: { type: Object, required: true } })
 const { t } = useI18n()
 const icons = { saved: PhCheckCircle, rejected: PhWarningCircle, pending: PhHourglass, simulated: PhFlask, limit: PhHand }
 const reasonKeys = ['not_recognised', 'ai_unavailable', 'not_supported', 'session_limit_reached']
-const message = computed(() => t(`receipt.${reasonKeys.includes(props.outcome.reason) ? props.outcome.reason : props.outcome.kind}`))
+const message = computed(() => props.outcome.demoAward ? t('demoRole.awardSaved') : t(`receipt.${reasonKeys.includes(props.outcome.reason) ? props.outcome.reason : props.outcome.kind}`))
 </script>
 
 <template>
   <div class="receipt-notice" :class="`receipt-${outcome.kind}`" :role="outcome.kind === 'rejected' ? 'alert' : 'status'" aria-atomic="true">
     <component :is="icons[outcome.kind]" class="receipt-icon" aria-hidden="true" />
     <h2>{{ message }}</h2>
-    <p v-if="outcome.kind === 'simulated'" class="receipt-amount">{{ outcome.simulatedPoints }} — {{ $t('receipt.simulated') }}</p>
-    <p v-if="outcome.kind !== 'pending'">{{ $t('session.pointsEarned') }}: {{ outcome.creditedPoints }}</p>
+    <p v-if="outcome.kind === 'simulated' && !outcome.demoAward" class="receipt-amount">{{ outcome.simulatedPoints }} — {{ $t('receipt.simulated') }}</p>
+    <p v-if="outcome.kind !== 'pending'">{{ $t(outcome.demoAward ? 'demoRole.points' : 'session.pointsEarned') }}: {{ outcome.creditedPoints }}</p>
   </div>
 </template>
 

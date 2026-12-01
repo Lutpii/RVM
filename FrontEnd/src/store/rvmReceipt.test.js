@@ -15,6 +15,31 @@ beforeEach(() => {
   setActivePinia(createPinia())
 })
 
+it('demo receipts update only the DEMO session balance, never its frozen real total', async () => {
+  const rvm = useRvmStore()
+  rvm.session = { session_code: 'D-8', credit_currency: 'demo', current_points: 25 }
+  api.post.mockResolvedValue({ data: { success: true, item_id: 81, transaction_id: 9,
+    status: 'credited', credited_points: 0, simulated_points: 0, demo_credited_points: 5,
+    credit_currency: 'demo', total_points: 900, demo_total_points: 30, code: 'item_simulated' } })
+  await rvm.processStep('complete', { item_id: 81 })
+  expect(rvm.session.current_points).toBe(30)
+  expect(rvm.localSummary.points_earned).toBe(5)
+})
+
+it('session and summary project DEMO snapshots without using the real wallet', async () => {
+  const rvm = useRvmStore()
+  const session = { session_code: 'D-8', credit_currency: 'demo', start_points: 900,
+    end_points: 900, current_points: 900, points_earned: 0,
+    demo_start_points: 25, demo_end_points: 30, demo_points_earned: 5 }
+  rvm.setSession(session)
+  expect(rvm.session.start_points).toBe(25)
+  expect(rvm.session.current_points).toBe(30)
+  api.get.mockResolvedValue({data:{success:true,summary:session}})
+  const result=await rvm.getSummary()
+  expect(result.summary.end_points).toBe(30)
+  expect(result.summary.points_earned).toBe(5)
+})
+
 it.each([false, true])('carries capture identity through member/guest classification and completion (guest=%s)', async guest => {
   const rvm = useRvmStore()
   rvm.session = { session_code: 'S-8' }

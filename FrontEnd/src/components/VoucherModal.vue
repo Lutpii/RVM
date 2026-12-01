@@ -4,6 +4,7 @@
   <div class="modal-overlay" @click.self="$emit('close')">
     <div ref="sheet" class="voucher-modal" role="dialog" aria-modal="true" aria-labelledby="voucher-modal-title" @keydown="onKey">
       <h3 id="voucher-modal-title" class="voucher-title">{{ fresh ? $t('rewards.voucherReady') : rewardName }}</h3>
+      <p v-if="isSimulated(voucher)" class="demo-band"><PhFlask aria-hidden="true" /> {{ $t('demoRole.voucherBand') }}</p>
       <p v-if="fresh" class="voucher-reward">{{ rewardName }}</p>
 
       <div :class="['qr-box', { used: isUsed }]">
@@ -14,7 +15,7 @@
 
       <strong class="voucher-code">{{ voucher.voucher_code }}</strong>
       <p class="voucher-date">{{ $t('rewards.redeemedOn', { date: formatDate(voucher.created_at) }) }}</p>
-      <p v-if="saveError" class="save-error">{{ saveError }}</p>
+      <p v-if="saveError" class="save-error" role="alert">{{ saveError }}</p>
 
       <div class="voucher-actions">
         <button ref="closeBtn" type="button" class="cancel-btn" @click="$emit('close')">{{ $t('rewards.close') }}</button>
@@ -28,9 +29,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { PhDownloadSimple } from '@phosphor-icons/vue'
+import {isSimulated} from '@/utils/simulated'
+import { PhDownloadSimple, PhFlask } from '@phosphor-icons/vue'
 import { voucherQrDataUrl, voucherImageDataUrl } from '@/utils/voucher'
 import { rewardText } from '@/utils/rewardText'
 
@@ -53,6 +55,7 @@ function onKey(event) {
 onBeforeUnmount(()=>returnFocus?.focus?.())
 
 const { t, locale } = useI18n()
+const showToast = inject('showToast', null)
 const rewardName = computed(() => rewardText(props.voucher, 'reward_name', locale.value))
 const qrDataUrl = ref('')
 const saving = ref(false)
@@ -69,6 +72,8 @@ async function saveImage() {
   saveError.value = ''
   try {
     const dataUrl = await voucherImageDataUrl({
+      simulated: isSimulated(props.voucher),
+      demoBand: t('demoRole.voucherBand'),
       code: props.voucher.voucher_code,
       rewardName: rewardName.value,
       dateText: t('rewards.redeemedOn', { date: formatDate(props.voucher.created_at) }),
@@ -82,8 +87,10 @@ async function saveImage() {
     document.body.appendChild(a)
     a.click()
     a.remove()
+    showToast?.(t('demoRole.saved'))
   } catch {
     saveError.value = t('rewards.saveImageFailed')
+    showToast?.(saveError.value, 'error')
   } finally {
     saving.value = false
   }
@@ -98,6 +105,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.demo-band { font-size:14px; color:var(--text-primary); border:2px solid currentColor; padding:10px; overflow-wrap:anywhere; }
+.demo-band svg { width:20px; height:20px; vertical-align:middle; }
 .modal-overlay {
   position: fixed; inset: 0; background: rgba(0,0,0,0.5);
   display: flex; align-items: center; justify-content: center; z-index: 1200; padding: 16px;

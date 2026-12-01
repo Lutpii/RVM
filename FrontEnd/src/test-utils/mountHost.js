@@ -8,8 +8,8 @@ export function withClientRender(component, source) {
  if(errors.length) throw errors[0]
  return {...component,render:new Function('Vue',code)(Vue)}
 }
-export function mountHost(component, {props={},plugins=[]}={}) {
- const node=(type,text='')=>({type,tagName:type.toUpperCase(),value:'',getRootNode(){return globalThis.document},addEventListener(){},removeEventListener(){},setAttribute(){},removeAttribute(){},text,children:[],props:{},style:{},parent:null,contains(target){while(target){if(target===this)return true;target=target.parent}return false},getBoundingClientRect(){return {left:12,top:100,width:300,height:56}},focus(){}})
+export function mountHost(component, {props={},plugins=[],onFocus=()=>{}}={}) {
+ const node=(type,text='')=>({type,tagName:type.toUpperCase(),value:'',get options(){return this.children.filter(n=>n.type==='option')},getRootNode(){return globalThis.document},addEventListener(){},removeEventListener(){},setAttribute(){},removeAttribute(){},text,children:[],props:{},style:{},parent:null,contains(target){while(target){if(target===this)return true;target=target.parent}return false},getBoundingClientRect(){return {left:12,top:100,width:300,height:56}},focus(){onFocus(this)}})
  const {createApp}=createRenderer({
   createElement:type=>node(type),createText:text=>node('#text',text),createComment:text=>node('#comment',text),
   setText:(n,text)=>n.text=text,setElementText:(n,text)=>{n.text=text;n.children=[]},

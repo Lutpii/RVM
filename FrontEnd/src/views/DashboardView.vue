@@ -16,8 +16,8 @@
 
     <template v-if="platformMode">
       <div class="section-pad">
-        <div v-if="demoDataLabel" class="demo-row"><DemoDataBadge /></div>
-        <PointsCo2Card :points="Number(auth.user?.total_points || 0)" :carbon="Number(auth.user?.total_carbon_saved || 0)" />
+        <div v-if="demoDataLabel && auth.isDemo" class="demo-row"><DemoDataBadge /></div>
+        <PointsCo2Card :simulated="auth.isDemo" :points="auth.displayBalance" :carbon="Number(auth.user?.total_carbon_saved || 0)" />
         <CashOutHomeCard />
       </div>
       <section class="section-pad">
@@ -46,11 +46,11 @@
     </template>
     <template v-else>
     <div class="section-pad">
-      <div v-if="demoDataLabel" class="demo-row"><DemoDataBadge /></div>
+      <div v-if="demoDataLabel && auth.isDemo" class="demo-row"><DemoDataBadge /></div>
       <div class="stats-row">
         <div class="stat-card">
-          <span class="stat-label">{{ $t('dashboard.totalPoints') }}</span>
-          <strong class="stat-value">{{ auth.user?.total_points || 0 }}</strong>
+          <span class="stat-label">{{ $t(auth.isDemo ? 'demoRole.points' : 'dashboard.totalPoints') }}</span>
+          <strong class="stat-value">{{ auth.displayBalance }}</strong>
           <span class="stat-sub"><PhRecycle class="points-sub-icon" weight="regular" /> {{ $t('dashboard.keepRecycling') }}</span>
         </div>
         <div class="stat-card stat-carbon">

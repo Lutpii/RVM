@@ -45,7 +45,7 @@ class DepositVerifier
 
         // HTTP stays outside retried closures. A delayed unknown/running reply
         // cannot undo a drop or credit already persisted by another request.
-        return $this->withLockedItem($current, function ($locked) use ($jobId, $outcome) {
+        return $this->withLockedItem($current, admission: true, action: function ($locked) use ($jobId, $outcome) {
             if ($locked->deposit_job_id !== $jobId) return 'pending';
             // Keep late proof for the operator even after an uncertain attempt
             // entered review, without automatically reopening/crediting it.
@@ -103,9 +103,11 @@ class DepositVerifier
             ->where('ended_at', '<', now()->subSeconds(RecyclingSession::IN_FLIGHT_GRACE_SECONDS));
     }
 
-    private function withLockedItem(SessionItem $item, callable $action): mixed
+    private function withLockedItem(SessionItem $item, callable $action, bool $admission = false): mixed
     {
-        return DB::transaction(function () use ($item, $action) {
+        return DB::transaction(function () use ($item, $action, $admission) {
+            // Admissions take the ops barrier first; stale-item cleanup stays open while paused.
+            if ($admission) \App\Support\OpsPause::assertOpen();
             User::whereKey($item->user_id)->lockForUpdate()->firstOrFail();
             RecyclingSession::whereKey($item->session_id)->where('user_id', $item->user_id)
                 ->lockForUpdate()->firstOrFail();

@@ -3,14 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\RvmMachine;
+use App\Support\MachineAudience;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
 class MachineController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $machines = RvmMachine::rvmOnly()->where('status', 'active')
+        $machines = MachineAudience::machines(RvmMachine::rvmOnly(), MachineAudience::viewer($request))->where('status', 'active')
             ->select(['id','machine_code','name','location_name','latitude','longitude','status',
                       'aluminum_level','plastic_level','glass_level','paper_level',
                       // heartbeat state for the recycler view (U06); the key hash stays hidden
@@ -21,13 +22,21 @@ class MachineController extends Controller
         return response()->json(['success' => true, 'machines' => $machines]);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
-        $machine = RvmMachine::rvmOnly()->find($id);
+        $machine = MachineAudience::machines(RvmMachine::rvmOnly(), MachineAudience::viewer($request))->find($id);
         if (!$machine) {
             return response()->json(['success' => false, 'message' => __('messages.admin_machine_not_found')], 404);
         }
         return response()->json(['success' => true, 'machine' => $machine]);
+    }
+
+    public function kiosk(string $code): JsonResponse
+    {
+        $machine = RvmMachine::rvmOnly()->where('machine_code', $code)
+            ->first(['id', 'machine_code', 'is_demo', 'status']);
+        if (!$machine) return response()->json(['success' => false, 'message' => __('messages.admin_machine_not_found')], 404);
+        return response()->json($machine);
     }
 
     // POST /hardware/heartbeat (machine.auth:required). The middleware already

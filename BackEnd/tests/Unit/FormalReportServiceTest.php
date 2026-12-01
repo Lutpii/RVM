@@ -15,6 +15,7 @@ use Tests\TestCase;
 class FormalReportServiceTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Feature\CashOut\MakesRedemptions;
 
     private static int $seq = 0;
 
@@ -120,13 +121,13 @@ class FormalReportServiceTest extends TestCase
         $machine = $this->makeMachine('RVM UMPSA Gambang');
         $user = $this->makeUser(['total_points' => 100]);
         $item = RewardItem::create(['name' => 'Coffee Voucher', 'points_cost' => 30, 'is_active' => true]);
-        RewardRedemption::create(['user_id' => $user->id, 'reward_item_id' => $item->id, 'reward_name' => $item->name, 'points_spent' => 30]);
-        RewardRedemption::create(['user_id' => $user->id, 'reward_item_id' => $item->id, 'reward_name' => $item->name, 'points_spent' => 12]);
+        $this->realRedemption(['user_id' => $user->id, 'reward_item_id' => $item->id, 'reward_name' => $item->name, 'points_spent' => 30]);
+        $this->realRedemption(['user_id' => $user->id, 'reward_item_id' => $item->id, 'reward_name' => $item->name, 'points_spent' => 12]);
 
         $spreadsheet = (new FormalReportService())->build(null, null);
         $sheet = $spreadsheet->getActiveSheet();
 
-        $row = $this->findRow($sheet, 'Total Points Redeemed (all machines): 42');
+        $row = $this->findRow($sheet, 'Total Points Redeemed (Real only): 42');
         $this->assertNotNull($row, 'Expected the points-redeemed summary line to show 42 (30+12)');
     }
 

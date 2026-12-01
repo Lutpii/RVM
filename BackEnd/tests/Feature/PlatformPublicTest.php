@@ -30,6 +30,10 @@ class PlatformPublicTest extends TestCase
         $this->machine('composter', $hub, 4, 'Pekan Station');
         $this->machine('rvm', $campus, 1, 'Campus RVM');
 
+        // This mixed inventory is now visible only to an admin; ordinary
+        // public discovery excludes the simulated platform machines.
+        $this->actingAsInventoryAdmin();
+
         // One card per station name; each place (location) of that name inside it.
         $response = $this->getJson('/api/platform/locations')->assertOk()
             ->assertJsonCount(2, 'stations')
@@ -75,13 +79,13 @@ class PlatformPublicTest extends TestCase
         ]);
 
         $response = $this->getJson('/api/platform/stats')->assertOk()
-            ->assertJsonPath('stats.machines.compactor', 1)
-            ->assertJsonPath('stats.machines.composter', 1)
-            ->assertJsonPath('stats.carbon_saved_kg', 5.966)
-            ->assertJsonPath('stats.month.carbon_saved_kg', 4.866)
+            ->assertJsonPath('stats.machines.compactor', 0)
+            ->assertJsonPath('stats.machines.composter', 0)
+            ->assertJsonPath('stats.carbon_saved_kg', 0.226)
+            ->assertJsonPath('stats.month.carbon_saved_kg', 0.226)
             ->assertJsonPath('stats.month.carbon_by_machine_kg.rvm', 0.226)
-            ->assertJsonPath('stats.month.carbon_by_machine_kg.compactor', 2.44)
-            ->assertJsonPath('stats.month.carbon_by_machine_kg.composter', 2.2);
+            ->assertJsonPath('stats.month.carbon_by_machine_kg.compactor', 0)
+            ->assertJsonPath('stats.month.carbon_by_machine_kg.composter', 0);
         $this->assertNoItemKeys($response->json());
     }
 
@@ -109,6 +113,7 @@ class PlatformPublicTest extends TestCase
     public function test_two_stations_at_one_location_get_two_cards(): void
     {
         config(['platform.enabled' => true]);
+        $this->actingAsInventoryAdmin();
         RvmMachine::query()->update(['status' => 'inactive']);
         $lobby = Location::create(['name' => 'Main Lobby']);
         $this->machine('rvm', $lobby, 1, 'RVM UMPSA Gambang');
@@ -126,6 +131,7 @@ class PlatformPublicTest extends TestCase
     public function test_one_name_at_several_places_is_one_card_with_its_places_in_order(): void
     {
         config(['platform.enabled' => true]);
+        $this->actingAsInventoryAdmin();
         RvmMachine::query()->update(['status' => 'inactive']);
         $lobby = Location::create(['name' => 'Main Lobby']);
         $library = Location::create(['name' => 'Library']);
@@ -163,6 +169,13 @@ class PlatformPublicTest extends TestCase
             ->assertJsonPath('stations.1.places.0.longitude', 103.1233)
             // No machine coordinates: fall back to the location's own.
             ->assertJsonPath('stations.2.places.0.latitude', 3.54);
+    }
+
+    private function actingAsInventoryAdmin(): void
+    {
+        // Plan v6 Task 5a: only admins see the mixed real/demo inventory.
+        \Laravel\Sanctum\Sanctum::actingAs(User::create(['name' => 'Inventory admin',
+            'email' => 'inventory@test.local', 'role' => 'admin', 'is_verified' => true]));
     }
 
     private function machine(string $type, Location $location, int $order, ?string $name = null): RvmMachine

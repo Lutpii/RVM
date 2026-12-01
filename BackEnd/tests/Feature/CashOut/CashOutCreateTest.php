@@ -28,12 +28,13 @@ class CashOutCreateTest extends TestCase
     // Fixtures must be committed for the independent connection in the lock test.
     use DatabaseMigrations;
     use EmulatesTidbSnapshot;
+    use MakesRedemptions;
 
     private User $user;
 
     protected function beforeRefreshingDatabase(): void
     {
-        $this->assertStringStartsWith('rvm_db_test', DB::connection()->getDatabaseName());
+        $this->assertStringStartsWith('rvm_db_test_', DB::connection()->getDatabaseName());
     }
 
     protected function setUp(): void
@@ -80,7 +81,7 @@ class CashOutCreateTest extends TestCase
 
     private function cashRow(array $overrides = []): RewardRedemption
     {
-        return RewardRedemption::create(array_merge([
+        return $this->realRedemption(array_merge([
             'user_id' => $this->user->id, 'reward_name' => 'Cash Redemption', 'points_spent' => 500,
             'ewallet_provider' => 'GrabPay', 'ewallet_account' => '60123456789',
             'destination_type' => 'ewallet', 'payout_status' => 'paid', 'payout_method' => 'manual',
@@ -276,7 +277,7 @@ class CashOutCreateTest extends TestCase
     public function test_sixth_destination_used_without_saving(): void
     {
         for ($i = 0; $i < 5; $i++) {
-            UserPayoutAccount::create(['user_id' => $this->user->id, 'destination_type' => 'ewallet',
+            $this->realPayoutAccount(['user_id' => $this->user->id, 'destination_type' => 'ewallet',
                 'provider' => 'GrabPay', 'account' => '6012345678' . $i]);
         }
         $this->postJson('/api/user/redeem', $this->input(['account' => '0198765432', 'save' => true]))->assertCreated();
@@ -287,7 +288,7 @@ class CashOutCreateTest extends TestCase
 
     public function test_saved_account_of_other_user_rejected(): void
     {
-        $account = UserPayoutAccount::create(['user_id' => $this->makeUser()->id, 'destination_type' => 'ewallet',
+        $account = $this->realPayoutAccount(['user_id' => $this->makeUser()->id, 'destination_type' => 'ewallet',
             'provider' => 'GrabPay', 'account' => '60123456789']);
         $this->postJson('/api/user/redeem', $this->input(['payout_account_id' => $account->id]))
             ->assertUnprocessable()->assertJsonPath('code', 'invalid_destination');
@@ -297,7 +298,7 @@ class CashOutCreateTest extends TestCase
 
     public function test_kiosk_token_forbidden_on_all_new_user_routes(): void
     {
-        $account = UserPayoutAccount::create(['user_id' => $this->user->id, 'destination_type' => 'ewallet', 'provider' => 'GrabPay', 'account' => '60123456789']);
+        $account = $this->realPayoutAccount(['user_id' => $this->user->id, 'destination_type' => 'ewallet', 'provider' => 'GrabPay', 'account' => '60123456789']);
         $machine = RvmMachine::create(['machine_code' => 'CASH-TEST', 'name' => 'Kiosk', 'location_name' => 'Lobby', 'status' => 'active']);
         QrSession::create(['machine_id' => $machine->id, 'qr_token' => 'cash-qr', 'kiosk_token' => 'cash-kiosk',
             'status' => 'scanned', 'scanned_by' => $this->user->id, 'expires_at' => now()->addMinutes(5)]);
@@ -384,7 +385,7 @@ class CashOutCreateTest extends TestCase
             'user_id' => $this->user->id, 'reward_name' => 'Cash Redemption', 'points_spent' => 500,
             'ewallet_provider' => 'GrabPay', 'ewallet_account' => '60123456789', 'destination_type' => 'ewallet',
             'payout_status' => 'pending', 'payout_method' => 'manual', 'amount_sen' => 500, 'cash_amount_rm' => '5.00',
-            'provenance' => 'live', 'user_name_snapshot' => 'x', 'user_email_snapshot' => 'x@test.local',
+            'is_demo' => false, 'provenance' => 'live', 'user_name_snapshot' => 'x', 'user_email_snapshot' => 'x@test.local',
             'created_at' => now(), 'updated_at' => now(),
         ], $overrides);
     }
@@ -396,6 +397,57 @@ class CashOutCreateTest extends TestCase
             fn () => $this->cashOutError(fn () => app(CashOutService::class)->create($this->user, $this->input())),
         );
         $this->assertSame('active_exists', $code);
+    }
+
+    public function test_legacy_and_quarantined_active_requests_block_real_admissions(): void
+    {
+        foreach (['pending', 'processing'] as $status) {
+            foreach (['unresolved', 'quarantine'] as $class) {
+                $row = $this->cashRow(['payout_status' => $status])->forceFill(['is_demo' => null]);
+                $row->save();
+                if ($class === 'quarantine') {
+                    DB::table('demo_data_annotations')->insert(['entity_type' => 'reward_redemptions',
+                        'entity_id' => $row->id, 'revision' => 1, 'classification' => 'quarantine',
+                        'reason' => 'Needs review', 'created_at' => now()]);
+                }
+                $this->getJson('/api/user/cash-out/config')->assertOk()->assertJsonPath('active.id', $row->id);
+                $this->postJson('/api/user/redeem', $this->input())->assertUnprocessable()->assertJsonPath('code', 'active_exists');
+                $row->update(['payout_status' => 'rejected']);
+            }
+        }
+        $this->assertSame(10000, (int) $this->user->fresh()->total_points);
+        $this->assertDatabaseCount('points_history', 0);
+    }
+
+    public function test_real_daily_limit_includes_legacy_and_quarantined_obligations(): void
+    {
+        $this->cashRow(['amount_sen' => 2200])->forceFill(['is_demo' => null])->save();
+        $quarantined = $this->cashRow(['amount_sen' => 2400]);
+        DB::table('demo_data_annotations')->insert(['entity_type' => 'reward_redemptions',
+            'entity_id' => $quarantined->id, 'revision' => 1, 'classification' => 'quarantine',
+            'reason' => 'Needs review', 'created_at' => now()]);
+        $this->cashRow(['amount_sen' => 5000, 'payout_method' => 'simulated'])->forceFill(['is_demo' => null])->save();
+        $this->cashRow(['user_id' => $this->makeUser()->id, 'amount_sen' => 5000])->forceFill(['is_demo' => null])->save();
+
+        $this->getJson('/api/user/cash-out/config')->assertOk()->assertJsonPath('remaining_today_sen', 400);
+        $this->postJson('/api/user/redeem', $this->input())->assertUnprocessable()
+            ->assertJsonPath('code', 'daily_limit')->assertJsonPath('remaining_sen', 400);
+        $this->assertSame(10000, (int) $this->user->fresh()->total_points);
+        $this->assertDatabaseCount('points_history', 0);
+    }
+
+    public function test_legacy_admission_guards_use_current_reads_after_lock_wait(): void
+    {
+        foreach (['pending' => 'active_exists', 'paid' => 'daily_limit'] as $status => $expected) {
+            $code = $this->afterStaleSnapshot(
+                fn ($peer) => $peer->table('reward_redemptions')->insert($this->peerCashRow([
+                    'is_demo' => null, 'payout_status' => $status, 'amount_sen' => 5000,
+                ])),
+                fn () => $this->cashOutError(fn () => app(CashOutService::class)->create($this->user, $this->input())),
+            );
+            $this->assertSame($expected, $code);
+            RewardRedemption::where('user_id', $this->user->id)->delete();
+        }
     }
 
     public function test_create_refuses_user_suspended_while_waiting(): void
@@ -428,7 +480,7 @@ class CashOutCreateTest extends TestCase
         $count = $this->afterStaleSnapshot(
             function ($peer) {
                 foreach (range(1, 5) as $i) {
-                    $peer->table('user_payout_accounts')->insert(['user_id' => $this->user->id, 'destination_type' => 'ewallet',
+                    $peer->table('user_payout_accounts')->insert(['is_demo' => false, 'user_id' => $this->user->id, 'destination_type' => 'ewallet',
                         'provider' => 'Boost', 'account' => '6011111111' . $i, 'created_at' => now(), 'updated_at' => now()]);
                 }
             },
@@ -444,7 +496,7 @@ class CashOutCreateTest extends TestCase
     public function test_saved_account_committed_during_lock_wait_is_reused_not_duplicated(): void
     {
         $code = $this->afterStaleSnapshot(
-            fn ($peer) => $peer->table('user_payout_accounts')->insert(['user_id' => $this->user->id, 'destination_type' => 'ewallet',
+            fn ($peer) => $peer->table('user_payout_accounts')->insert(['is_demo' => false, 'user_id' => $this->user->id, 'destination_type' => 'ewallet',
                 'provider' => 'GrabPay', 'account' => '60123456789', 'created_at' => now(), 'updated_at' => now()]),
             fn () => $this->cashOutError(fn () => app(CashOutService::class)->create($this->user, $this->input())),
         );
@@ -453,7 +505,7 @@ class CashOutCreateTest extends TestCase
 
     public function test_saved_account_deleted_during_lock_wait_is_invalid(): void
     {
-        $saved = UserPayoutAccount::create(['user_id' => $this->user->id, 'destination_type' => 'ewallet', 'provider' => 'Boost', 'account' => '60122222222']);
+        $saved = $this->realPayoutAccount(['user_id' => $this->user->id, 'destination_type' => 'ewallet', 'provider' => 'Boost', 'account' => '60122222222']);
         $code = $this->afterStaleSnapshot(
             fn ($peer) => $peer->table('user_payout_accounts')->where('id', $saved->id)->delete(),
             fn () => $this->cashOutError(fn () => app(CashOutService::class)->create($this->user,
@@ -496,15 +548,15 @@ class CashOutCreateTest extends TestCase
     public function test_voucher_history_excludes_cash_rows(): void
     {
         $this->cashRow();
-        RewardRedemption::create(['user_id' => $this->user->id, 'reward_name' => 'Voucher', 'points_spent' => 100]);
+        $this->realRedemption(['user_id' => $this->user->id, 'reward_name' => 'Voucher', 'points_spent' => 100]);
         $this->getJson('/api/user/reward-redemptions')->assertOk()
             ->assertJsonCount(1, 'redemptions.data')->assertJsonPath('redemptions.data.0.reward_name', 'Voucher');
     }
 
     public function test_delete_own_payout_account_only(): void
     {
-        $own = UserPayoutAccount::create(['user_id' => $this->user->id, 'destination_type' => 'ewallet', 'provider' => 'GrabPay', 'account' => '60123456789']);
-        $other = UserPayoutAccount::create(['user_id' => $this->makeUser()->id, 'destination_type' => 'ewallet', 'provider' => 'GrabPay', 'account' => '60123456789']);
+        $own = $this->realPayoutAccount(['user_id' => $this->user->id, 'destination_type' => 'ewallet', 'provider' => 'GrabPay', 'account' => '60123456789']);
+        $other = $this->realPayoutAccount(['user_id' => $this->makeUser()->id, 'destination_type' => 'ewallet', 'provider' => 'GrabPay', 'account' => '60123456789']);
         $this->getJson('/api/user/payout-accounts')->assertOk()->assertJsonCount(1, 'accounts');
         $this->deleteJson('/api/user/payout-accounts/' . $other->id)->assertNotFound();
         $this->deleteJson('/api/user/payout-accounts/' . $own->id)->assertOk()->assertJsonPath('success', true);
@@ -524,7 +576,7 @@ class CashOutCreateTest extends TestCase
 
     public function test_removed_saved_destination_retry_returns_original(): void
     {
-        $saved = UserPayoutAccount::create(['user_id' => $this->user->id, 'destination_type' => 'bank',
+        $saved = $this->realPayoutAccount(['user_id' => $this->user->id, 'destination_type' => 'bank',
             'provider' => 'maybank', 'bank_code' => 'maybank', 'account' => '701234564821']);
         $input = $this->input(['payout_account_id' => $saved->id, 'destination_type' => null, 'provider' => null, 'account' => null]);
         $id = $this->postJson('/api/user/redeem', $input)->assertCreated()->json('redemption.id');
@@ -551,7 +603,7 @@ class CashOutCreateTest extends TestCase
 
     public function test_saved_and_raw_destinations_produce_the_same_payload_hash(): void
     {
-        $saved = UserPayoutAccount::create(['user_id' => $this->user->id, 'destination_type' => 'bank',
+        $saved = $this->realPayoutAccount(['user_id' => $this->user->id, 'destination_type' => 'bank',
             'provider' => 'maybank', 'bank_code' => 'maybank', 'account' => '701234564821']);
         $id = $this->postJson('/api/user/redeem', $this->input(['payout_account_id' => $saved->id]))
             ->assertCreated()->json('redemption.id');

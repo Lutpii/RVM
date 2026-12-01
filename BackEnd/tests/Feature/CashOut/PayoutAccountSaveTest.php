@@ -12,7 +12,8 @@ class PayoutAccountSaveTest extends TestCase
 {
  use DatabaseMigrations;
  use EmulatesTidbSnapshot;
- protected function beforeRefreshingDatabase(): void { $this->assertStringStartsWith('rvm_db_test', DB::connection()->getDatabaseName()); }
+ use MakesRedemptions;
+ protected function beforeRefreshingDatabase(): void { $this->assertStringStartsWith('rvm_db_test_', DB::connection()->getDatabaseName()); }
  private function login(): User { $u=User::create(['name'=>'Recipient owner','email'=>'recipient@test.local','role'=>'user','is_verified'=>1,'total_points'=>100]);Sanctum::actingAs($u,['*']);return $u; }
  private function input(string $number): array {return ['destination_type'=>'ewallet','provider'=>'GrabPay','account'=>$number];}
  public function test_two_numbers_for_the_same_provider_are_saved_without_cashout(): void {
@@ -34,11 +35,30 @@ class PayoutAccountSaveTest extends TestCase
  }
  public function test_invalid_number_cannot_be_saved(): void { $this->login();$this->postJson('/api/user/payout-accounts',$this->input('abc'))->assertStatus(422);$this->assertDatabaseCount('user_payout_accounts',0); }
 
+ public function test_quarantined_destination_can_be_recovered_after_explicit_origin_review(): void
+ {
+  $owner = $this->login();
+  $recipient = UserPayoutAccount::create(['user_id'=>$owner->id,'destination_type'=>'ewallet',
+   'provider'=>'GrabPay','account'=>'60123456789']);
+  $this->artisan('rvm:demo-accounts',['--classify-legacy'=>true,'--confirm'=>true])->assertSuccessful();
+  $this->getJson('/api/user/payout-accounts')->assertOk()->assertJsonCount(0,'accounts');
+  $this->postJson('/api/user/payout-accounts',$this->input('0123456789'))->assertUnprocessable()
+   ->assertJsonPath('code','invalid_destination');
+  $this->artisan('rvm:demo-accounts',['--annotate'=>"recipient:{$recipient->id}",'--as'=>'real',
+   '--reason'=>'Adi verified the owner and real destination origin','--confirm'=>true])->assertSuccessful();
+  $this->postJson('/api/user/payout-accounts',$this->input('0123456789'))->assertCreated()
+   ->assertJsonPath('account_id',$recipient->id);
+  $this->getJson('/api/user/payout-accounts')->assertOk()->assertJsonCount(1,'accounts');
+  $this->assertDatabaseCount('user_payout_accounts',1);
+  $this->assertSame(100,(int)$owner->fresh()->total_points);
+  $this->assertDatabaseCount('points_history',0);
+ }
+
  public function test_hostile_user_and_account_ids_are_ignored_when_saving(): void
  {
   $owner = $this->login();
   $other = User::create(['name'=>'Other','email'=>'hostile-other@test.local','role'=>'user','is_verified'=>1,'total_points'=>200]);
-  $foreign = UserPayoutAccount::create(['user_id'=>$other->id,'destination_type'=>'ewallet','provider'=>'Boost','account'=>'60111111111']);
+  $foreign = $this->realPayoutAccount(['user_id'=>$other->id,'destination_type'=>'ewallet','provider'=>'Boost','account'=>'60111111111']);
   $original = $foreign->fresh()->getRawOriginal();
   $id = $this->postJson('/api/user/payout-accounts', array_merge($this->input('0123456789'), [
    'user_id'=>$other->id, 'payout_account_id'=>$foreign->id,
@@ -88,7 +108,7 @@ class PayoutAccountSaveTest extends TestCase
   $code = $this->afterStaleSnapshot(
    function ($peer) use ($owner) {
     foreach (range(0,4) as $i) {
-     $peer->table('user_payout_accounts')->insert(['user_id'=>$owner->id,'destination_type'=>'ewallet',
+     $peer->table('user_payout_accounts')->insert(['is_demo'=>false,'user_id'=>$owner->id,'destination_type'=>'ewallet',
       'provider'=>'GrabPay','account'=>'6012345678'.$i,'created_at'=>now(),'updated_at'=>now()]);
     }
    },

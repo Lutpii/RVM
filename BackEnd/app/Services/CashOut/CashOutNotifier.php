@@ -8,6 +8,7 @@ use App\Models\CashOutAction;
 use App\Models\CashOutNotification;
 use App\Models\RewardRedemption;
 use App\Models\User;
+use App\Support\RecordClass;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
@@ -15,6 +16,7 @@ class CashOutNotifier
 {
     public function queueFor(RewardRedemption $redemption, string $event): void
     {
+        if (!RecordClass::payable($redemption)) return;
         $steps = $event === 'created' ? [['telegram', 'send']]
             : (in_array($event, ['paid', 'rejected', 'failed'], true)
                 ? [['telegram', 'edit'], ['telegram', 'reply'], ['email', 'mail']] : []);
@@ -32,8 +34,8 @@ class CashOutNotifier
                 // Same lock order as money transactions: redemption before its outbox rows.
                 // This separate, post-commit transaction serialises concurrent dispatch/resend calls.
                 $r = RewardRedemption::whereKey($redemptionId)->lockForUpdate()->first();
-                if (!$r) return;
-                $rows = $r->notifications()->where('status', 'pending')->orderBy('id')->lockForUpdate()->get();
+                if (!$r || !RecordClass::payable($r)) return;
+                $rows = $r->notifications()->whereNull('suppressed_at')->where('status', 'pending')->orderBy('id')->lockForUpdate()->get();
                 $telegram = app(TelegramClient::class);
                 foreach ($rows as $row) {
                     $row->attempts++;
@@ -63,8 +65,8 @@ class CashOutNotifier
         try {
             DB::transaction(function () use ($r) {
                 $locked = RewardRedemption::whereKey($r->id)->lockForUpdate()->first();
-                if (!$locked) return;
-                $rows = $locked->notifications()->whereIn('status', ['pending', 'failed'])->lockForUpdate()->get();
+                if (!$locked || !RecordClass::payable($locked)) return;
+                $rows = $locked->notifications()->whereNull('suppressed_at')->whereIn('status', ['pending', 'failed'])->lockForUpdate()->get();
                 foreach ($rows as $row) {
                     $row->update(['status' => 'pending']);
                 }

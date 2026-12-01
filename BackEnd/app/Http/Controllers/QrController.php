@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\QrSession;
 use App\Models\RecyclingSession;
 use App\Models\RvmMachine;
+use App\Models\User;
+use App\Support\{MachineAudience, DemoRoleFlag};
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Str;
@@ -149,67 +152,81 @@ class QrController extends Controller
     {
         $request->validate(['token' => 'required|string']);
 
-        $qrSession = QrSession::with('machine')
-            ->where('qr_token', $request->token)
-            ->where('status', 'pending')
-            ->first();
+        return DB::transaction(function () use ($request) {
+            $user = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            $request->setUserResolver(fn () => $user);
+            $qrSession = QrSession::query()
+                ->where('qr_token', $request->token)
+                ->where('status', 'pending')
+                ->lockForUpdate()->first();
 
-        if (!$qrSession) {
-            return response()->json(['success' => false, 'message' => __('messages.qr_invalid_or_expired')], 400);
-        }
+            if (!$qrSession) {
+                return response()->json(['success' => false, 'message' => __('messages.qr_invalid_or_expired')], 400);
+            }
 
-        if (Carbon::now()->isAfter($qrSession->expires_at)) {
-            $qrSession->update(['status' => 'expired']);
-            return response()->json(['success' => false, 'message' => __('messages.qr_expired')], 400);
-        }
+            if (Carbon::now()->isAfter($qrSession->expires_at)) {
+                $qrSession->update(['status' => 'expired']);
+                return response()->json(['success' => false, 'message' => __('messages.qr_expired')], 400);
+            }
 
-        $user = $request->user();
+            $machine = RvmMachine::rvmOnly()->whereKey($qrSession->machine_id)->lockForUpdate()->first();
+            if (!$machine || $machine->status !== 'active') {
+                return response()->json(['success' => false, 'message' => __('messages.machine_not_active')], 400);
+            }
+            if ($user->isDemo() && (!$machine->is_demo || !DemoRoleFlag::allows($user))) {
+                $code = !$machine->is_demo ? 'demo_account_real_machine' : 'demo_paused';
+                return response()->json(['success' => false, 'code' => $code, 'message' => __('messages.'.$code)], 403);
+            }
 
-        // One active session per user across every machine: leave the QR pending.
-        $elsewhere = RecyclingSession::with('machine')
-            ->where('user_id', $user->id)->where('status', 'active')
-            ->where('machine_id', '!=', $qrSession->machine_id)->first();
-        if ($elsewhere) {
-            $name = $elsewhere->machine?->name;
+            // One active session per user across every machine: leave the QR pending.
+            $elsewhere = RecyclingSession::with('machine')
+                ->where('user_id', $user->id)->where('status', 'active')
+                ->where('machine_id', '!=', $qrSession->machine_id)->first();
+            if ($elsewhere) {
+                if (!MachineAudience::visible($elsewhere, $request) || ($machine->is_demo && MachineAudience::realPhone($request))) {
+                    return MachineAudience::conflict();
+                }
+                $name = $elsewhere->machine?->name;
+                return response()->json([
+                    'success'      => false,
+                    'code'         => 'active_session_elsewhere',
+                    'message'      => __('messages.active_session_elsewhere', ['machine' => $name]),
+                    'session_code' => $elsewhere->session_code,
+                    'machine_name' => $name,
+                ], 409);
+            }
+
+            $kioskToken = Str::random(64);
+            // Re-purpose expires_at as the kiosk_token's own TTL once scanned — a kiosk
+            // session has no business staying authenticatable longer than one visit.
+            $qrSession->update([
+                'status'      => 'scanned',
+                'scanned_by'  => $user->id,
+                'kiosk_token' => $kioskToken,
+                'expires_at'  => Carbon::now()->addHours(2),
+            ]);
+
+            if ($machine->is_demo && MachineAudience::realPhone($request)) return response()->json(['continuation' => 'kiosk']);
+
             return response()->json([
-                'success'      => false,
-                'code'         => 'active_session_elsewhere',
-                'message'      => __('messages.active_session_elsewhere', ['machine' => $name]),
-                'session_code' => $elsewhere->session_code,
-                'machine_name' => $name,
-            ], 409);
-        }
-
-        $kioskToken = Str::random(64);
-        // Re-purpose expires_at as the kiosk_token's own TTL once scanned — a kiosk
-        // session has no business staying authenticatable longer than one visit.
-        $qrSession->update([
-            'status'      => 'scanned',
-            'scanned_by'  => $user->id,
-            'kiosk_token' => $kioskToken,
-            'expires_at'  => Carbon::now()->addHours(2),
-        ]);
-
-        $machine = $qrSession->machine;
-
-        return response()->json([
-            'success'    => true,
-            'message'    => __('messages.qr_scanned'),
-            'machine_id' => $machine->id,
-            'machine'    => [
-                'id'            => $machine->id,
-                'name'          => $machine->name,
-                'location'      => $machine->location_name,
-                'aluminum_level'=> $machine->aluminum_level,
-                'plastic_level' => $machine->plastic_level,
-                'glass_level'   => $machine->glass_level,
-                'paper_level'   => $machine->paper_level,
-            ],
-            'user'       => [
-                'id'           => $user->id,
-                'name'         => $user->name,
-                'total_points' => $user->total_points,
-            ],
-        ]);
+                'success'    => true,
+                'message'    => __('messages.qr_scanned'),
+                'machine_id' => $machine->id,
+                'machine'    => [
+                    'id'            => $machine->id,
+                    'name'          => $machine->name,
+                    'location'      => $machine->location_name,
+                    'aluminum_level'=> $machine->aluminum_level,
+                    'plastic_level' => $machine->plastic_level,
+                    'glass_level'   => $machine->glass_level,
+                    'paper_level'   => $machine->paper_level,
+                ],
+                'user'       => [
+                    'id'           => $user->id,
+                    'name'         => $user->name,
+                    'total_points' => $user->total_points,
+                ],
+            ]);
+        }, 3);
     }
 }

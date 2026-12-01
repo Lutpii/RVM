@@ -81,3 +81,9 @@ it.each(['paid','rejected','failed'])('both tabs reconcile %s even when only one
  }
  expect(vi.getTimerCount()).toBe(0)
 })
+
+it('simulated completion uses demo copy and its own seen namespace',async()=>{
+ const s=setup();s.fetchItems.mockResolvedValue([{...row('paid'),simulated:true}]);await s.watch.check()
+ expect(s.onResult).toHaveBeenCalledWith(expect.objectContaining({simulated:true}),'demoRole.completed')
+ expect(loadSeen(1,s.storage,'demo')).toEqual({'1':'paid'});expect(loadSeen(1,s.storage,'real')).toEqual({})
+})

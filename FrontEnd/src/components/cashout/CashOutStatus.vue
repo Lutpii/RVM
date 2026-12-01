@@ -2,12 +2,13 @@
   <div class="status">
     <div class="head">
       <span :class="['icon', meta.tone]" aria-hidden="true"><component :is="icons[meta.icon]" :size="28" weight="bold" /></span>
-      <h3 class="title">{{ redemption.status === 'pending' ? $t('cashOut.received.title') : $t(meta.labelKey) }}</h3>
-      <div class="amount">RM {{ rm(redemption.amount_sen) }}</div>
+      <h3 class="title">{{ isSimulated(redemption) ? $t('demoRole.demoRequest') : redemption.status === 'pending' ? $t('cashOut.received.title') : $t(meta.labelKey) }}</h3>
+      <div class="amount">{{ isSimulated(redemption) ? $t('demoRole.simulatedRm') : 'RM' }} {{ rm(redemption.amount_sen) }}</div>
       <div class="dest">{{ providerLabel }} · {{ redemption.destination?.masked }}</div>
     </div>
 
-    <ol class="tracker">
+    <p v-if="isSimulated(redemption)" role="status">{{ $t(cashOutStatusKey(redemption)) }}</p>
+    <ol v-else class="tracker">
       <li class="done">
         <strong>{{ $t('cashOut.tracker.received') }}</strong>
         <small>{{ $t('cashOut.tracker.receivedAt', { date: when(redemption.created_at), points: redemption.points_spent }) }}</small>
@@ -31,12 +32,13 @@
       </template>
     </ol>
 
-    <p v-if="redemption.status === 'pending'" class="note">{{ $t('cashOut.received.note') }}</p>
+    <p v-if="!isSimulated(redemption) && redemption.status === 'pending'" class="note">{{ $t('cashOut.received.note') }}</p>
     <button type="button" class="secondary" @click="$emit('back')">{{ $t('cashOut.backHome') }}</button>
   </div>
 </template>
 
 <script setup>
+import {isSimulated,cashOutStatusKey} from '@/utils/simulated'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PhArrowsLeftRight, PhCheckCircle, PhHourglassMedium, PhWarningCircle, PhXCircle } from '@phosphor-icons/vue'

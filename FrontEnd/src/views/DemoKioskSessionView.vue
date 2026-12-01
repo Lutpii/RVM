@@ -229,14 +229,15 @@ function delay(ms) {
 
 // ── The session must belong to THIS demo machine ────────────────────────────
 // A session resumed from another (real) machine would get the simulated items
-// saved there as real data. The id comes from /machines for the route's code,
+// saved there as real data. The id comes from the per-code kiosk lookup,
 // never from rvm.machine (the QR page overwrites that one).
 let machineVerified = false
 
 async function demoMachineId() {
   try {
-    const res = await api.get('/machines')
-    return (res.data.machines || []).find(m => m.machine_code === machineCode.value && m.is_demo)?.id ?? null
+    const { data: machine } = await api.get(`/kiosk/machines/${encodeURIComponent(machineCode.value)}`)
+    return machine?.machine_code === machineCode.value && machine.is_demo === true && machine.status === 'active'
+      ? machine.id : null
   } catch {
     return null
   }
@@ -408,9 +409,9 @@ async function confirmEndSession() {
   try {
     const res = await rvm.endSession()
     const finalPoints = res?.session?.current_points ?? res?.session?.end_points ?? displayPoints.value
-    if (auth.user) auth.updatePoints(finalPoints)
+    if (auth.user) auth.updatePoints(finalPoints, res?.session?.credit_currency ?? rvm.session?.credit_currency ?? 'none')
   } catch {
-    if (auth.user) auth.updatePoints(displayPoints.value)
+    // A failed end response carries no authoritative wallet update.
   }
   router.push(`${kioskBase(route)}/${code}/summary`)
 }

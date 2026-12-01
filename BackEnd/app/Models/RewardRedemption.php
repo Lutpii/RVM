@@ -19,7 +19,8 @@ class RewardRedemption extends Model
 
     protected $casts = ['cash_amount_rm' => 'float', 'used_at' => 'datetime', 'amount_sen' => 'integer',
         'rate_snapshot' => 'array', 'claimed_at' => 'datetime', 'paid_at' => 'datetime',
-        'refunded_at' => 'datetime', 'needs_reconciliation' => 'boolean', 'source_payout_account_id' => 'integer'];
+        'refunded_at' => 'datetime', 'needs_reconciliation' => 'boolean', 'source_payout_account_id' => 'integer',
+        'is_demo' => 'boolean', 'demo_refund_history_id' => 'integer'];
 
     public function scopeCashOut($query) { return $query->whereNotNull('ewallet_provider'); }
     public function isCashOut(): bool { return $this->ewallet_provider !== null; }

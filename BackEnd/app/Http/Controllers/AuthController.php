@@ -32,6 +32,7 @@ class AuthController extends Controller
     // Register with email/password
     public function register(Request $request): JsonResponse
     {
+        $input = $request->only(['name', 'email', 'phone', 'password', 'password_confirmation']);
         // 'unique' only fires against an already-*verified* row — a previous
         // registration that never finished OTP (closed the tab, refresh, etc.)
         // has no other way back in otherwise: there's nothing to log into yet
@@ -39,7 +40,7 @@ class AuthController extends Controller
         // otherwise be permanently rejected as "already taken". Falling
         // through instead re-sends a fresh OTP to that same unverified row —
         // idempotent register, no client-side "resume" state to go stale.
-        $validator = Validator::make($request->all(), [
+        $validator = Validator::make($input, [
             'name'     => 'required|string|max:100',
             'email'    => ['required_without:phone', 'email', Rule::unique('users', 'email')->where(fn ($q) => $q->where('is_verified', 1))],
             'phone'    => ['required_without:email', 'string', 'max:20', Rule::unique('users', 'phone')->where(fn ($q) => $q->where('is_verified', 1))],
@@ -72,16 +73,16 @@ class AuthController extends Controller
             RateLimiter::hit($sendKey, 600);
 
             $existing->update([
-                'name'          => $request->name,
-                'password_hash' => Hash::make($request->password),
+                'name'          => $input['name'],
+                'password_hash' => Hash::make($input['password']),
             ]);
             $user = $existing;
         } else {
             $user = User::create([
-                'name'          => $request->name,
-                'email'         => $request->email,
-                'phone'         => $request->phone,
-                'password_hash' => Hash::make($request->password),
+                'name'          => $input['name'],
+                'email'         => $input['email'] ?? null,
+                'phone'         => $input['phone'] ?? null,
+                'password_hash' => Hash::make($input['password']),
                 'is_verified'   => 0,
                 'role'          => 'user',
                 'total_points'  => 0,
@@ -520,7 +521,7 @@ class AuthController extends Controller
     // URL it's only a live credential for a few seconds and only once.
     public function googleExchange(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), ['code' => 'required|string']);
+        $validator = Validator::make($request->only(['code']), ['code' => 'required|string']);
         if ($validator->fails()) {
             return response()->json(['success' => false, 'message' => __('messages.invalid_request')], 422);
         }
@@ -657,7 +658,9 @@ Valid for 5 minutes. Do not share this code.";
             'avatar_icon'  => $user->avatar_icon,
             'total_points' => $user->total_points,
             'total_carbon_saved' => app(\App\Services\UserImpactService::class)->carbonFor($user, \App\Support\PlatformRequest::wants()),
-            'role'         => $user->role,
+            'role'         => $user->effectiveRole(),
+            'demo_total_points' => (int) $user->demo_total_points,
+            'must_change_password' => (bool) $user->must_change_password,
             'is_verified'  => $user->is_verified,
             'theme_preference' => $user->theme_preference,
             'created_at'   => $user->created_at,

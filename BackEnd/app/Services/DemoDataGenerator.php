@@ -3,6 +3,10 @@
 namespace App\Services;
 
 use App\Models\AdminLog;
+use App\Models\DemoPointsHistory;
+use App\Support\{DemoRoleFlag, OpsPause};
+use Illuminate\Http\Request;
+use App\Http\Controllers\RewardController;
 use App\Models\Location;
 use App\Models\MaintenanceRecord;
 use App\Models\PointsHistory;
@@ -20,9 +24,9 @@ use Illuminate\Support\Str;
 
 /**
  * Generates realistic, purgeable demo data (users, sessions, transactions,
- * redemptions, admin logs) through the same writes as the real kiosk flow.
- * Everything it creates is marked: user email @demo.rvm, session code DEMO-,
- * admin log details {"demo": true}, machine RVM-DSME.
+ * redemptions, admin logs). Durable run/source identities own the fixture graph.
+ * Currency writes use DemoWallet and the shared simulated redemption policy;
+ * email suffixes and DEMO codes are labels, never purge authority.
  */
 class DemoDataGenerator
 {
@@ -60,7 +64,36 @@ class DemoDataGenerator
         return str_ends_with($email, self::EMAIL_SUFFIX);
     }
 
-    public function generate(int $days, CarbonInterface $now, ?int $seed = null): array
+    private string $runKey;
+    private int $runId;
+
+    public function generate(int $days, CarbonInterface $now, ?int $seed = null, ?string $runKey = null): array
+    {
+        $runKey ??= 'cli-'.Carbon::instance($now)->utc()->format('Ymd');
+        if (!preg_match('/^[A-Za-z0-9_-]{1,80}$/D', $runKey) || $days < 1 || $days > 365) {
+            throw new \InvalidArgumentException('Invalid run key or days (1-365).');
+        }
+        return DB::transaction(function () use ($days, $now, $seed, $runKey) {
+            OpsPause::assertOpen();
+            // Lock the owner/admin set before settings or source rows, including flag edits.
+            User::orderBy('id')->lockForUpdate()->get();
+            if (!DemoRoleFlag::enabled()) throw new \RuntimeException('demo_role_disabled');
+            $this->runKey = $runKey;
+            $from = Carbon::instance($now)->startOfDay()->subDays($days - 1);
+            $this->runId = app(DemoSources::class)->run($runKey, 'cli', $seed ?? 0, $from, $now);
+            $run = DB::table('demo_generation_runs')->where('id', $this->runId)->lockForUpdate()->first();
+            if ($run->kind !== 'cli') throw new \RuntimeException('Run key collision.');
+            // Purge seals the namespace. Retained owners never make tombstoned fixture sources live again.
+            if (DB::table('demo_source_keys')->where('run_id', $this->runId)->whereNull('entity_id')->lockForUpdate()->first()) {
+                return ['days_filled' => 0, 'transactions' => 0, 'admin_logs' => 0, 'today' => 'skipped', 'maintenance_records' => 0];
+            }
+            $result = $this->generateWindow($days, $now, (int) $run->seed);
+            $this->invalidateCaches();
+            return $result;
+        }, 3);
+    }
+
+    private function generateWindow(int $days, CarbonInterface $now, ?int $seed): array
     {
         if ($seed !== null) mt_srand($seed);
 
@@ -71,6 +104,7 @@ class DemoDataGenerator
         $windowStart = $now->copy()->startOfDay()->subDays($days - 1);
         $this->windowStart = $windowStart;
         $this->prepare();
+        if (!$this->users) return $result + ['maintenance_records' => 0, 'retained_accounts' => 0];
 
         for ($i = $days - 1; $i >= 0; $i--) {
             $day = $now->copy()->startOfDay()->subDays($i);
@@ -131,7 +165,7 @@ class DemoDataGenerator
         $result['maintenance_records'] = $this->generateMaintenanceRecords($windowStart, $now);
 
         if (config('platform.enabled')) {
-            $result += $this->platform->generate($windowStart, $now, $this->machines['dsme']);
+            $result += $this->platform->generate($windowStart, $now, $this->machines['dsme'], $this->runId);
         }
 
         return $result;
@@ -139,40 +173,102 @@ class DemoDataGenerator
 
     public function purge(): array
     {
-        // Explicit deletes: do not rely on FK cascades (TiDB may not enforce them).
-        return $this->platform->locked(function () {
-            $result = DB::transaction(fn () => $this->purgeDemoRows());
-            Cache::forget(PlatformSimulation::LAST_TICK);
-            Cache::forget('platform:public_stats');
-            Cache::forget('rvm:public_stats');
-
+        return DB::transaction(function () {
+            OpsPause::assertOpen();
+            // The complete owner set is locked once, in ascending order, before graph checks.
+            $users = User::orderBy('id')->lockForUpdate()->get();
+            $sources = DB::table('demo_source_keys')->whereNotNull('entity_id')->lockForUpdate()->get();
+            $owned = fn ($table) => $sources->where('entity_type', $table)->pluck('entity_id')->map(fn ($id) => (int) $id)->all();
+            $removable = [];
+            $retained = 0;
+            $userTables = ['points_history', 'demo_points_history', 'recycling_sessions', 'transactions',
+                'reward_redemptions', 'compactor_batches', 'composter_deposits', 'user_payout_accounts', 'detection_logs', 'session_items'];
+            $actorReferences = [
+                'admin_logs' => ['admin_id'],
+                'machine_maintenance_records' => ['opened_by', 'closed_by'],
+                'detection_logs' => ['reviewed_by'],
+                'reward_redemptions' => ['used_by', 'claimed_by', 'paid_by'],
+                'cash_out_actions' => ['actor_id'],
+                'operational_audit_logs' => ['actor_id'],
+                'demo_data_annotations' => ['actor_id'],
+            ];
+            foreach ($users as $user) {
+                if (!$user->isDemo() && !in_array($user->id, $owned('users'), true)) continue;
+                $safe = $user->isDemo() && in_array($user->id, $owned('users'), true)
+                    && $user->email !== config('platform.booth_email') && (int) $user->total_points === 0;
+                foreach ($userTables as $table) {
+                    if (DB::table($table)->where('user_id', $user->id)->whereNotIn('id', $owned($table))->exists()) $safe = false;
+                }
+                // Actor references are independent of row ownership through user_id.
+                // Retain the account rather than cascade-delete history or erase its attribution.
+                foreach ($actorReferences as $table => $columns) {
+                    if (DB::table($table)->whereNotIn('id', $owned($table))->where(function ($q) use ($columns, $user) {
+                        foreach ($columns as $column) $q->orWhere($column, $user->id);
+                    })->exists()) $safe = false;
+                }
+                // Any kiosk/login or external item/fulfilment reference makes the whole account retained.
+                if (DB::table('personal_access_tokens')->where('tokenable_type', User::class)->where('tokenable_id', $user->id)->exists()
+                    || DB::table('qr_sessions')->where('scanned_by', $user->id)->exists()
+                    || DB::table('session_items')->whereIn('session_id', DB::table('recycling_sessions')->where('user_id', $user->id)->select('id'))->exists()
+                    || DB::table('cash_out_notifications')->whereIn('redemption_id', DB::table('reward_redemptions')->where('user_id', $user->id)->select('id'))->exists()) $safe = false;
+                $sessionIds = DB::table('recycling_sessions')->where('user_id', $user->id)->pluck('id');
+                $transactionIds = DB::table('transactions')->where('user_id', $user->id)->pluck('id');
+                foreach (['detection_logs', 'transactions', 'points_history', 'session_items'] as $table) {
+                    if (DB::table($table)->whereIn('session_id', $sessionIds)->whereNotIn('id', $owned($table))->exists()) $safe = false;
+                }
+                if (DB::table('points_history')->whereIn('transaction_id', $transactionIds)->exists()) $safe = false;
+                if ($safe) $removable[] = $user->id; else $retained++;
+            }
+            $result = $this->platform->purgeRows($removable);
+            foreach (array_reverse($userTables) as $table) {
+                $ids = DB::table($table)->whereIn('user_id', $removable)->whereIn('id', $owned($table))->pluck('id');
+                DB::table('demo_source_keys')->where('entity_type', $table)->whereIn('entity_id', $ids)->update(['entity_id' => null]);
+                DB::table($table)->whereIn('id', $ids)->delete();
+            }
+            DB::table('demo_source_keys')->where('entity_type', 'users')->whereIn('entity_id', $removable)->update(['entity_id' => null]);
+            $result['users'] = User::whereKey($removable)->delete();
+            // Retained users' event targets must keep their log and maintenance graph too.
+            $retainedMachineIds = [];
+            foreach (['recycling_sessions', 'transactions', 'compactor_batches', 'composter_deposits', 'qr_sessions', 'detection_logs', 'session_items'] as $table) {
+                $retainedMachineIds = array_merge($retainedMachineIds, DB::table($table)->whereNotNull('machine_id')->pluck('machine_id')->all());
+            }
+            $machineIds = RvmMachine::whereKey($owned('rvm_machines'))->where('is_demo', true)
+                ->whereNotIn('machine_code', ['RVM-DSME', 'RVM-001', 'RVM-002'])->whereNotIn('id', $retainedMachineIds)->pluck('id')->all();
+            // A manual maintenance record also retains its machine.
+            $blocked = DB::table('machine_maintenance_records')->whereIn('machine_id', $machineIds)->whereNotIn('id', $owned('machine_maintenance_records'))->pluck('machine_id')->all();
+            $machineIds = array_values(array_diff($machineIds, $blocked));
+            $maintenance = DB::table('machine_maintenance_records')->whereIn('machine_id', $machineIds)->whereIn('id', $owned('machine_maintenance_records'))->pluck('id');
+            DB::table('demo_source_keys')->where('entity_type', 'machine_maintenance_records')->whereIn('entity_id', $maintenance)->update(['entity_id' => null]);
+            $result['maintenance_records'] = DB::table('machine_maintenance_records')->whereIn('id', $maintenance)->delete();
+            $logs = AdminLog::whereIn('id', $owned('admin_logs'))->get()->filter(function ($log) use ($machineIds, $removable) {
+                if ($log->target_type === 'machine') return in_array($log->target_id, $machineIds);
+                if ($log->target_type === 'reward_redemption') return !RewardRedemption::whereKey($log->target_id)->exists();
+                return $removable !== [] && !User::where('email', config('platform.booth_email'))->exists();
+            })->modelKeys();
+            DB::table('demo_source_keys')->where('entity_type', 'admin_logs')->whereIn('entity_id', $logs)->update(['entity_id' => null]);
+            $result['admin_logs'] = AdminLog::whereKey($logs)->delete();
+            DB::table('demo_source_keys')->where('entity_type', 'rvm_machines')->whereIn('entity_id', $machineIds)->update(['entity_id' => null]);
+            $result['machine_deleted'] = RvmMachine::whereIn('id', $machineIds)->where('machine_code', 'DEMO-RVM-DSME')->exists();
+            $result['platform_machines'] = RvmMachine::whereIn('id', $machineIds)->delete();
+            $locationIds = Location::whereKey($owned('locations'))->whereDoesntHave('machines')->pluck('id');
+            DB::table('demo_source_keys')->where('entity_type', 'locations')->whereIn('entity_id', $locationIds)->update(['entity_id' => null]);
+            $result['platform_locations'] = Location::whereKey($locationIds)->delete();
+            $result['retained_accounts'] = $retained;
+            $this->invalidateCaches();
             return $result;
-        });
+        }, 3);
     }
 
-    private function purgeDemoRows(): array
+    private function invalidateCaches(): void
     {
-        $platform = $this->platform->purgeRows();
-        $ids = User::where('email', 'like', '%' . self::EMAIL_SUFFIX)->pluck('id')->all();
-        foreach (['points_history', 'transactions', 'reward_redemptions', 'recycling_sessions'] as $table) {
-            if ($ids) DB::table($table)->whereIn('user_id', $ids)->delete();
+        Cache::forget('rvm:public_stats');
+        Cache::forget('platform:public_stats');
+        foreach (['all', 'real', 'demo'] as $scope) {
+            Cache::forget("admin:dashboard:stats:{$scope}");
+            Cache::forget("admin:dashboard:chart-data:{$scope}");
+            Cache::forget("admin:dashboard:stats:{$scope}:v2");
+            Cache::forget("admin:dashboard:chart-data:{$scope}:v2");
         }
-        $users = $ids ? User::whereIn('id', $ids)->delete() : 0;
-        $logs = AdminLog::where('details->demo', true)->delete();
-        $maintenance = MaintenanceRecord::where('technician_name', 'like', self::DEMO_TECHNICIAN . '%')->delete();
-
-        $deleted = false;
-        $dsme = RvmMachine::where('machine_code', 'RVM-DSME')->first();
-        if ($dsme && !RecyclingSession::where('machine_id', $dsme->id)->exists()) {
-            $locationId = $dsme->location_id;
-            $dsme->delete();
-            $deleted = true;
-            if ($locationId) {
-                $platform['platform_locations'] += Location::whereKey($locationId)->whereDoesntHave('machines')->delete();
-            }
-        }
-
-        return ['users' => $users, 'admin_logs' => $logs, 'maintenance_records' => $maintenance, 'machine_deleted' => $deleted] + $platform;
     }
 
     // ---- maintenance records (A06) ----------------------------------------
@@ -217,6 +313,7 @@ class DemoDataGenerator
             $record->created_at = $opened;
             $record->updated_at = $closed;
             $record->save();
+            $this->stamp($record, $opened);
             $written++;
         }
         return $written;
@@ -229,33 +326,78 @@ class DemoDataGenerator
         $this->users = [];
         foreach (self::USERS as $i => [$name, $weight]) {
             $email = Str::slug($name, '.') . self::EMAIL_SUFFIX;
-            $user = User::firstOrCreate(['email' => $email], [
-                'name' => $name,
-                'phone' => '01990000' . str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT),
-                'password_hash' => bcrypt(Str::random(64)),
-                'role' => 'user',
-                'is_verified' => 1,
-                'total_points' => 0,
-            ]);
-            if ($user->wasRecentlyCreated && $this->windowStart) {
-                // Join date 3-20 days before the window, deterministic per user; never moved on re-runs.
+            $user = User::where('email', $email)->lockForUpdate()->first();
+            if ($user && !$user->isDemo()) throw new \RuntimeException('Email collision with non-demo account: '.$email);
+            $key = 'gen-user:'.$this->runKey.':'.$i;
+            $previous = DB::table('demo_source_keys')->where('source_key', $key)->lockForUpdate()->first();
+            if ($previous && !$previous->entity_id) continue;
+            if (!$user) {
+                $password = Str::random(64);
+                $user = app(AccountRoleService::class)->createSystem($this->runKey, ['name' => $name, 'email' => $email,
+                    'password' => $password, 'password_confirmation' => $password]);
                 $joined = $this->windowStart->copy()->subDays(3 + crc32($email) % 18)->setTime(10, 0);
                 $user->forceFill(['created_at' => $joined, 'updated_at' => $joined])->saveQuietly();
+                $source = app(DemoSources::class)->reserve($this->runId, $key, 'users');
+                app(DemoSources::class)->attach($source, $user->id);
             }
-            $this->users[$email] = ['model' => $user, 'weight' => $weight];
+            if (!$previous && DB::table('demo_source_keys')->where('entity_type', 'users')->where('entity_id', $user->id)->lockForUpdate()->first()) {
+                $source = app(DemoSources::class)->reserve($this->runId, $key, 'users');
+                if ($source !== null) app(DemoSources::class)->attach($source, $user->id);
+            }
+            if (DemoRoleFlag::allows($user) && $user->account_status === 'active') $this->users[$email] = ['model' => $user, 'weight' => $weight];
+        }
+        if (!$this->users) return;
+        $dsme = $this->ownedMachine('DEMO-RVM-DSME', 'RVM DSME', 'rvm');
+        $others = [$this->ownedMachine('DEMO-RVM-001', 'RVM One', 'rvm'), $this->ownedMachine('DEMO-RVM-002', 'RVM Two', 'rvm')];
+        $this->machines = ['dsme' => $dsme, 'others' => $others];
+        if (config('platform.enabled')) {
+            foreach (['RVM-PEKAN' => 'rvm', 'CMP-PEKAN' => 'compactor', 'CPS-PEKAN' => 'composter', 'CMP-DSME' => 'compactor'] as $code => $type) {
+                $this->ownedMachine($code, $code, $type);
+            }
         }
 
-        $dsme = RvmMachine::firstOrCreate(
-            ['machine_code' => 'RVM-DSME'],
-            ['name' => 'RVM DSME', 'location_name' => 'DSME Engineering', 'status' => 'active']
-        );
-        $others = RvmMachine::whereIn('machine_code', ['RVM-001', 'RVM-002'])->orderBy('machine_code')->get()->all();
-        $this->machines = ['dsme' => $dsme, 'others' => $others];
-
         $this->rewardItems = RewardItem::where('is_active', true)
-            ->where(fn ($q) => $q->whereNull('stock')->orWhere('stock', '>', 0))
+            ->where('points_cost', '>', 0)
             ->orderBy('points_cost')->get()->all();
-        $this->admin = User::where('role', 'admin')->orderBy('id')->first();
+        $this->admin = User::query()->effectiveRole('admin')->orderBy('id')->first();
+    }
+
+    private function ownedMachine(string $code, string $name, string $type): RvmMachine
+    {
+        $sources = app(DemoSources::class);
+        $machine = RvmMachine::where('machine_code', $code)->lockForUpdate()->first();
+        if ($machine) {
+            if (!$machine->is_demo || !DB::table('demo_source_keys')->where('entity_type', 'rvm_machines')->where('entity_id', $machine->id)->lockForUpdate()->first()) {
+                throw new \RuntimeException('Machine collision: '.$code);
+            }
+            $source = $sources->reserve($this->runId, 'gen-machine:'.$this->runKey.':'.$code, 'rvm_machines');
+            if ($source !== null) $sources->attach($source, $machine->id);
+            return $machine;
+        }
+        $source = $sources->reserve($this->runId, 'gen-machine:'.$this->runKey.':'.$code, 'rvm_machines');
+        if ($source === null) throw new \RuntimeException('Machine source is tombstoned: '.$code);
+        $location = $this->ownedLocation(str_contains($code, 'PEKAN') ? 'UMPSA Pekan Hub' : 'DSME Puchong');
+        $machine = RvmMachine::create(['machine_code' => $code, 'name' => $name, 'machine_type' => $type,
+            'location_id' => $location->id, 'location_name' => $location->name, 'status' => 'active', 'is_demo' => true]);
+        $sources->attach($source, $machine->id);
+        return $machine;
+    }
+
+    private function ownedLocation(string $station): Location
+    {
+        // Dedicated names keep a real station with the original name entirely untouched.
+        $name = 'DEMO-'.$station;
+        $location = Location::where('name', $name)->lockForUpdate()->first();
+        if ($location && !DB::table('demo_source_keys')->where('entity_type', 'locations')->where('entity_id', $location->id)->lockForUpdate()->first()) {
+            throw new \RuntimeException('Location collision: '.$name);
+        }
+        $source = app(DemoSources::class)->reserve($this->runId, 'gen-location:'.$this->runKey.':'.Str::slug($station), 'locations');
+        if (!$location) {
+            if ($source === null) throw new \RuntimeException('Location source is tombstoned: '.$name);
+            $location = Location::create(['name' => $name]);
+        }
+        if ($source !== null) app(DemoSources::class)->attach($source, $location->id);
+        return $location;
     }
 
     // ---- per-day volume --------------------------------------------------
@@ -285,21 +427,18 @@ class DemoDataGenerator
 
     private function dayFilled(Carbon $day): bool
     {
-        return RecyclingSession::where('session_code', 'like', 'DEMO-%')
-            ->whereBetween('started_at', $this->dayBounds($day))->exists();
+        return DB::table('demo_source_keys')->where('run_id', $this->runId)->where('source_key', 'like', 'gen:'.$this->runKey.':'.$day->format('Ymd').'%')->exists();
     }
 
     private function demoItemCount(Carbon $day): int
     {
-        return Transaction::whereBetween('created_at', $this->dayBounds($day))
-            ->whereIn('session_id', RecyclingSession::where('session_code', 'like', 'DEMO-%')->select('id'))
-            ->count();
+        return DB::table('demo_source_keys')->where('run_id', $this->runId)->where('source_key', 'like', 'gen:'.$this->runKey.':'.$day->format('Ymd').'%')->count();
     }
 
     private function lastDemoItemTime(Carbon $day): ?Carbon
     {
         $max = Transaction::whereBetween('created_at', $this->dayBounds($day))
-            ->whereIn('session_id', RecyclingSession::where('session_code', 'like', 'DEMO-%')->select('id'))
+            ->whereIn('id', DB::table('demo_source_keys')->where('run_id', $this->runId)->where('entity_type', 'transactions')->select('entity_id'))
             ->max('created_at');
         return $max ? Carbon::parse($max, self::TZ)->addSecond() : null;
     }
@@ -337,7 +476,8 @@ class DemoDataGenerator
 
     private function runSession(Carbon $start, int $items, Carbon $until): void
     {
-        $user = $this->pickUser()->fresh();
+        $user = User::whereKey($this->pickUser()->id)->lockForUpdate()->firstOrFail();
+        if (!$user->isDemo() || !DemoRoleFlag::allows($user)) throw new \RuntimeException('demo_role_disabled');
         $useDsme = !$this->machines['others'] || mt_rand(1, 100) <= self::DSME_PERCENT;
         $machine = $useDsme
             ? $this->machines['dsme']
@@ -356,8 +496,8 @@ class DemoDataGenerator
             'user_id' => $user->id,
             'machine_id' => $machine->id,
             'status' => 'active',
-            'start_points' => $user->total_points,
-            'end_points' => $user->total_points,
+            'start_points' => 0,
+            'end_points' => 0,
             'points_earned' => 0,
             'total_items' => 0,
             'started_at' => $start,
@@ -365,9 +505,13 @@ class DemoDataGenerator
 
         $at = $start->copy();
         $earnedTotal = 0;
-        $balance = (int) $user->total_points;
+        $balance = (int) $user->demo_total_points;
+        $ordinal = $this->demoItemCount($start);
 
         for ($k = 0; $k < $items; $k++) {
+            $eventKey = 'gen:'.$this->runKey.':'.$start->format('Ymd').str_pad((string) ($ordinal + $k), 3, '0', STR_PAD_LEFT);
+            $source = app(DemoSources::class)->reserve($this->runId, $eventKey, 'transactions');
+            if ($source === null) continue;
             if ($at->gt($until)) $at = $until->copy();
             $material = $this->pickWeighted($weights);
             $rejected = mt_rand(1, 100) <= self::REJECT_PERCENT;
@@ -381,7 +525,7 @@ class DemoDataGenerator
                 // ai_detected_type. 0 points, no deduction, no history row.
                 $nonTarget = self::NON_TARGET[mt_rand(0, count(self::NON_TARGET) - 1)];
                 $confidence = mt_rand(3000, 9500) / 10000;
-                $this->stamp(Transaction::create([
+                $tx = $this->stamp(Transaction::create([
                     'session_id' => $session->id, 'user_id' => $user->id, 'machine_id' => $machine->id,
                     'material_selected' => $confidence < 0.6 ? 'unknown' : 'reject',
                     'ai_detected_type' => $nonTarget,
@@ -395,30 +539,30 @@ class DemoDataGenerator
                     'session_id' => $session->id, 'user_id' => $user->id, 'machine_id' => $machine->id,
                     'material_selected' => $material, 'ai_detected_type' => $material,
                     'ai_confidence' => mt_rand(8200, 9900) / 10000,
-                    'is_valid' => 1, 'weight_grams' => $weight, 'points_earned' => $points, 'points_deducted' => 0,
+                    'is_valid' => 1, 'weight_grams' => $weight, 'points_earned' => 0, 'points_deducted' => 0,
                 ]), $at);
-                $balance += $points;
                 $earnedTotal += $points;
-                $this->stamp(PointsHistory::create([
-                    'user_id' => $user->id, 'transaction_id' => $tx->id, 'session_id' => $session->id,
-                    'points_change' => $points, 'balance_after' => $balance, 'type' => 'earned',
-                    'description' => "Recycled {$weight}g of {$material}",
-                ]), $at);
+                if ($points > 0) {
+                    $entry = app(DemoWallet::class)->credit($user, $points, $eventKey, 'generator_item', $tx->id);
+                    $this->stamp($entry, $at);
+                    $balance = $entry->balance_after;
+                }
+                $tx->forceFill(['is_demo' => true, 'demo_points_earned' => $points])->saveQuietly();
                 // Bin levels are only ever written on the demo machine; real machines stay untouched.
                 if ($machine->id === $this->machines['dsme']->id) {
                     $field = $material . '_level';
                     $machine->$field = min(100, $machine->$field + max(1, (int) ceil($weight / 50)));
                 }
             }
+            app(DemoSources::class)->attach($source, $tx->id);
             $at = $at->copy()->addSeconds(mt_rand(45, 150));
         }
         $endAt = $at->gt($until) ? $until->copy() : $at->copy();
 
         if ($machine->isDirty()) $machine->save();
-        $user->update(['total_points' => $balance]);
         $session->forceFill([
-            'status' => 'completed', 'total_items' => $items, 'points_earned' => $earnedTotal,
-            'end_points' => $balance, 'ended_at' => $endAt, 'updated_at' => $endAt,
+            'status' => 'completed', 'total_items' => $items, 'points_earned' => 0, 'is_demo' => true, 'credit_currency' => 'demo', 'demo_points_earned' => $earnedTotal,
+            'end_points' => 0, 'demo_end_points' => $balance, 'ended_at' => $endAt, 'updated_at' => $endAt,
         ])->saveQuietly();
 
         $this->maybeRedeem($user, $balance, $endAt, $until);
@@ -444,32 +588,17 @@ class DemoDataGenerator
         $item = $affordable[mt_rand(0, count($affordable) - 1)];
         $time = $at->copy()->addSeconds(60);
         if ($time->gt($until)) $time = $until->copy();
-        $balance -= $item->points_cost;
-
-        $this->stamp(RewardRedemption::create([
-            'user_id' => $user->id, 'reward_item_id' => $item->id, 'reward_name' => $item->name,
-            'points_spent' => $item->points_cost, 'voucher_code' => $this->newVoucherCode(),
-        ]), $time);
-        $this->stamp(PointsHistory::create([
-            'user_id' => $user->id, 'points_change' => -$item->points_cost, 'balance_after' => $balance,
-            'type' => 'redeemed', 'description' => "Redeemed: {$item->name}",
-        ]), $time);
-        $user->update(['total_points' => $balance]);
-    }
-
-    // Same format as RewardController::newVoucherCode() (private there).
-    private function newVoucherCode(): string
-    {
-        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-        do {
-            $chars = '';
-            for ($i = 0; $i < 8; $i++) {
-                $chars .= $alphabet[mt_rand(0, strlen($alphabet) - 1)];
-            }
-            $code = 'RVM-' . substr($chars, 0, 4) . '-' . substr($chars, 4);
-        } while (RewardRedemption::where('voucher_code', $code)->exists());
-
-        return $code;
+        if (!$item->isAvailableFor($user)) return;
+        $request = Request::create('/internal/generator/redeem', 'POST');
+        $request->setUserResolver(fn () => $user);
+        // Task 8 owns this branch in RewardController; reuse it, including all eligibility and stock guards.
+        $response = app(RewardController::class)->redeem($request, $item->id);
+        if ($response->getStatusCode() !== 200) throw new \RuntimeException('Simulated voucher rejected: '.$response->getContent());
+        $data = $response->getData(true);
+        $redemption = RewardRedemption::findOrFail($data['redemption']['id']);
+        $this->stamp($redemption, $time);
+        $entry = DemoPointsHistory::where('event_key', 'voucher:'.$redemption->id)->firstOrFail();
+        $this->stamp($entry, $time);
     }
 
     // ---- admin logs ------------------------------------------------------
@@ -487,7 +616,7 @@ class DemoDataGenerator
 
         // Full DSME bin -> collection request, then the bins are reset (counts as 2 logs).
         // Only the demo machine is ever touched; real machines are never written.
-        $m = RvmMachine::where('machine_code', 'RVM-DSME')
+        $m = RvmMachine::whereKey($this->machines['dsme']->id)
             ->where(fn ($q) => $q->where('aluminum_level', '>=', 90)->orWhere('plastic_level', '>=', 90)
                 ->orWhere('glass_level', '>=', 90)->orWhere('paper_level', '>=', 90))
             ->first();
@@ -511,8 +640,16 @@ class DemoDataGenerator
             $t = $at();
             if ($t->lt($r->created_at->copy()->addDay())) $t = $r->created_at->copy()->addDay();
             if ($t->gt($close)) $t = $close->copy();
-            $r->forceFill(['used_at' => $t, 'used_by' => $this->admin->id, 'updated_at' => $t])->saveQuietly();
-            $this->log('use_voucher', 'reward_redemption', $r->id, "Marked voucher {$r->voucher_code} as used", $t);
+            $request = Request::create('/internal/generator/use', 'POST', ['scope' => 'demo']);
+            $request->setUserResolver(fn () => $this->admin);
+            $response = app(\App\Http\Controllers\AdminController::class)->useVoucher($request, $r->voucher_code);
+            if ($response->getStatusCode() !== 200) throw new \RuntimeException('Simulated voucher use rejected.');
+            $r->refresh()->forceFill(['used_at' => $t, 'updated_at' => $t])->saveQuietly();
+            $log = AdminLog::where('action', 'use_simulated_voucher')->where('target_id', $r->id)->latest('id')->firstOrFail();
+            $details = json_decode($log->details, true);
+            $details['demo'] = true;
+            $log->forceFill(['details' => json_encode($details, JSON_THROW_ON_ERROR)])->saveQuietly();
+            $this->stamp($log, $t);
             $written++;
         }
 
@@ -563,6 +700,9 @@ class DemoDataGenerator
     private function stamp($model, Carbon $at)
     {
         $model->forceFill(['created_at' => $at, 'updated_at' => $at])->saveQuietly();
+        if ($model instanceof Transaction) return $model; // Its gen:{run}:{YYYYMMDDnnn} key is reserved before insert.
+        $source = app(DemoSources::class)->reserve($this->runId, 'gen-row:'.$this->runKey.':'.$model->getTable().':'.$model->id, $model->getTable());
+        if ($source !== null) app(DemoSources::class)->attach($source, $model->id);
         return $model;
     }
 }

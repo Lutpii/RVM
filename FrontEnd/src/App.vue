@@ -2,6 +2,7 @@
   <div :class="['app-root', theme]" :data-theme="theme">
     <AppNav v-if="showAppNav" />
     <KioskDemoBanner v-if="showKioskDemo" />
+    <DemoAccountBanner />
     <main :class="['app-content', { 'app-content-with-nav': showAppNav }]">
       <RouterView v-slot="{ Component }">
         <Transition name="page" mode="out-in">
@@ -10,7 +11,7 @@
       </RouterView>
     </main>
 
-    <SessionFloat />
+    <SessionFloat v-if="!auth.mustChangePassword" />
 
     <Transition name="toast-fade">
       <ToastNotice v-if="toastState.show" :message="toastState.message" :type="toastState.type" @close="hideToast" />
@@ -23,12 +24,14 @@ import { ref, computed, provide, onMounted, onUnmounted, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import api, { readCashOutUpdate, isKioskMode, identityGuard } from '@/services/api'
+import {isSimulated} from '@/utils/simulated'
 import { createCashOutWatch } from '@/utils/cashOutWatch'
 import { isKioskFlowRoute } from '@/utils/kioskFlow'
 import { EWALLET_SHORT, rm } from '@/components/cashout/providers'
 import { useI18n } from 'vue-i18n'
 import AppNav from '@/components/AppNav.vue'
 import KioskDemoBanner from '@/components/KioskDemoBanner.vue'
+import DemoAccountBanner from '@/components/DemoAccountBanner.vue'
 import SessionFloat from '@/components/SessionFloat.vue'
 import ToastNotice from '@/components/ToastNotice.vue'
 import { createToast } from '@/utils/toast'
@@ -41,7 +44,7 @@ const theme = ref(localStorage.getItem('rvm_theme') || 'light')
 const auth  = useAuthStore()
 const route = useRoute()
 useLenisScroll()
-const showAppNav = computed(() => route.meta.showAppNav === true)
+const showAppNav = computed(() => route.meta.showAppNav === true && !auth.mustChangePassword)
 const showKioskDemo = computed(() => route.path.startsWith('/demo-kiosk/'))
 
 const { toastState, showToast, hideToast } = createToast()
@@ -60,9 +63,9 @@ provide('cashOutCreated', item => {
   cashOutWatcher.update([item])
   cashOutWatcher.check()
 })
-watch([() => auth.isLoggedIn, () => auth.user?.id, () => isKioskFlowRoute(route)], ([loggedIn, userId, kioskRoute], _, onCleanup) => {
+watch([() => auth.isLoggedIn, () => auth.user?.id, () => isKioskFlowRoute(route), () => auth.mustChangePassword], ([loggedIn, userId, kioskRoute, forced], _, onCleanup) => {
   cashOutWatcher?.stop(); cashOutWatcher = null; cashOutItems.value = null
-  if (!loggedIn || kioskRoute || isKioskMode()) return
+  if (!loggedIn || kioskRoute || isKioskMode() || forced) return
   let current = true
   const ticket = identityGuard.current()
   const watcher = createCashOutWatch({
@@ -76,14 +79,17 @@ watch([() => auth.isLoggedIn, () => auth.user?.id, () => isKioskFlowRoute(route)
     onResult: (item, key) => {
       if (!identityGuard.isCurrent(ticket)) return
       const reason = item.reject_reason && te(`cashOut.reasons.${item.reject_reason}`) ? t(`cashOut.reasons.${item.reject_reason}`) : (item.reject_reason || '')
-      const title = t(item.status === 'paid' ? 'cashOut.notice.paidTitle' : 'cashOut.notice.returnedTitle')
+      const title = t(isSimulated(item) ? 'demoRole.demoRequest' : item.status === 'paid' ? 'cashOut.notice.paidTitle' : 'cashOut.notice.returnedTitle')
       showToast(`${title}: ${t(key, {rm:rm(item.amount_sen),provider:EWALLET_SHORT[item.destination?.provider] || item.destination?.provider || '',masked:item.destination?.masked || '',ref:item.payout_reference || '',points:item.points_spent,reason})}`)
     },
     onReconcile: () => {
       if (!current || !identityGuard.isCurrent(ticket)) return
       cashOutRevision.value++
       readCashOutUpdate('/auth/me').then(({data}) => {
-        if (current && identityGuard.isCurrent(ticket) && data.user) auth.updatePoints(data.user.total_points)
+        if (current && identityGuard.isCurrent(ticket) && data.user) {
+          const currency = (data.user.account_role ?? data.user.role) === 'demo' ? 'demo' : 'real'
+          auth.updatePoints(currency === 'demo' ? data.user.demo_total_points : data.user.total_points, currency)
+        }
       }).catch(() => {})
     },
   })

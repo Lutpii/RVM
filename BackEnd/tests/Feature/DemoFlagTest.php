@@ -13,6 +13,7 @@ use Tests\TestCase;
 
 class DemoFlagTest extends TestCase
 {
+    use \Tests\Feature\Concerns\DrivesDemoKiosk;
     use RefreshDatabase;
 
     private static int $seq = 0;
@@ -113,6 +114,7 @@ class DemoFlagTest extends TestCase
         $u = $this->makeUser('U');
         $s = $this->makeSession($this->makeMachine(true), $u);
         Sanctum::actingAs($u, ['*']);
+        $this->onDemoKiosk($s);
 
         $item = $s->items()->create(['machine_id' => $s->machine_id, 'user_id' => $u->id,
             'status' => SessionItem::REJECTED, 'material' => 'glass', 'confidence' => 0.912,

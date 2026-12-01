@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\AiService;
 use App\Services\CompactorSettingsService;
 use App\Support\RealMachineGate;
+use App\Support\MachineAudience;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -126,10 +127,11 @@ class TransactionController extends Controller
         // Allocate identity while active, before camera HTTP can race a phone end.
         // Current reads use the shared user -> session -> item lock order.
         $allocation = DB::transaction(function () use ($request): SessionItem|JsonResponse {
+            \App\Support\OpsPause::assertOpen();
             User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
             $session = RecyclingSession::where('session_code', $request->session_code)
                 ->where('user_id', $request->user()->id)->lockForUpdate()->first();
-            if (!$session) return $this->sessionError();
+            if (!$session || !$this->audienceAllows($request, $session)) return $this->sessionError();
 
             $this->requireMachineKey($request, $session);
             if ($session->status !== 'active') {
@@ -159,7 +161,12 @@ class TransactionController extends Controller
         } elseif (!$allocation->session->is_demo) {
             $imagePath = $this->ai->capture();
         }
-        $allocation->update(['image_path' => $imagePath]);
+        DB::transaction(function () use ($allocation, $imagePath) {
+            \App\Support\OpsPause::assertOpen();
+            User::whereKey($allocation->user_id)->lockForUpdate()->firstOrFail();
+            RecyclingSession::whereKey($allocation->session_id)->lockForUpdate()->firstOrFail();
+            SessionItem::whereKey($allocation->id)->lockForUpdate()->firstOrFail()->update(['image_path' => $imagePath]);
+        }, 3);
 
         return response()->json([
             'success'    => true,
@@ -391,7 +398,11 @@ class TransactionController extends Controller
                 ->where('deposit_job_id', $request->query('job'))
                 ->whereIn('status', [SessionItem::DEPOSIT_PENDING, SessionItem::NEEDS_CHECK])->get();
             foreach ($items as $item) {
-                app(\App\Services\DepositVerifier::class)->recordState($item, $request->query('job'), $result);
+                try {
+                    app(\App\Services\DepositVerifier::class)->recordState($item, $request->query('job'), $result);
+                } catch (\App\Exceptions\PausedForMaintenance) {
+                    // Paused: the state poll still answers; the outcome is recorded after resume.
+                }
             }
         }
 
@@ -427,6 +438,7 @@ class TransactionController extends Controller
             $ownerId = RecyclingSession::where('session_code', $request->session_code)->value('user_id');
             if ($ownerId === null) return $this->sessionError();
             $reservation = DB::transaction(function () use ($request, $ownerId) {
+                \App\Support\OpsPause::assertOpen();
                 User::whereKey($ownerId)->lockForUpdate()->firstOrFail();
                 $session = RecyclingSession::where('session_code', $request->session_code)
                     ->where('user_id', $ownerId)->lockForUpdate()->first();
@@ -471,6 +483,7 @@ class TransactionController extends Controller
             $accepted = $validJob && ($result['status'] ?? null) === 200
                 && ($result['body']['accepted'] ?? null) === true;
             $status = DB::transaction(function () use ($reservation, $jobId, $validJob, $accepted) {
+                \App\Support\OpsPause::assertOpen();
                 User::whereKey($reservation->user_id)->lockForUpdate()->firstOrFail();
                 RecyclingSession::whereKey($reservation->session_id)->lockForUpdate()->firstOrFail();
                 $item = SessionItem::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
@@ -542,25 +555,36 @@ class TransactionController extends Controller
         if ($machine->status !== 'active') {
             return response()->json(['success' => false, 'message' => __('messages.machine_not_active')], 400);
         }
-        $guest = User::guest();
+        return DB::transaction(function () use ($machine, $request) {
+            \App\Support\OpsPause::assertOpen();
+            $guest = User::guest();
+            $guest = User::whereKey($guest->id)->lockForUpdate()->firstOrFail();
+            $machine = RvmMachine::rvmOnly()->whereKey($machine->id)->lockForUpdate()->firstOrFail();
+            // Class/status may have changed while admission waited. A newly
+            // real machine needs its key even if the initial read was demo.
+            if (!$machine->is_demo) $this->requireMachineKey($request, new RecyclingSession(['machine_id' => $machine->id]));
+            if ($machine->status !== 'active') {
+                return response()->json(['success' => false, 'message' => __('messages.machine_not_active')], 400);
+            }
 
-        // Unlike a real user, the guest placeholder is shared by every
-        // concurrent guest on the kiosk — "one active session per user" would
-        // incorrectly serialize unrelated guests, so that check (present in
-        // SessionController::start) is deliberately skipped here.
-        $session = RecyclingSession::create([
-            'session_code'  => 'GUEST-' . strtoupper(\Illuminate\Support\Str::random(12)),
-            'user_id'       => $guest->id,
-            'machine_id'    => $machine->id,
-            'status'        => 'active',
-            'start_points'  => $guest->total_points,
-            'end_points'    => $guest->total_points,
-            'points_earned' => 0,
-            'total_items'   => 0,
-            'started_at'    => now(),
-        ]);
+            // Unlike a real user, the guest placeholder is shared by every
+            // concurrent guest on the kiosk — "one active session per user" would
+            // incorrectly serialize unrelated guests, so that check (present in
+            // SessionController::start) is deliberately skipped here.
+            $session = RecyclingSession::create([
+                'session_code'  => 'GUEST-' . strtoupper(\Illuminate\Support\Str::random(12)),
+                'user_id'       => $guest->id,
+                'machine_id'    => $machine->id,
+                'status'        => 'active',
+                'start_points'  => $guest->total_points,
+                'end_points'    => $guest->total_points,
+                'points_earned' => 0,
+                'total_items'   => 0,
+                'started_at'    => now(),
+            ]);
 
-        return response()->json(['success' => true, 'session_code' => $session->session_code]);
+            return response()->json(['success' => true, 'session_code' => $session->session_code]);
+        }, 3);
     }
 
     // Guests have no separate weigh screen; quote the stored classification
@@ -629,7 +653,14 @@ class TransactionController extends Controller
                 fn ($q) => $q->where('is_demo', true))->first();
         if (!$session) return false;
         $request->setUserResolver(fn () => $guest);
+        // Bound to the kiosk's own machine (or the demo booth): not a phone.
+        $request->attributes->set('guest_kiosk', true);
         return true;
+    }
+
+    private function audienceAllows(Request $request, RecyclingSession $session): bool
+    {
+        return $request->attributes->get('guest_kiosk') === true || MachineAudience::visible($session, $request);
     }
 
     // Callers gate the session before validating item_id, retaining a uniform
@@ -638,6 +669,7 @@ class TransactionController extends Controller
     {
         $request->validate(['item_id' => 'required|integer|min:1']);
         return DB::transaction(function () use ($request, $action) {
+            \App\Support\OpsPause::assertOpen();
             $user = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
             $session = RecyclingSession::where('session_code', $request->session_code)
                 ->where('user_id', $user->id)->lockForUpdate()->first();
@@ -684,11 +716,13 @@ class TransactionController extends Controller
     // Item-start endpoints: the session must be active right now.
     private function getActiveSession(Request $request): ?RecyclingSession
     {
-        return RecyclingSession::with('machine')
+        $session = RecyclingSession::with('machine')
             ->where('session_code', $request->session_code)
             ->where('user_id', $request->user()->id)
             ->where('status', 'active')
             ->first();
+        // A normal phone never drives a hidden (demo/quarantine) session; kiosk tokens may.
+        return $session && $this->audienceAllows($request, $session) ? $session : null;
     }
 
     // Item-continuation endpoints (classify, weigh, complete, reject): active, or
@@ -706,6 +740,7 @@ class TransactionController extends Controller
                   });
             })
             ->first();
+        if ($session && !$this->audienceAllows($request, $session)) return null;
         if ($session) $this->requireMachineKey($request, $session);
         return $session;
     }

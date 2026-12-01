@@ -51,7 +51,8 @@ class AdminUpdateUserTest extends TestCase
         [, $user] = $this->actors();
         $before = PointsHistory::count();
 
-        $payload = $user->fresh()->toArray();
+        // Role and balance now have separate submissions; retain the unchanged-balance regression.
+        $payload = ['total_points' => 100];
         $payload['name'] = 'New';
         $this->putJson("/api/admin/users/{$user->id}", $payload)->assertOk();
 

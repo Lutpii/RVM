@@ -1,4 +1,5 @@
 <script setup>
+import {isSimulated,cashOutStatusKey} from '@/utils/simulated'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PhX, PhCopy, PhCheckCircle } from '@phosphor-icons/vue'
@@ -42,22 +43,23 @@ onBeforeUnmount(() => { clearTimeout(copyTimer); returnFocus?.focus?.() })
     <div class="receipt-overlay" @click.self="emit('close')">
       <section ref="sheet" class="receipt-sheet" role="dialog" aria-modal="true" aria-labelledby="receipt-title" @keydown="onKey">
         <header><h2 id="receipt-title">{{ t('cashOut.receipt.title') }}</h2><button ref="closeBtn" type="button" :aria-label="t('cashOut.receipt.close')" @click="emit('close')"><PhX :size="20" aria-hidden="true" /></button></header>
-        <ol class="steps">
+        <p v-if="isSimulated(item)" role="status">{{ t(cashOutStatusKey(item)) }}</p>
+        <ol v-else class="steps">
           <li v-for="step in steps" :key="step.key" :class="step.state" :aria-current="step.state === 'current' ? 'step' : undefined">
             <PhCheckCircle v-if="step.state === 'done'" :size="20" aria-hidden="true" /><span v-else class="step-dot" aria-hidden="true"></span>
             <span>{{ t(step.key === 'requested' ? 'cashOut.receipt.requested' : `cashOut.status.${step.key}`) }}<small>{{ when(step.at) }}</small><small v-if="step.state === 'skipped'">{{ t('cashOut.receipt.skipped') }}</small></span>
           </li>
         </ol>
         <dl>
-          <div><dt>{{ t('cashOut.receipt.amount') }}</dt><dd><strong>RM {{ rm(item.amount_sen) }}</strong></dd></div>
+          <div><dt>{{ t('cashOut.receipt.amount') }}</dt><dd><strong>{{ isSimulated(item) ? t('demoRole.simulatedRm') : 'RM' }} {{ rm(item.amount_sen) }}</strong></dd></div>
           <div><dt>{{ t('cashOut.receipt.points') }}</dt><dd>{{ item.points_spent }}</dd></div>
           <div><dt>{{ t('cashOut.receipt.destination') }}</dt><dd class="destination"><ProviderLogo :type="item.destination?.type" :provider="item.destination?.provider" :bank-code="item.destination?.bank_code" /><span>{{ provider }}<small>{{ item.destination?.masked }}</small></span></dd></div>
           <div v-if="item.payout_reference"><dt>{{ t('cashOut.receipt.reference') }}</dt><dd class="reference"><span>{{ item.payout_reference }}</span><button type="button" @click="copyReference"><PhCopy :size="18" aria-hidden="true" />{{ t(copied ? 'cashOut.receipt.copied' : 'cashOut.receipt.copy') }}</button><span class="sr-only" role="status" aria-live="polite">{{ copied ? t('cashOut.receipt.copied') : '' }}</span></dd></div>
           <div><dt>{{ t('cashOut.receipt.requestedAt') }}</dt><dd>{{ when(item.created_at) }}</dd></div>
-          <div v-if="item.paid_at"><dt>{{ t('cashOut.receipt.paidAt') }}</dt><dd>{{ when(item.paid_at) }}</dd></div>
+          <div v-if="item.paid_at"><dt>{{ t(isSimulated(item) ? 'demoRole.completed' : 'cashOut.receipt.paidAt') }}</dt><dd>{{ when(item.paid_at) }}</dd></div>
           <div v-if="item.reject_reason"><dt>{{ t('cashOut.receipt.reason') }}</dt><dd>{{ reason }}</dd></div>
         </dl>
-        <p v-if="['pending','processing'].includes(item.status) && item.due_at">{{ t('cashOut.receipt.dueBy', { date: when(item.due_at) }) }}</p>
+        <p v-if="!isSimulated(item) && ['pending','processing'].includes(item.status) && item.due_at">{{ t('cashOut.receipt.dueBy', { date: when(item.due_at) }) }}</p>
         <p v-if="item.refunded_at">{{ t('cashOut.history.returned', { points: item.points_spent }) }}</p>
       </section>
     </div>

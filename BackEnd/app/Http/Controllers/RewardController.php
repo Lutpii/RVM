@@ -5,14 +5,20 @@ namespace App\Http\Controllers;
 use App\Models\PointsHistory;
 use App\Models\RewardItem;
 use App\Models\RewardRedemption;
+use App\Models\User;
 use App\Services\CashRedeemSettingsService;
+use App\Services\DemoWallet;
+use App\Support\DemoRoleFlag;
+use App\Support\RecordClass;
+use App\Support\ReportingScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
 
 class RewardController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         $items = RewardItem::where('is_active', true)
             ->where(function ($q) {
@@ -21,7 +27,9 @@ class RewardController extends Controller
             ->orderBy('points_cost')
             ->get();
 
-        return response()->json(['success' => true, 'reward_items' => $items->map(fn (RewardItem $item) => [
+        $simulated = $request->user()->isDemo();
+        return response()->json(['success' => true, 'simulated' => $simulated, 'reward_items' => $items->map(fn (RewardItem $item) => [
+            'simulated'    => $simulated,
             'id'           => $item->id,
             'name'         => $item->name,
             'description'  => $item->description,
@@ -37,7 +45,7 @@ class RewardController extends Controller
             'stock'        => $item->stock,
             'valid_from'   => $item->valid_from,
             'valid_until'  => $item->valid_until,
-            'is_available' => $item->isAvailable(),
+            'is_available' => $item->isAvailableFor($request->user()),
         ])]);
     }
 
@@ -62,12 +70,28 @@ class RewardController extends Controller
         }
 
         return DB::transaction(function () use ($request, $id) {
+            \App\Support\OpsPause::assertOpen();
+            // All spending locks the owner before any reward/stock row.
+            $user = \App\Models\User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            if (!$user->canEarnOrSpend()) {
+                return response()->json(['success' => false, 'code' => 'invalid_request',
+                    'message' => __('messages.invalid_request')], 403);
+            }
+            if ($user->account_status === 'suspended') {
+                return response()->json(['success' => false, 'code' => 'account_suspended',
+                    'message' => __('messages.account_suspended')], 403);
+            }
+            $simulated = $user->isDemo();
+            if ($simulated && !DemoRoleFlag::allows($user)) {
+                return response()->json(['success' => false, 'code' => 'demo_role_disabled',
+                    'message' => __('messages.demo_role_disabled')], 403);
+            }
             $item = RewardItem::where('id', $id)->lockForUpdate()->first();
             if (!$item) {
                 return response()->json(['success' => false, 'message' => __('messages.reward_not_found')], 404);
             }
 
-            if (!$item->isAvailable()) {
+            if (!$item->isAvailableFor($user)) {
                 $reason = match (true) {
                     !$item->is_active => 'This reward is no longer active.',
                     $item->valid_until && now()->gt($item->valid_until) => 'This reward has expired.',
@@ -78,54 +102,60 @@ class RewardController extends Controller
                 return response()->json(['success' => false, 'message' => $reason], 422);
             }
 
-            $user = \App\Models\User::where('id', $request->user()->id)->lockForUpdate()->first();
-            if ($user->total_points < $item->points_cost) {
-                return response()->json(['success' => false, 'message' => __('messages.insufficient_points')], 422);
+            if (($simulated ? $user->demo_total_points : $user->total_points) < $item->points_cost) {
+                return response()->json(['success' => false, 'code' => $simulated ? 'insufficient_demo_points' : 'insufficient_points',
+                    'message' => __($simulated ? 'messages.insufficient_demo_points' : 'messages.insufficient_points')], 422);
             }
 
-            if ($item->stock !== null) {
+            if (!$simulated && $item->stock !== null) {
                 $item->decrement('stock');
             }
-            $user->decrement('total_points', $item->points_cost);
+            if (!$simulated) $user->decrement('total_points', $item->points_cost);
 
-            $redemption = RewardRedemption::create([
+            $redemption = new RewardRedemption([
                 'user_id'        => $user->id,
                 'reward_item_id' => $item->id,
                 'reward_name'    => $item->name,
                 'points_spent'   => $item->points_cost,
-                'voucher_code'   => $this->newVoucherCode(),
+                'voucher_code'   => $this->newVoucherCode($simulated),
             ]);
+            $redemption->forceFill(['is_demo' => $simulated])->save();
 
-            PointsHistory::create([
-                'user_id'       => $user->id,
-                'points_change' => -$item->points_cost,
-                // decrement() already updates the in-memory attribute — no need
-                // for a fresh() round-trip to read back what was just written.
-                'balance_after' => $user->total_points,
-                'type'          => 'redeemed',
-                'description'   => "Redeemed: {$item->name}",
-            ]);
+            if ($simulated) {
+                $entry = app(DemoWallet::class)->debit($user, $item->points_cost, 'voucher:' . $redemption->id,
+                    'voucher', $redemption->id);
+                $user->forceFill(['demo_total_points' => $entry->balance_after]);
+            } else {
+                PointsHistory::create([
+                    'user_id'       => $user->id,
+                    'points_change' => -$item->points_cost,
+                    // decrement() updates the in-memory balance too.
+                    'balance_after' => $user->total_points,
+                    'type'          => 'redeemed',
+                    'description'   => "Redeemed: {$item->name}",
+                ]);
+            }
 
             return response()->json([
                 'success'      => true,
-                'message'      => __('messages.reward_redeemed'),
-                'total_points' => $user->total_points,
-                'redemption'   => array_merge($redemption->toArray(), $redemption->rewardNameTranslations()),
+                'message'      => __($simulated ? 'messages.voucher_demo_notice' : 'messages.reward_redeemed'),
+                'total_points' => $simulated ? 0 : $user->total_points,
+                'demo_total_points' => $user->demo_total_points,
+                'redemption'   => self::formatRedemption($redemption),
             ]);
         });
     }
 
     public function history(Request $request): JsonResponse
     {
-        $redemptions = RewardRedemption::where('user_id', $request->user()->id)
+        $query = RewardRedemption::where('user_id', $request->user()->id)
             ->whereNull('ewallet_provider')
-            ->with('rewardItem:id,name_en,name_id')
+            ->with('rewardItem:id,name_en,name_id');
+        ReportingScope::applyClass($query, 'reward_redemptions', $request->user()->isDemo() ? 'demo' : 'real');
+        $redemptions = $query
             ->orderByDesc('created_at')
             ->paginate(20)
-            ->through(fn (RewardRedemption $r) => array_merge(
-                $r->makeHidden('rewardItem')->toArray(),
-                $r->rewardNameTranslations(),
-            ));
+            ->through(fn (RewardRedemption $r) => self::formatRedemption($r));
 
         return response()->json(['success' => true, 'redemptions' => $redemptions]);
     }
@@ -148,13 +178,29 @@ class RewardController extends Controller
     // Public — the voucher QR links here, so whoever scans it (a shop, the
     // admin) can see whether it is still valid without logging in. Only the
     // holder's masked name is exposed, never their email or account.
-    public function showVoucher(string $code): JsonResponse
+    public function showVoucher(Request $request, string $code): JsonResponse
     {
+        // This route is public: resolve a presented bearer explicitly, without
+        // treating a missing/invalid bearer as an authenticated merchant.
+        $viewer = null;
+        if ($request->hasHeader('Authorization')) {
+            $bearer = $request->bearerToken();
+            $token = $bearer ? Sanctum::$personalAccessTokenModel::findToken($bearer) : null;
+            $expiration = config('sanctum.expiration');
+            if (!$token || !($token->tokenable instanceof User)
+                || ($token->expires_at && $token->expires_at->isPast())
+                || ($expiration && !$token->created_at->gt(now()->subMinutes($expiration)))) {
+                return response()->json(['success' => false, 'message' => __('messages.unauthenticated')], 401);
+            }
+            $viewer = $token->tokenable;
+        }
         $redemption = RewardRedemption::with('user:id,name')
+            ->whereNull('ewallet_provider')
             ->where('voucher_code', strtoupper($code))
             ->first();
 
-        if (!$redemption) {
+        if (!$redemption || (RecordClass::simulatable($redemption) && $viewer
+            && !$viewer->isDemo() && !$viewer->isAdminRole())) {
             return response()->json(['success' => false, 'message' => __('messages.voucher_not_found')], 404);
         }
 
@@ -170,9 +216,26 @@ class RewardController extends Controller
             'points_spent' => $redemption->points_spent,
             'redeemed_at'  => $redemption->created_at,
             'holder'       => self::maskName($redemption->user?->name),
-            'status'       => $redemption->used_at ? 'used' : 'valid',
+            ...self::voucherState($redemption),
             'used_at'      => $redemption->used_at,
         ];
+    }
+
+    public static function formatRedemption(RewardRedemption $redemption): array
+    {
+        return array_merge($redemption->makeHidden('rewardItem')->toArray(),
+            $redemption->rewardNameTranslations(), self::voucherState($redemption));
+    }
+
+    private static function voucherState(RewardRedemption $redemption): array
+    {
+        $class = RecordClass::ofRedemption($redemption);
+        $demo = $class === 'demo';
+        return ['is_demo' => $demo, 'fulfillable' => $class === 'real' && !$redemption->used_at,
+            'status' => $demo ? ($redemption->used_at ? 'simulated_used' : 'simulated')
+                : ($class === 'real' ? ($redemption->used_at ? 'used' : 'valid') : 'unavailable'),
+            'notice' => $demo ? __('messages.voucher_demo_notice')
+                : ($class === 'real' ? null : __('messages.voucher_not_fulfillable'))];
     }
 
     // "Adi Luthfi" -> "Adi L***": enough for a shop to match the person in
@@ -189,15 +252,15 @@ class RewardController extends Controller
 
     // RVM-XXXX-XXXX without 0/O/1/I, so a code read out loud or typed from a
     // screenshot can't be misread.
-    private function newVoucherCode(): string
+    private function newVoucherCode(bool $simulated = false): string
     {
         $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
         do {
             $chars = '';
-            for ($i = 0; $i < 8; $i++) {
+            for ($i = 0; $i < ($simulated ? 6 : 8); $i++) {
                 $chars .= $alphabet[random_int(0, strlen($alphabet) - 1)];
             }
-            $code = 'RVM-' . substr($chars, 0, 4) . '-' . substr($chars, 4);
+            $code = $simulated ? 'DEMO-' . $chars : 'RVM-' . substr($chars, 0, 4) . '-' . substr($chars, 4);
         } while (RewardRedemption::where('voucher_code', $code)->exists());
 
         return $code;

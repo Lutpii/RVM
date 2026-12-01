@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import api, { registerClearAuth, identityGuard } from '@/services/api'
-import { resolveCachedPoints } from '@/utils/resolveCachedPoints'
+import api, { registerClearAuth, registerPasswordRequired, identityGuard } from '@/services/api'
 import { resetIdleActivity, clearIdleActivity } from '@/utils/idleActivity'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -9,23 +8,25 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref(localStorage.getItem('rvm_token') || null)
 
   const isLoggedIn = computed(() => !!token.value && !!user.value)
-  const isAdmin    = computed(() => user.value?.role === 'admin')
+  const effectiveRole = computed(() => user.value?.account_role ?? user.value?.role)
+  const isAdmin = computed(() => effectiveRole.value === 'admin')
+  const isDemo = computed(() => effectiveRole.value === 'demo')
+  const displayBalance = computed(() => Number((isDemo.value ? user.value?.demo_total_points : user.value?.total_points) ?? 0))
+  const mustChangePassword = computed(() => user.value?.must_change_password === true)
+
+  function saveUser(userData) {
+    user.value = userData
+    localStorage.setItem('rvm_user', JSON.stringify(userData))
+    // Server snapshots replace cached values, including lower balances after a debit/reset.
+    for (const [currency, field] of [['real', 'total_points'], ['demo', 'demo_total_points']]) {
+      localStorage.setItem(`rvm_points:${userData.id}:${currency}:v2`, JSON.stringify(Number(userData[field] ?? 0)))
+    }
+    localStorage.removeItem(`rvm_pts_${userData.id}`)
+  }
 
   function setAuth(userData, tokenValue) {
     identityGuard.bump()
-    // Restore cached points if backend returns a lower value (e.g. a kiosk
-    // session just ended and logout raced ahead of the backend committing the
-    // points update) — see resolveCachedPoints for why this only trusts a
-    // short, recent window rather than any cached value.
-    const raw = localStorage.getItem(`rvm_pts_${userData.id}`)
-    if (raw !== null) {
-      const resolved = resolveCachedPoints(raw, userData.total_points)
-      if (resolved !== userData.total_points) {
-        userData = { ...userData, total_points: resolved }
-      }
-      localStorage.removeItem(`rvm_pts_${userData.id}`)
-    }
-    user.value  = userData
+    saveUser(userData)
     token.value = tokenValue
     localStorage.setItem('rvm_user', JSON.stringify(userData))
     localStorage.setItem('rvm_token', tokenValue)
@@ -66,13 +67,6 @@ export const useAuthStore = defineStore('auth', () => {
 
   function clearAuth() {
     identityGuard.bump()
-    // Save points per-user before clearing so re-login restores them if backend is stale.
-    // setAuth() only honors this within CACHE_MAX_AGE_MS of savedAt.
-    if (user.value?.id != null && user.value?.total_points != null) {
-      localStorage.setItem(`rvm_pts_${user.value.id}`, JSON.stringify({
-        points: user.value.total_points, savedAt: Date.now(),
-      }))
-    }
     user.value  = null
     token.value = null
     localStorage.removeItem('rvm_user')
@@ -156,8 +150,7 @@ export const useAuthStore = defineStore('auth', () => {
         // Security #10: a kiosk scan, logout or login happened meanwhile; this answer is stale.
         if (!identityGuard.isCurrent(ticket)) return
         if (res.data.success) {
-          user.value = res.data.user
-          localStorage.setItem('rvm_user', JSON.stringify(res.data.user))
+          saveUser(res.data.user)
         }
       }
     } catch {
@@ -166,10 +159,19 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  function updatePoints(newTotal) {
-    if (!user.value) return
-    user.value = { ...user.value, total_points: newTotal }
-    localStorage.setItem('rvm_user', JSON.stringify(user.value))
+  function updatePoints(newTotal, currency = 'real') {
+    if (!user.value || !['real', 'demo'].includes(currency) || !Number.isFinite(newTotal) || newTotal < 0) return
+    const field = currency === 'demo' ? 'demo_total_points' : 'total_points'
+    saveUser({ ...user.value, [field]: newTotal })
+  }
+
+  function requirePasswordChange() {
+    if (user.value) saveUser({ ...user.value, must_change_password: true })
+  }
+
+  // Call only after the password endpoint confirms its successful update.
+  function passwordChanged() {
+    if (user.value) saveUser({ ...user.value, must_change_password: false })
   }
 
   // Initialize auth header on store creation
@@ -179,9 +181,10 @@ export const useAuthStore = defineStore('auth', () => {
 
   // Register clearAuth so the Axios interceptor can clear Pinia state on 401
   registerClearAuth(clearAuth)
+  registerPasswordRequired(requirePasswordChange)
 
   return {
-    user, token, isLoggedIn, isAdmin,
-    login, register, loginWithGoogle, sendOtp, verifyOtp, logout, fetchMe, setAuth, clearAuth, suspendForKiosk, rehydrate, updatePoints,
+    user, token, isLoggedIn, isAdmin, isDemo, displayBalance, mustChangePassword,
+    login, register, loginWithGoogle, sendOtp, verifyOtp, logout, fetchMe, setAuth, clearAuth, suspendForKiosk, rehydrate, updatePoints, passwordChanged,
   }
 })

@@ -8,6 +8,8 @@ use App\Models\RvmMachine;
 use App\Models\SessionItem;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\DemoRoleFlag;
+use App\Support\RecordClass;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 class ItemCreditService
 {
     public function __construct(private AiService $ai, private DepositVerifier $verifier,
-        private CompactorSettingsService $settings)
+        private CompactorSettingsService $settings, private DemoWallet $wallet)
     {
     }
 
@@ -43,11 +45,30 @@ class ItemCreditService
             }
         }
 
-        return $this->withLockedItem($s, $itemId, $machine, function ($session, $item, $user) use ($legacy) {
+        $result = $this->withLockedItem($s, $itemId, $machine, function ($session, $item, $user) use ($legacy) {
             if ($item->status === SessionItem::CREDITED) {
                 return $this->receipt($item, $user);
             }
             $this->requireCreditableEvidence($session, $item);
+            // The session's currency snapshot decides the wallet; the locked owner must
+            // still match it, so a completion admitted before a role change never pays.
+            $currency = $session->creditCurrency();
+            $hold = null;
+            if (($currency === 'real' && $user->isDemo()) || ($currency === 'demo' && !$user->isDemo())) {
+                $hold = 'owner_class_changed';
+            } elseif ($currency !== 'none') {
+                // Known demo evidence, manifests and annotations outrank the snapshot:
+                // a real wallet needs a real record, a DEMO wallet a demo record.
+                $class = RecordClass::ofSession($session);
+                if (($currency === 'real' && $class !== 'real') || ($currency === 'demo' && $class !== 'demo')) {
+                    $hold = 'record_class_conflict';
+                }
+            }
+            if ($hold !== null) {
+                $item->update(['status' => SessionItem::NEEDS_CHECK, 'reject_reason' => $hold]);
+                return ['needs_check' => true];
+            }
+            if ($currency === 'demo' && !DemoRoleFlag::allows($user)) $this->refuse('demo_role_disabled', 403);
             $sort = false;
             if (!$session->is_demo) {
                 if ($item->status === SessionItem::DEPOSIT_PENDING) $this->refuse('deposit_pending');
@@ -75,7 +96,8 @@ class ItemCreditService
                     $limitReached = $credited >= $capacity;
                 }
             }
-            $points = $session->is_demo || $limitReached ? 0 : $item->quoted_points;
+            $points = $currency !== 'real' || $limitReached ? 0 : $item->quoted_points;
+            $demoPoints = $currency === 'demo' ? $item->quoted_points : 0;
             $simulated = $session->is_demo ? $item->quoted_points : 0;
             // A missing server estimate is unknown (0), never another item's
             // weight. Neither the estimate nor the cache authorizes points.
@@ -88,7 +110,12 @@ class ItemCreditService
                 'is_valid' => 1, 'weight_grams' => $weight, 'points_earned' => $points, 'points_deducted' => 0,
             ]);
             // The session's persisted demo flag survives later machine edits.
-            if ($tx->is_demo !== $session->is_demo) $tx->forceFill(['is_demo' => $session->is_demo])->save();
+            $tx->forceFill(['is_demo' => $session->is_demo, 'demo_points_earned' => $demoPoints])->save();
+            if ($demoPoints > 0) {
+                // Same transaction and owner lock; the event key makes a replay a no-op.
+                $this->wallet->credit($user, $demoPoints, "item:{$item->id}", 'session_item', $item->id);
+                $user->refresh();
+            }
             if ($points > 0) {
                 $user->increment('total_points', $points);
                 PointsHistory::create([
@@ -115,18 +142,27 @@ class ItemCreditService
                     - $txns->where('is_valid', false)->sum('points_deducted'),
                 'end_points' => $user->total_points,
             ]);
+            if ($currency === 'demo') {
+                $session->forceFill(['demo_points_earned' => (int) $txns->sum('demo_points_earned'),
+                    'demo_end_points' => (int) $user->demo_total_points])->save();
+            }
             // Register while this connection's transaction is active. The
             // callback runs after its outermost commit, never in this closure
             // or on a rollback/retry, and a replay registers nothing.
             if ($sort) DB::afterCommit(fn () => $this->ai->sort($item->material));
             return $this->receipt($item, $user, $tx);
         });
+        if (isset($result['needs_check'])) $this->refuse('deposit_needs_check');
+        return $result;
     }
+
 
     private function withLockedItem(RecyclingSession $s, int $itemId, ?RvmMachine $machine, callable $action): array
     {
         return DB::transaction(function () use ($s, $itemId, $machine, $action) {
+            \App\Support\OpsPause::assertOpen();
             $user = User::whereKey($s->user_id)->lockForUpdate()->firstOrFail();
+            if (!$user->canEarnOrSpend()) $this->refuse('invalid_request', 403);
             $session = RecyclingSession::whereKey($s->id)->where('user_id', $user->id)
                 ->where('machine_id', $s->machine_id)->lockForUpdate()->first();
             if (!$session) $this->refuse('active_session_not_found', 404);
@@ -164,6 +200,9 @@ class ItemCreditService
             'success' => true, 'item_id' => $item->id, 'status' => $item->status,
             'credited_points' => $item->credited_points, 'simulated_points' => $item->simulated_points,
             'limit_reached' => $limitReached, 'total_points' => (int) $user->total_points,
+            'credit_currency' => $item->session->creditCurrency(),
+            'demo_credited_points' => (int) $tx->demo_points_earned,
+            'demo_total_points' => (int) $user->demo_total_points,
             'code' => $code, 'message' => __('messages.' . $code),
             'transaction_id' => $tx->id, 'points_earned' => $item->credited_points,
             'weight_grams' => (int) $tx->weight_grams, 'material' => $tx->material_selected,

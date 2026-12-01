@@ -8,28 +8,35 @@ use Illuminate\Support\Facades\Cache;
 
 class DemoData extends Command
 {
-    protected $signature = 'rvm:demo-data {--days=30} {--seed=} {--purge}';
+    protected $signature = 'rvm:demo-data {--days=30} {--seed=} {--purge} {--run-key=}';
     protected $description = 'Generate (or --purge) realistic demo data for presentations';
 
     public function handle(DemoDataGenerator $generator): int
     {
         $this->info('Target DB: ' . config('database.connections.mysql.host') . '/' . config('database.connections.mysql.database'));
 
-        if ($this->option('purge')) {
-            $summary = $generator->purge();
-        } else {
-            $seed = $this->option('seed');
-            $summary = $generator->generate((int) $this->option('days'), now(), $seed === null ? null : (int) $seed);
-            if ($summary['admin_logs'] === 0) {
-                $this->warn('No admin logs written (no admin user exists, or the days were already filled).');
+        try {
+            if ($this->option('purge')) {
+                $summary = $generator->purge();
+            } else {
+                $seed = $this->option('seed');
+                $summary = $generator->generate((int) $this->option('days'), now(), $seed === null ? null : (int) $seed, $this->option('run-key'));
+                if ($summary['admin_logs'] === 0) {
+                    $this->warn('No admin logs written (no admin user exists, or the days were already filled).');
+                }
             }
+
+        } catch (\InvalidArgumentException | \RuntimeException $e) {
+            $this->error(__('messages.demo_generator_failed', ['reason' => $e->getMessage()]));
+            return self::FAILURE;
         }
+        if ($summary['booth_skipped'] ?? false) $this->warn(__('messages.platform_booth_skipped'));
 
         $this->table(['key', 'value'], collect($summary)->map(fn ($v, $k) => [$k, is_bool($v) ? ($v ? 'yes' : 'no') : $v])->values()->all());
 
-        foreach (['all', 'real', 'demo'] as $scope) {
-            Cache::forget("admin:dashboard:stats:{$scope}");
-            Cache::forget("admin:dashboard:chart-data:{$scope}");
+        foreach (['real', 'demo'] as $scope) {
+            Cache::forget("admin:dashboard:stats:{$scope}:v2");
+            Cache::forget("admin:dashboard:chart-data:{$scope}:v2");
         }
 
         return self::SUCCESS;

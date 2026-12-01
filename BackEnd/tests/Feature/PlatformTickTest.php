@@ -14,6 +14,18 @@ class PlatformTickTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function beforeRefreshingDatabase(): void
+    {
+        $this->assertStringStartsWith('rvm_db_test_', \Illuminate\Support\Facades\DB::connection()->getDatabaseName());
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        \Illuminate\Support\Facades\Cache::flush();
+        \App\Support\DemoRoleFlag::set(['enabled' => true, 'ticks_enabled' => true], null, 'test');
+    }
+
     public function test_tick_catches_up_over_a_capped_window_and_does_not_duplicate(): void
     {
         config(['platform.enabled' => true]);
@@ -55,7 +67,7 @@ class PlatformTickTest extends TestCase
 
     private function fixtures(): void
     {
-        User::create(['name' => 'Demo user', 'email' => 'tick@demo.rvm', 'role' => 'user']);
+        User::create(['name' => 'Demo user', 'email' => 'tick@demo.rvm', 'role' => 'user'])->forceFill(['account_role' => 'demo'])->save();
         foreach (['compactor', 'composter'] as $type) {
             RvmMachine::create(['machine_code' => 'TICK-' . $type, 'name' => $type, 'machine_type' => $type, 'is_demo' => true, 'status' => 'active']);
         }

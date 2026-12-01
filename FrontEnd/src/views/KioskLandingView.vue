@@ -13,13 +13,13 @@
       <h1 class="rvm-title">{{ $t('app.name') }}</h1>
       <p class="rvm-subtitle">{{ $t('kioskLanding.subtitle') }}</p>
 
-      <div class="machine-badge">
-        <span class="machine-dot"></span>
-        <span>{{ machineName }} &nbsp;·&nbsp; {{ machineLocation || $t('kioskLanding.loading') }}</span>
+      <div class="machine-badge" role="status" aria-atomic="true">
+        <span class="machine-dot" aria-hidden="true"></span>
+        <span>{{ machineCode }} &nbsp;·&nbsp; {{ checked ? machineStatus : $t('kioskLanding.loading') }}</span>
       </div>
 
       <p v-if="notDemo && checked" class="not-demo-msg">{{ $t('demoKiosk.notDemoMachine') }}</p>
-      <button v-else-if="!notDemo" class="start-btn min-h-kiosk-touch" @click="goToQr">
+      <button v-else-if="!notDemo" class="start-btn min-h-kiosk-touch" :disabled="!checked || !available" @click="goToQr">
         <PhPlay class="start-icon" weight="fill" />
         {{ $t('dashboard.startRecycling') }}
       </button>
@@ -35,8 +35,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import api from '@/services/api'
 import { PhRecycle, PhPlay } from '@phosphor-icons/vue'
 import BrandFooter from '@/components/BrandFooter.vue'
@@ -45,34 +46,35 @@ import { kioskBase, isDemoKioskPath } from '@/utils/kioskBase'
 
 const router = useRouter()
 const route  = useRoute()
+const { t } = useI18n()
 
 const machineCode     = route.params.machineCode || 'RVM-001'
-const machineName     = ref('RVM Machine')
-const machineLocation = ref('')
+const machineState    = ref('inactive')
+const available       = computed(() => machineState.value === 'active')
+const machineStatus   = computed(() => t(available.value ? 'platform.status.available'
+  : machineState.value === 'maintenance' ? 'platform.status.maintenance' : 'platform.status.offline'))
 const base            = kioskBase(route)
 const isDemoRoute      = isDemoKioskPath(route)
 // Only demo routes care about is_demo; real /kiosk/ routes ignore it.
 // Fail closed on demo routes: blocked until is_demo === true is confirmed.
 const notDemo          = ref(isDemoRoute)
-const checked          = ref(!isDemoRoute)
+const checked          = ref(false)
 
 onMounted(async () => {
   try {
-    const res = await api.get('/machines')
-    const machines = res.data.machines || []
-    const machine = machines.find(m => m.machine_code === machineCode)
-    if (machine) {
-      machineName.value     = machine.name
-      machineLocation.value = machine.location_name
+    const { data: machine } = await api.get(`/kiosk/machines/${encodeURIComponent(machineCode)}`)
+    if (machine?.machine_code === machineCode) {
+      machineState.value = machine.status
       if (isDemoRoute && machine.is_demo === true) notDemo.value = false
     }
   } catch {
-    machineLocation.value = ''
+    machineState.value = 'inactive'
   }
   checked.value = true
 })
 
 function goToQr() {
+  if (!checked.value || !available.value || notDemo.value) return
   router.push(`${base}/${machineCode}/qr`)
 }
 </script>
@@ -199,6 +201,8 @@ function goToQr() {
 .start-btn:hover {
   transform: translateY(-3px) scale(1.02);
 }
+.start-btn:focus-visible { outline: 3px solid var(--accent-green); outline-offset: 4px; }
+.start-btn:disabled { opacity: 0.6; cursor: wait; transform: none; }
 
 .start-icon {
   font-size: 24px;
