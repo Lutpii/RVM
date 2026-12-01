@@ -5,6 +5,14 @@ const receipt = { success: true, item_id: 8, status: 'credited', credited_points
   simulated_points: 0, total_points: 105, limit_reached: false, code: 'transaction_completed' }
 
 describe('receiptOutcome', () => {
+  it('selects the receipt currency and leaves no-credit receipts without a wallet update', () => {
+    const demo = { ...receipt, credit_currency: 'demo', credited_points: 0,
+      demo_credited_points: 5, demo_total_points: 30, code: 'item_simulated' }
+    expect(receiptOutcome(demo).totalPoints).toBe(30)
+    expect(receiptOutcome(demo).creditedPoints).toBe(5)
+    expect(receiptOutcome({ ...demo, demo_total_points: undefined }).totalPoints).toBeNull()
+    expect(receiptOutcome({ ...receipt, credit_currency: 'none' }).totalPoints).toBeNull()
+  })
   it('network error is pending even if a stale saved response is present', () => {
     expect(receiptOutcome(receipt, new Error('timeout'))).toEqual({
       kind: 'pending', creditedPoints: 0, simulatedPoints: 0, totalPoints: null, reason: null,

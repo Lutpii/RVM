@@ -61,12 +61,22 @@ class RewardItem extends Model
 
     public function isAvailable(): bool
     {
+        return $this->available(false);
+    }
+
+    public function isAvailableFor(User $user): bool
+    {
+        return $this->available($user->isDemo());
+    }
+
+    private function available(bool $ignoreStock): bool
+    {
         if (!$this->is_active) return false;
 
         $now = now();
         if ($this->valid_from && $now->lt($this->valid_from)) return false;
         if ($this->valid_until && $now->gt($this->valid_until)) return false;
-        if ($this->stock !== null && $this->stock <= 0) return false;
+        if (!$ignoreStock && $this->stock !== null && $this->stock <= 0) return false;
 
         return true;
     }

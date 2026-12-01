@@ -41,13 +41,14 @@ function wrapLines(ctx, text, maxWidth) {
 
 // One PNG with everything a shop needs (QR, code, reward, date), so the user
 // can keep it in their gallery and show it offline.
-export async function voucherImageDataUrl({ code, rewardName, dateText, qrDataUrl, title, footer }) {
+export async function voucherImageDataUrl({ code, rewardName, dateText, qrDataUrl, title, footer, simulated = false, demoBand = '' }) {
   const width = 600
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
   ctx.font = 'bold 30px system-ui, sans-serif'
   const nameLines = wrapLines(ctx, rewardName, width - 80)
-  const height = 300 + nameLines.length * 38 + 420
+  const bandLines = simulated ? wrapLines(ctx, demoBand, width - 80) : []
+  const height = 300 + nameLines.length * 38 + 420 + bandLines.length * 38
   canvas.width = width
   canvas.height = height
 
@@ -63,6 +64,13 @@ export async function voucherImageDataUrl({ code, rewardName, dateText, qrDataUr
 
   ctx.fillStyle = '#111827'
   let y = 145
+  if (simulated) {
+    ctx.fillStyle = '#dcfce7'
+    ctx.fillRect(0, 100, width, bandLines.length * 38 + 25)
+    ctx.fillStyle = '#14532d'
+    for (const line of bandLines) { ctx.fillText(line, width / 2, y); y += 38 }
+  }
+  ctx.fillStyle = '#111827'
   for (const line of nameLines) {
     ctx.fillText(line, width / 2, y)
     y += 38
@@ -79,7 +87,7 @@ export async function voucherImageDataUrl({ code, rewardName, dateText, qrDataUr
   ctx.fillStyle = '#6b7280'
   ctx.fillText(dateText, width / 2, y)
   y += 32
-  ctx.fillText(footer, width / 2, y)
+  if (!simulated) ctx.fillText(footer, width / 2, y)
 
   return canvas.toDataURL('image/png')
 }

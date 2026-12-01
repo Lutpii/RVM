@@ -16,6 +16,7 @@ use Tests\TestCase;
 
 class ItemCaptureTest extends TestCase
 {
+    use \Tests\Feature\Concerns\DrivesDemoKiosk;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -104,7 +105,7 @@ class ItemCaptureTest extends TestCase
     public function test_demo_session_capture_needs_no_key(): void
     {
         [$user, $session] = $this->makeSession(true);
-        $response = $this->withHeaders($this->bearer($user))
+        $response = $this->onDemoKiosk($session)
             ->postJson('/api/transactions/capture-image', ['session_code' => $session->session_code])
             ->assertOk()->assertJsonPath('image_path', null);
         $this->assertDatabaseHas('session_items', [

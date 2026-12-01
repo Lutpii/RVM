@@ -17,7 +17,7 @@
             @click="switchTab(item.id)">
             <component :is="item.icon" class="nav-icon" weight="regular" aria-hidden="true" />
             <span class="nav-label">{{ item.label }}</span>
-            <span v-if="item.id === 'cashout' && cashOutPending" class="nav-count">{{ cashOutPending }}</span>
+            <span v-if="item.id === 'cashout' && cashOutPending" class="nav-count" aria-hidden="true">{{ cashOutPending }}</span>
           </button>
         </div>
       </nav>
@@ -27,7 +27,7 @@
           @click="switchTab(item.id)">
           <component :is="item.icon" class="nav-icon" weight="regular" aria-hidden="true" />
           <span class="nav-label">{{ item.id === 'detection' ? $t('admin.detectionReview.title') : item.label }}</span>
-          <span v-if="item.id === 'cashout' && cashOutPending" class="nav-count">{{ cashOutPending }}</span>
+          <span v-if="item.id === 'cashout' && cashOutPending" class="nav-count" aria-hidden="true">{{ cashOutPending }}</span>
         </button>
       </nav>
       <div class="sidebar-footer">
@@ -61,6 +61,7 @@
     </aside>
 
     <!-- Main content -->
+    <p class="sr-only" role="status">{{ $t('adminAccounts.realPending',{n:cashOutPending}) }}</p>
     <main class="admin-main">
       <div class="admin-topbar">
         <div style="display:flex;align-items:center;gap:10px">
@@ -75,7 +76,7 @@
             <span class="scope-label">{{ $t('admin.dataScope.label') }}</span>
             <button v-for="scope in DATA_SCOPES" :key="scope" type="button"
               :class="['scope-btn', { active: dataScope === scope }]" :aria-pressed="dataScope === scope"
-              @click="setDataScope(scope)">{{ $t('admin.dataScope.' + scope) }}</button>
+              @click="setDataScope(scope)">{{ $t('adminAccounts.' + scope) }}</button>
           </div>
           <span class="live-dot" v-if="isLive"></span>
           <span class="last-updated">{{ $t('adminUi.updatedAt', { time: lastUpdated }) }}</span>
@@ -450,8 +451,9 @@
         </div>
       </div>
 
-      <!-- ── USERS ── -->
+      <!-- Account administration -->
       <div v-if="activeTab === 'users'" class="tab-content">
+        <div class="account-actions"><button class="action-btn edit-btn" @click="openCreateAccount">{{ $t('adminAccounts.create') }}</button><button class="action-btn del-btn" @click="openDemoReset">{{ $t('adminAccounts.reset') }}</button></div>
         <div v-if="loadingUsers" class="loading-overlay"><div class="spinner-lg"></div></div>
         <div v-else class="section-card">
           <div class="card-header">
@@ -486,9 +488,9 @@
                     </div>
                   </td>
                   <td class="muted">{{ user.email || user.phone }}</td>
-                  <td class="pts-green">{{ user.total_points?.toLocaleString() }}</td>
+                  <td class="pts-green">{{ (accountRole(user)==='demo'?user.demo_total_points:user.total_points)?.toLocaleString() }}</td>
                   <td>
-                    <span :class="['role-badge', 'role-' + user.role]">{{ user.role === 'admin' ? $t('adminUi.roleAdmin') : $t('adminUi.roleUser') }}</span>
+                    <span :class="['role-badge', 'role-' + accountRole(user)]"><component :is="accountRole(user)==='demo'?PhFlask:accountRole(user)==='admin'?PhShieldCheck:PhUser" :size="16" aria-hidden="true" />{{ $t('adminAccounts.'+accountRole(user)) }}</span>
                     <span v-if="user.account_status === 'suspended'" class="suspended-badge">{{ $t('adminUi.suspended') }}</span>
                   </td>
                   <td>
@@ -499,6 +501,7 @@
                   <td class="muted small">{{ user.last_login_at ? formatDate(user.last_login_at) : $t('adminUi.neverLoggedIn') }}</td>
                   <td class="user-actions-cell">
                     <div class="user-actions">
+                      <button class="action-btn edit-btn" @click="openRoleChange(user)">{{ $t('adminAccounts.changeRole') }}</button>
                       <button class="action-btn edit-btn" @click="editUser(user)">
                         <PhPencilSimple class="user-action-icon" weight="regular" aria-hidden="true" />
                         {{ $t('adminUi.edit') }}
@@ -764,7 +767,7 @@
       </div>
 
       <!-- ── CASH-OUT (manual payout queue, docs/claude-codex/ewallet-cashout) ── -->
-      <CashOutTab v-if="activeTab === 'cashout'" class="tab-content" @pending="cashOutPending = $event" />
+      <CashOutTab v-if="activeTab === 'cashout'" class="tab-content" @pending="fetchCashOutPending" />
 
       <!-- ── REWARDS ── -->
       <div v-if="activeTab === 'rewards'" class="tab-content">
@@ -806,6 +809,7 @@
         <div class="section-card">
           <div class="card-header">
             <h3 class="card-title-bar"><span class="title-sq"></span> {{ $t('adminUi.redemptionHistory') }}</h3>
+            <div class="scope-switch" role="group" :aria-label="$t('adminAccounts.scope')"><button v-for="s in ['real','demo']" :key="s" class="scope-btn" :class="{ active: dataScope===s }" :aria-pressed="dataScope===s" @click="setDataScope(s)"><PhCheck v-if="dataScope===s" :size="16" aria-hidden="true" />{{ $t('adminAccounts.'+s) }}</button></div>
             <button class="action-btn filter-action export-btn" :disabled="exportingTable === 'redemptions'" @click="exportTable('redemptions')"><PhDownloadSimple weight="regular" aria-hidden="true" /> {{ exportingTable === 'redemptions' ? $t('adminUi.exporting') : $t('adminUi.exportExcel') }}</button>
           </div>
           <div class="table-wrap">
@@ -816,7 +820,7 @@
               <tbody>
                 <tr v-for="r in adminRedemptions" :key="r.id">
                   <td>{{ r.user?.name || '—' }}</td>
-                  <td>{{ r.reward_name }}</td>
+                  <td>{{ r.reward_name }} <span v-if="r.is_demo">{{ $t('demoRole.voucherBand') }}</span><button v-if="r.status==='simulated'" class="action-btn demo-voucher-action" :disabled="usingVoucher===r.id" @click="useDemoVoucher(r)">{{ $t('adminAccounts.useDemo') }}</button></td>
                   <td class="pts-red">-{{ r.points_spent }}</td>
                   <td class="muted small">{{ r.ewallet_provider ? `${r.ewallet_provider} · ${r.ewallet_account}` : '—' }}</td>
                   <td class="muted small">{{ formatDate(r.created_at) }}</td>
@@ -837,35 +841,27 @@
     </main>
 
     <!-- ── Edit User Modal ── -->
-    <div v-if="editingUser" class="modal-overlay" @click.self="editingUser = null">
-      <div class="modal">
-        <button class="modal-close-btn" :aria-label="$t('adminUi.closeModal')" @click="editingUser = null">
-          <PhX weight="bold" aria-hidden="true" />
-        </button>
-        <h3>{{ $t('adminUi.editUser') }}</h3>
+    <CreateAccountSheet v-if="creatingAccount" :demo-enabled="demoAccountMeta.enabled" @close="creatingAccount=false" @created="fetchTabData('users',true)" />
+    <RoleChangeSheet v-if="changingRole" :user="changingRole" :demo-enabled="demoAccountMeta.enabled" @close="changingRole=null" @changed="fetchTabData('users',true)" />
+    <ResetDemoPointsSheet v-if="resettingDemo" :count="demoAccountMeta.account_count" @close="resettingDemo=false" @changed="fetchTabData('users',true)" />
+    <AccountSheet v-if="editingUser" :title="$t('adminUi.editUser')" initial-focus="#edit-user-name" @close="editingUser = null">
+      <form @submit.prevent="saveUser">
         <div class="form-group">
-          <label>{{ $t('adminUi.colName') }}</label>
-          <input v-model="editingUser.name" type="text" />
+          <label for="edit-user-name">{{ $t('adminUi.colName') }}</label>
+          <input id="edit-user-name" v-model="editingUser.name" type="text" />
         </div>
         <div class="form-group">
-          <label>{{ $t('adminUi.totalPoints') }}</label>
-          <input v-model.number="editingUser.total_points" type="number" />
+          <label for="edit-user-points">{{ accountRole(editingUser)==='demo'?$t('adminAccounts.demoBalance'):$t('adminUi.totalPoints') }}</label>
+          <input id="edit-user-points" v-model.number="editingUser.total_points" type="number" />
         </div>
         <div class="form-group">
-          <label>{{ $t('adminUi.colRole') }}</label>
-          <AppSelect v-model="editingUser.role"
-            :options="[{ value: 'user', label: $t('adminUi.optUser') }, { value: 'admin', label: $t('adminUi.optAdmin') }]" />
-        </div>
-        <div class="form-group">
-          <label>{{ $t('adminUi.colVerified') }}</label>
-          <AppSelect v-model="editingUser.is_verified"
+          <label for="edit-user-verified">{{ $t('adminUi.colVerified') }}</label>
+          <AppSelect id="edit-user-verified" v-model="editingUser.is_verified"
             :options="[{ value: 1, label: $t('adminUi.yes') }, { value: 0, label: $t('adminUi.no') }]" />
         </div>
-        <div class="modal-actions">
-          <button class="action-btn edit-btn" @click="saveUser">{{ $t('adminUi.save') }}</button>
-        </div>
-      </div>
-    </div>
+        <button type="submit" class="primary">{{ $t('adminUi.save') }}</button>
+      </form>
+    </AccountSheet>
 
     <!-- ── Incorrect Detection Review Modal ── -->
     <div v-if="reviewingDetection" class="modal-overlay" @click.self="closeIncorrectReview">
@@ -1282,11 +1278,17 @@ import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/store/auth'
 import api from '@/services/api'
+import { userEditRequests } from '@/utils/adminUserEdit'
 import jsQR from 'jsqr'
 import { extractQrToken } from '@/utils/qrToken'
 import { materialIconSvg } from '@/utils/materialIcons'
 import AdminPagination from '@/components/admin/AdminPagination.vue'
 import CashOutTab from '@/components/admin/cashout/CashOutTab.vue'
+import AccountSheet from '@/components/admin/users/AccountSheet.vue'
+import CreateAccountSheet from '@/components/admin/users/CreateAccountSheet.vue'
+import RoleChangeSheet from '@/components/admin/users/RoleChangeSheet.vue'
+import ResetDemoPointsSheet from '@/components/admin/users/ResetDemoPointsSheet.vue'
+import { PhFlask, PhShieldCheck } from '@phosphor-icons/vue'
 import NeedsCheckItems from '@/components/admin/NeedsCheckItems.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import DemoDataBadge from '@/components/DemoDataBadge.vue'
@@ -1573,12 +1575,31 @@ const rewardItemError = ref('')
 const savingRewardItem = ref(false)
 
 const adminRedemptions = ref([])
+const usingVoucher=ref(null)
+async function useDemoVoucher(row) {if(usingVoucher.value)return;usingVoucher.value=row.id;try{await api.post(`/admin/vouchers/${encodeURIComponent(row.voucher_code)}/use`);showToast(t('adminAccounts.used'));await fetchTabData('rewards')}catch(e){showToast(e.response?.data?.message||t('adminAccounts.failed'),'error')}finally{usingVoucher.value=null}}
 const redemptionsPage = ref(1)
 const redemptionsPerPage = ref(20)
 const redemptionsTotal = ref(0)
 const redemptionsLastPage = ref(1)
 
 const editingUser = ref(null)
+const creatingAccount = ref(false)
+const changingRole = ref(null)
+const resettingDemo = ref(false)
+const demoAccountMeta = ref({enabled:false,account_count:0})
+const accountRole = user => user.account_role ?? user.role
+async function openCreateAccount() {
+ try { const res=await api.get('/admin/users',{params:{per_page:1,data:'real'}}); demoAccountMeta.value=res.data.demo_role; creatingAccount.value=true }
+ catch(e) {showToast(t('adminAccounts.failed'),'error')}
+}
+async function openRoleChange(user) {
+ try { const [detail,meta]=await Promise.all([api.get(`/admin/users/${user.id}`),api.get('/admin/users',{params:{per_page:1,data:'real'}})]); demoAccountMeta.value=meta.data.demo_role; changingRole.value=detail.data.user }
+ catch(e) {showToast(t('adminAccounts.failed'),'error')}
+}
+async function openDemoReset() {
+ try { const res=await api.get('/admin/users',{params:{per_page:1,data:'real'}}); demoAccountMeta.value=res.data.demo_role; resettingDemo.value=true }
+ catch(e) {showToast(t('adminAccounts.failed'),'error')}
+}
 const editingMachine = ref(null)
 const showAddMachine = ref(false)
 const savingMachine = ref(false)
@@ -2027,8 +2048,10 @@ async function fetchTabData(tab, showSpinner = false) {
       if (showSpinner) loadingUsers.value = true
       const res = await api.get('/admin/users', { params: {
         page: usersPage.value, per_page: usersPerPage.value, search: userSearch.value || undefined,
-        sort: usersSortColumn.value, direction: usersSortDirection.value,
+        sort: usersSortColumn.value, direction: usersSortDirection.value, data:scope,
       } })
+      if(isStaleScope(scope,dataScope.value))return
+      demoAccountMeta.value=res.data.demo_role || {enabled:false,account_count:0}
       users.value = res.data.users?.data || []
       usersTotal.value    = res.data.users?.total ?? 0
       usersLastPage.value = res.data.users?.last_page ?? 1
@@ -2093,8 +2116,9 @@ async function fetchTabData(tab, showSpinner = false) {
       rewardItemsTotal.value   = res.data.reward_items?.total ?? 0
       rewardItemsLastPage.value = res.data.reward_items?.last_page ?? 1
       const redemptionsRes = await api.get('/admin/redemptions', { params: {
-        page: redemptionsPage.value, per_page: redemptionsPerPage.value,
+        page: redemptionsPage.value, per_page: redemptionsPerPage.value, data:scope,
       } })
+      if(isStaleScope(scope,dataScope.value))return
       adminRedemptions.value      = redemptionsRes.data.redemptions?.data || []
       redemptionsTotal.value      = redemptionsRes.data.redemptions?.total ?? 0
       redemptionsLastPage.value   = redemptionsRes.data.redemptions?.last_page ?? 1
@@ -2353,14 +2377,14 @@ const TABLE_EXPORTS = {
     date_from: txDateFrom.value, date_to: txDateTo.value, data: dataScope.value,
   }, 'rvm_transactions'],
   users: () => ['/admin/users/export', {
-    search: userSearch.value, sort: usersSortColumn.value, direction: usersSortDirection.value,
+    search: userSearch.value, sort: usersSortColumn.value, direction: usersSortDirection.value, data:dataScope.value,
   }, 'rvm_users'],
   sessions: () => ['/admin/sessions/export', { search: sessionsSearch.value, data: dataScope.value }, 'rvm_sessions'],
   audit: () => ['/admin/logs/export', {
     search: auditSearch.value, action: auditAction.value,
     date_from: auditDateFrom.value, date_to: auditDateTo.value,
   }, 'rvm_audit_log'],
-  redemptions: () => ['/admin/redemptions/export', {}, 'rvm_redemptions'],
+  redemptions: () => ['/admin/redemptions/export', {data:dataScope.value}, 'rvm_redemptions'],
 }
 const exportingTable = ref('')
 async function exportTable(key) {
@@ -2378,7 +2402,7 @@ async function exportTable(key) {
 
 async function fetchCashOutPending() {
   try {
-    const res = await api.get('/admin/cash-outs', { params: { status: 'awaiting', per_page: 1 } })
+    const res = await api.get('/admin/cash-outs', { params: { status: 'awaiting', per_page: 1, scope:'real' } })
     cashOutPending.value = res.data.summary?.waiting_count ?? 0
   } catch { /* the menu just shows no count */ }
 }
@@ -2473,6 +2497,8 @@ function setDataScope(scope) {
   for (const key of Object.keys(tabFetchedAt)) tabFetchedAt[key] = 0
   txPage.value = 1
   sessionsPage.value = 1
+  usersPage.value=1
+  redemptionsPage.value=1
   // charts load separately from the stats spinner, so drop the old scope's numbers now
   overviewData.value = {}
   barChartData.value = null
@@ -2748,17 +2774,24 @@ async function requestBinCollection() {
 // ── Reward Config ──
 
 // ── User management ──
-function editUser(user) { editingUser.value = { ...user } }
+let editingUserOriginal = null
+function editUser(user) { const snapshot={...user,total_points:accountRole(user)==='demo'?user.demo_total_points:user.total_points}; editingUserOriginal={...snapshot}; editingUser.value={...snapshot} }
 
 async function saveUser() {
+  const edited = editingUser.value
+  const idx = users.value.findIndex(u => u.id === edited.id)
   try {
-    await api.put(`/admin/users/${editingUser.value.id}`, editingUser.value)
-    const idx = users.value.findIndex(u => u.id === editingUser.value.id)
-    if (idx > -1) users.value[idx] = { ...editingUser.value }
-    const name = editingUser.value.name
+    // Only changed fields; balance and role go in separate requests (server rule).
+    for (const payload of userEditRequests(editingUserOriginal, edited)) {
+      if(accountRole(edited)==='demo'&&Object.hasOwn(payload,'total_points')) {payload.demo_total_points=payload.total_points;delete payload.total_points}
+      const res = await api.put(`/admin/users/${edited.id}`, payload)
+      if (idx > -1) users.value[idx] = { ...users.value[idx], ...payload, ...(res.data?.user || {}) }
+    }
     editingUser.value = null
-    showToast(t('adminUi.userSaved', { name }))
-  } catch { showToast(t('adminUi.userSaveFailed'), 'error') }
+    showToast(t('adminUi.userSaved', { name: edited.name }))
+  } catch (error) {
+    showToast(error.response?.data?.message || t('adminUi.userSaveFailed'), 'error')
+  }
 }
 
 // Suspend / reactivate (A08). Suspending signs the user out everywhere.
@@ -3241,6 +3274,13 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.account-actions {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;}
+.sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+.scope-switch .scope-btn {min-height:44px;min-width:44px;}
+.scope-switch {gap:8px;flex-wrap:wrap;}
+.scope-btn:focus-visible {outline:2px solid #15803d;outline-offset:2px;}
+.account-actions button,.user-actions button {min-height:44px;}
+.role-badge {display:inline-flex;align-items:center;gap:8px;}
 .reward-malay-hint { margin: -4px 0 14px; }
 .reward-translations { margin: 0 0 16px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
 .reward-translations summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
@@ -3397,9 +3437,9 @@ onUnmounted(() => {
   z-index: 50;
 }
 .demo-chip { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; font-size: 10px; font-weight: 700; line-height: 1.5; vertical-align: middle; }
-.scope-switch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); }
+.scope-switch { display: inline-flex; align-items: center; gap: 8px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); }
 .scope-label { font-size: 11px; color: var(--text-muted); padding: 0 6px; }
-.scope-btn { border: 0; background: transparent; color: var(--text-secondary); font-size: 12px; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+.scope-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; border: 0; background: transparent; color: var(--text-secondary); font-size: 12px; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
 .scope-btn.active { background: var(--accent-blue); color: #fff; }
 .form-group .check-row { display: flex; align-items: center; gap: 8px; cursor: pointer; margin-bottom: 0; font-size: 14px; color: var(--text-primary); }
 .form-group .check-row input { width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; flex-shrink: 0; cursor: pointer; }
@@ -3805,8 +3845,11 @@ onUnmounted(() => {
 .status-inactive   { background: rgba(107, 114, 128, 0.15); color: var(--text-muted); }
 .status-maintenance{ background: rgba(245, 158, 11, 0.15); color: var(--accent-yellow); }
 .status-expired    { background: rgba(107, 114, 128, 0.15); color: var(--text-muted); }
-.role-badge { padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+.role-badge { padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
 .role-admin { background: rgba(168, 85, 247, 0.15); color: var(--accent-purple); }
+.role-demo { background:#dcfce7; color:#14532d; border:1px solid #15803d; }
+[data-theme="dark"] .role-demo { background:#14532d; color:#dcfce7; border-color:#4ade80; }
+.demo-voucher-action { min-height:44px; min-width:44px; display:block; margin:8px 0 0; white-space:normal; overflow-wrap:anywhere; max-width:100%; }
 .role-user  { background: rgba(78, 110, 242, 0.15); color: var(--accent-blue); }
 
 /* ── Buttons ── */
@@ -3818,7 +3861,7 @@ onUnmounted(() => {
 }
 .user-actions { display: flex; align-items: center; gap: 8px; }
 .user-actions .action-btn {
-  min-height: 36px; margin-right: 0;
+  min-height: 44px; min-width:44px; margin-right: 0;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
 }
 .user-action-icon { width: 14px; height: 14px; flex-shrink: 0; }
@@ -4291,7 +4334,7 @@ onUnmounted(() => {
   .review-view-tabs, .history-filters { width: 100%; }
   .review-view-btn { flex: 1; }
   .user-actions     { flex-direction: column; align-items: stretch; gap: 8px; }
-  .user-actions .action-btn { min-width: 82px; min-height: 40px; padding: 8px 12px; }
+  .user-actions .action-btn { min-width: 82px; min-height: 44px; padding: 8px 12px; }
   .modal-overlay {
     padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
   }

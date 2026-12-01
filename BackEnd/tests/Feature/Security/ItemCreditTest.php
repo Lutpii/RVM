@@ -21,6 +21,7 @@ use Tests\TestCase;
 
 class ItemCreditTest extends TestCase
 {
+    use \Tests\Feature\Concerns\DrivesDemoKiosk;
     use DatabaseMigrations, EmulatesTidbSnapshot;
 
     private User $user;
@@ -204,7 +205,7 @@ class ItemCreditTest extends TestCase
         $this->session->forceFill(['is_demo' => true])->save();
         // Persisted session flag is authoritative even after a machine flag edit.
         $item = $this->item(['is_mock' => true]);
-        $this->withHeader('X-Machine-Key', '');
+        $this->onDemoKiosk($this->session);
         $first = $this->complete($item)->assertOk()->assertJsonPath('credited_points', 0)
             ->assertJsonPath('simulated_points', 5)->assertJsonPath('points_earned', 0)
             ->assertJsonPath('total_points', 50)->assertJsonPath('limit_reached', false);
@@ -410,6 +411,7 @@ class ItemCreditTest extends TestCase
         $res = $this->complete($this->item())->assertOk()->assertJsonPath('code', 'session_limit_reached');
         $this->assertNotSame('messages.session_limit_reached', $res->json('message'));
         $this->session->forceFill(['is_demo' => true])->save();
+        $this->onDemoKiosk($this->session);
         $res = $this->complete($this->item())->assertOk()->assertJsonPath('simulated_points', 5);
         $this->assertSame(trans('messages.item_simulated', [], $locale), $res->json('message'));
         $this->assertNotSame('messages.item_simulated', $res->json('message'));

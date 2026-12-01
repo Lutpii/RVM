@@ -8,6 +8,17 @@ const KIOSK_STATE_STORAGE_KEY = 'rvm_kiosk_state'
 
 const HARDWARE_PROFILE_STORAGE_KEY = 'rvm_hardware_profile'
 
+// Project server snapshots into the session's display currency. Keep the
+// explicit currency and DEMO fields for receipts, persistence and wallet writes.
+function displaySession(value) {
+  if (value?.credit_currency !== 'demo') return value
+  return { ...value, start_points: value.demo_start_points ?? 0,
+    current_points: value.current_demo_points ?? value.demo_end_points ?? value.demo_start_points ?? 0,
+    end_points: value.demo_end_points ?? null, points_earned: value.demo_points_earned ?? 0,
+    ...(value.transactions ? { transactions: value.transactions.map(row => ({ ...row,
+      points_earned: row.demo_points_earned ?? 0 })) } : {}) }
+}
+
 function readStoredProfile() {
   try {
     const profile = localStorage.getItem(HARDWARE_PROFILE_STORAGE_KEY)
@@ -91,7 +102,7 @@ export const useRvmStore = defineStore('rvm', () => {
     const saved = readKioskState()
     if (!saved?.session || saved.machineCode !== machineCode) return false
 
-    session.value            = saved.session
+    session.value            = displaySession(saved.session)
     machine.value            = saved.machine || saved.session.machine || null
     currentStep.value        = saved.currentStep || 'bin_check'
     selectedMaterial.value   = saved.selectedMaterial || null
@@ -117,7 +128,7 @@ export const useRvmStore = defineStore('rvm', () => {
 
   function setStep(step) { currentStep.value = step }
   function setMachine(d) { machine.value = d }
-  function setSession(d) { session.value = d }
+  function setSession(d) { session.value = displaySession(d) }
   function setSelectedMaterial(m) { selectedMaterial.value = m }
 
   async function startGuestSession(machineCode, machineData = null) {
@@ -167,7 +178,7 @@ export const useRvmStore = defineStore('rvm', () => {
   async function startSession(machineId, qrToken) {
     const res = await api.post('/sessions/start', { machine_id: machineId, qr_token: qrToken })
     if (res.data.success) {
-      session.value = res.data.session
+      session.value = displaySession(res.data.session)
       setStep('bin_check')
     }
     return res.data
@@ -196,16 +207,16 @@ export const useRvmStore = defineStore('rvm', () => {
     if (!session.value?.session_code) return
     const res = await api.post(`/sessions/${session.value.session_code}/end`)
     if (res.data.success) {
-      session.value = res.data.session
+      session.value = displaySession(res.data.session)
       setStep('summary')
     }
-    return res.data
+    return { ...res.data, session: displaySession(res.data.session) }
   }
 
   async function getSummary() {
     if (!session.value?.session_code) return
     const res = await api.get(`/sessions/${session.value.session_code}/summary`)
-    return res.data
+    return { ...res.data, summary: displaySession(res.data.summary) }
   }
 
   async function processStep(stepName, payload = {}) {
@@ -244,7 +255,10 @@ export const useRvmStore = defineStore('rvm', () => {
     } else if (['complete', 'reject'].includes(stepName)) {
       currentTransaction.value = res.data
       const outcome = recordReceipt(res.data)
-      if (outcome.totalPoints !== null) session.value.current_points = outcome.totalPoints
+      if (outcome.totalPoints !== null) {
+        session.value.current_points = outcome.totalPoints
+        if (res.data.credit_currency === 'demo') session.value.current_demo_points = outcome.totalPoints
+      }
     }
     return res.data
   }

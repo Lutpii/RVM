@@ -15,6 +15,7 @@ use Tests\TestCase;
 class AccountSummaryTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Feature\CashOut\MakesRedemptions;
 
     private function makeUser(string $email = 'a@test.local'): User
     {
@@ -50,8 +51,8 @@ class AccountSummaryTest extends TestCase
         $old->forceFill(['created_at' => now()->subMonthNoOverflow()->startOfMonth()])->save();
 
         $item = RewardItem::create(['name' => 'Coffee', 'points_cost' => 10, 'is_active' => true]);
-        RewardRedemption::create(['user_id' => $u->id, 'reward_item_id' => $item->id, 'reward_name' => 'Coffee', 'points_spent' => 10, 'voucher_code' => 'OPEN1']);
-        RewardRedemption::create(['user_id' => $u->id, 'reward_item_id' => $item->id, 'reward_name' => 'Coffee', 'points_spent' => 10, 'voucher_code' => 'USED1', 'used_at' => now()]);
+        $this->realRedemption(['user_id' => $u->id, 'reward_item_id' => $item->id, 'reward_name' => 'Coffee', 'points_spent' => 10, 'voucher_code' => 'OPEN1']);
+        $this->realRedemption(['user_id' => $u->id, 'reward_item_id' => $item->id, 'reward_name' => 'Coffee', 'points_spent' => 10, 'voucher_code' => 'USED1', 'used_at' => now()]);
 
         Sanctum::actingAs($u, ['*']);
         $this->getJson('/api/user/account-summary')

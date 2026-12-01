@@ -1,10 +1,11 @@
+import {cashOutCurrency} from './simulated'
 const settledLive = item => item.provenance === 'live' && ['paid', 'rejected', 'failed'].includes(item.status)
-const storageKey = userId => `rvm_cashout_seen_${userId}`
+const storageKey = (userId, currency) => `rvm_cashout_seen_${userId}:${currency}`
 
 // Resolve localStorage inside the try: even reading the property can throw.
-export function loadSeen(userId, storage) {
+export function loadSeen(userId, storage, currency = 'real') {
   try {
-    const seen = JSON.parse((storage ?? globalThis.localStorage).getItem(storageKey(userId)))
+    const seen = JSON.parse((storage ?? globalThis.localStorage).getItem(storageKey(userId,currency)))
     return seen && typeof seen === 'object' && !Array.isArray(seen) ? seen : {}
   } catch {
     return {}
@@ -24,8 +25,10 @@ export function dismissResult(userId, items, result, storage) {
 export function markSeen(userId, items, storage) {
   try {
     storage ??= globalThis.localStorage
-    const seen = loadSeen(userId, storage)
-    for (const item of items.filter(settledLive)) seen[item.id] = item.status
-    storage.setItem(storageKey(userId), JSON.stringify(seen))
-  } catch { /* Device storage is optional; never break cash-out. */ }
+    for (const currency of ['real','demo']) {
+      const seen = loadSeen(userId, storage, currency)
+      for (const item of items.filter(item => settledLive(item) && cashOutCurrency(item) === currency)) seen[item.id] = item.status
+      storage.setItem(storageKey(userId,currency), JSON.stringify(seen))
+    }
+  } catch { /* Device storage is optional. */ }
 }

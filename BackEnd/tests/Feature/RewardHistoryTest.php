@@ -3,15 +3,15 @@
 namespace Tests\Feature;
 
 use App\Models\RewardItem;
-use App\Models\RewardRedemption;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
+use Tests\Feature\CashOut\MakesRedemptions;
 
 class RewardHistoryTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, MakesRedemptions;
 
     public function test_history_returns_only_the_authenticated_users_own_redemptions(): void
     {
@@ -25,8 +25,8 @@ class RewardHistoryTest extends TestCase
         ]);
         $item = RewardItem::create(['name' => 'Item', 'points_cost' => 10, 'is_active' => true]);
 
-        RewardRedemption::create(['user_id' => $me->id, 'reward_item_id' => $item->id, 'reward_name' => 'Item', 'points_spent' => 10]);
-        RewardRedemption::create(['user_id' => $someoneElse->id, 'reward_item_id' => $item->id, 'reward_name' => 'Item', 'points_spent' => 10]);
+        $this->realRedemption(['user_id' => $me->id, 'reward_item_id' => $item->id, 'reward_name' => 'Item', 'points_spent' => 10]);
+        $this->realRedemption(['user_id' => $someoneElse->id, 'reward_item_id' => $item->id, 'reward_name' => 'Item', 'points_spent' => 10]);
 
         Sanctum::actingAs($me, ['*']);
         $res = $this->getJson('/api/user/reward-redemptions')->assertOk();

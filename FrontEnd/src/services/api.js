@@ -21,12 +21,15 @@ export const hasMachineKey = MACHINE_KEY !== ''
 // Registered by auth store so the interceptor can clear Pinia state on 401
 let _clearAuthFn = null
 export function registerClearAuth(fn) { _clearAuthFn = fn }
+let _passwordRequiredFn = null
+export function registerPasswordRequired(fn) { _passwordRequiredFn = fn }
 
 // Sends the user's chosen UI language on every request so the backend can
 // localize response messages (login/OTP/session errors, step messages,
 // etc.) — read fresh per-request rather than cached, since the user can
 // switch language mid-session via UserSettingsView without a page reload.
 api.interceptors.request.use((config) => {
+  config.identityGeneration = identityGuard.current()
   config.headers['X-App-Locale'] = localStorage.getItem('rvm_lang') || 'en'
   // Security #10: never send the kiosk grant and this browser's own login together.
   oneIdentityHeaders(config.headers, _kioskMode)
@@ -75,8 +78,14 @@ export function setKioskToken(token) {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    // Responses belong to the identity that sent the request, even after login/logout.
+    if (error.config && !identityGuard.isCurrent(error.config.identityGeneration)) return Promise.reject(error)
     // A suspended account (A08) is signed out the same way as an expired one,
     // but lands on the login page with an explanation.
+    if (error.response?.status === 423 && error.response?.data?.code === 'password_change_required' && !_kioskMode && identityGuard.isCurrent(error.config?.identityGeneration)) {
+      _passwordRequiredFn?.()
+      window.location.hash = '/account?view=password'
+    }
     const suspended = error.response?.status === 403 && error.response?.data?.account_suspended === true
     if ((error.response?.status === 401 || suspended) && !_kioskMode) {
       if (_clearAuthFn) {

@@ -2,7 +2,12 @@
   <div class="acct-page">
 
     <!-- ══ MAIN: one scroll page (layout after the DANA "Me" page, RVM look) ══ -->
-    <template v-if="view === 'main'">
+    <section v-if="auth.mustChangePassword || view === 'password'" class="forced-password">
+      <p v-if="auth.mustChangePassword" role="status">{{ $t('demoRole.passwordRequired') }}</p>
+      <PasswordSettings :has-password="auth.user?.has_password === true" :forced="auth.mustChangePassword" @updated="passwordUpdated" />
+      <button v-if="auth.mustChangePassword" type="button" class="menu-row" @click="handleLogout">{{ $t('nav.logout') }}</button>
+    </section>
+    <template v-else-if="view === 'main'">
       <header class="acct-hero">
         <div class="hero-row">
           <button type="button" class="hero-avatar" :aria-label="$t('settings.changePicture')" @click="openAvatarSheet">
@@ -28,9 +33,9 @@
         <div class="sum-tiles" :class="{ 'sum-tiles-platform': platformMode }">
           <div class="sum-tile">
             <span class="sum-icon sum-icon-green"><PhCoins :size="22" aria-hidden="true" /></span>
-            <span class="sum-value">{{ num(summary.total_points) }}</span>
-            <span class="sum-label">{{ $t('settings.points') }}</span>
-            <span class="sum-sub sum-sub-green">≈ RM {{ pointsToMoney(summary.total_points) }}</span>
+            <span class="sum-value">{{ num(summary.display_points) }}</span>
+            <span class="sum-label">{{ $t(auth.isDemo ? 'demoRole.points' : 'settings.points') }}</span>
+            <span class="sum-sub sum-sub-green">≈ {{ auth.isDemo ? $t('demoRole.simulatedRm') : 'RM' }} {{ pointsToMoney(summary.display_points) }}</span>
           </div>
           <div v-if="!platformMode" class="sum-tile">
             <span class="sum-icon sum-icon-blue"><PhRecycle :size="22" aria-hidden="true" /></span>
@@ -41,6 +46,7 @@
             <span class="sum-icon sum-icon-teal"><PhLeaf :size="22" aria-hidden="true" /></span>
             <span class="sum-value carbon-value">{{ carbonText }}</span>
             <span class="sum-label">{{ $t('settings.carbonSaved') }}</span>
+            <span v-if="auth.isDemo" class="sum-sub">{{ $t('demoRole.estimatedImpact') }}</span>
             <CarbonSourcesNote v-if="platformMode" />
           </div>
         </div>
@@ -328,6 +334,7 @@ import { useAuthStore } from '@/store/auth'
 import api, { isKioskMode } from '@/services/api'
 import { resolveLegacyAccountView, CASH_OUT_HISTORY_LINK } from '@/utils/accountViews'
 import { latestUnseenResult, loadSeen } from '@/utils/cashOutNotice'
+import { cashOutCurrency } from '@/utils/simulated'
 import CashOutRecipients from '@/components/cashout/CashOutRecipients.vue'
 import PasswordSettings from '@/components/PasswordSettings.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -356,7 +363,7 @@ watch(() => route.query.view, value => {
   const target = resolveLegacyAccountView(value)
   if (target) router.replace(target)
 }, { immediate: true })
-const SUB_VIEWS = ['profile', 'info', 'recipients', 'help']
+const SUB_VIEWS = ['profile', 'password', 'info', 'recipients', 'help']
 const view = computed(() => (SUB_VIEWS.includes(route.query.view) ? route.query.view : 'main'))
 const subTitle = computed(() => ({
   profile: t('settings.editProfile'),
@@ -376,7 +383,7 @@ function goBack() {
 
 // ── Summary card ──────────────────────────────────────────────────────────────
 const summary = ref({
-  total_points: auth.user?.total_points ?? 0,
+  display_points: auth.displayBalance ?? 0,
   items_recycled: 0,
   carbon_saved_kg: auth.user?.total_carbon_saved ?? 0,
   earned_this_month: 0,
@@ -488,7 +495,8 @@ async function saveProfile() {
 // ── Password ──────────────────────────────────────────────────────────────────
 const conversionRate    = ref({ points: 100, rm: 0.10 })
 const redemptionHistory = ref([])
-const hasUnseenCashOut = computed(() => !!latestUnseenResult(redemptionHistory.value, loadSeen(auth.user?.id)))
+const hasUnseenCashOut = computed(() => !!latestUnseenResult(redemptionHistory.value.filter(row =>
+  loadSeen(auth.user?.id, undefined, cashOutCurrency(row))[row.id] !== row.status), {}))
 
 // Header summary "≈ RM" only; the cash-out form reads its own config.
 function pointsToMoney(pts) {
@@ -581,10 +589,20 @@ function formatDate(ts) {
   return new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
+async function passwordUpdated() {
+  auth.passwordChanged()
+  await auth.fetchMe()
+  if (auth.mustChangePassword) return
+  showToast(t('demoRole.passwordChanged'))
+  router.replace('/dashboard')
+}
+
 onMounted(async () => {
+  if (auth.mustChangePassword || view.value === 'password') return
   // Fresh user data from the DB first (created_at, role, avatar_icon...).
   await auth.fetchMe()
-  summary.value.total_points = auth.user?.total_points ?? summary.value.total_points
+  if (auth.mustChangePassword || view.value === 'password') return
+  summary.value.display_points = auth.displayBalance ?? summary.value.display_points
 
   try {
     const res = await api.get('/user/reward-rate')
@@ -602,6 +620,8 @@ onMounted(async () => {
 /* Corner radius follows the DANA reference: 10px cards and buttons, pills
    and avatars fully round. */
 .acct-page { background: var(--bg-primary); min-height: 100%; }
+.forced-password { max-width:640px; margin:0 auto; padding:16px; }
+.forced-password > p { font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
 
 /* ── Header ── */
 .acct-hero { background: var(--grad-header); padding: 24px 20px 40px; color: #fff; }

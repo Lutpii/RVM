@@ -1,6 +1,6 @@
-// Admin data switch: which rows the admin panel shows (all / real only / demo only).
+// Admin data switch: which rows the admin panel shows (real / demo / needs review).
 // Remembered for the browser session so a refresh keeps the choice.
-export const DATA_SCOPES = ['all', 'real', 'demo']
+export const DATA_SCOPES = ['real', 'demo', 'quarantine']
 export const DATA_SCOPE_KEY = 'rvm_admin_data_scope'
 
 function defaultStorage() {
@@ -10,9 +10,9 @@ function defaultStorage() {
 export function readDataScope(storage = defaultStorage()) {
   try {
     const value = storage?.getItem(DATA_SCOPE_KEY)
-    return DATA_SCOPES.includes(value) ? value : 'all'
+    return DATA_SCOPES.includes(value) ? value : 'real'
   } catch {
-    return 'all'
+    return 'real'
   }
 }
 

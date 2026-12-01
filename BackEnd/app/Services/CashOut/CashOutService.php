@@ -8,6 +8,11 @@ use App\Models\CashOutAction;
 use App\Models\RewardRedemption;
 use App\Models\User;
 use App\Models\UserPayoutAccount;
+use App\Services\DemoWallet;
+use App\Services\DemoWalletException;
+use App\Support\DemoRoleFlag;
+use App\Support\RecordClass;
+use App\Support\ReportingScope;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -18,7 +23,8 @@ use InvalidArgumentException;
 
 class CashOutService
 {
-    // All entries are manual-only. Flagged processing requests can only use resolve (X19).
+    // Manual real payments and simulated completions share the state machine.
+    // Flagged processing requests can only use resolve (X19).
     private const ADMIN_TRANSITIONS = [
         'claim' => ['pending', false],
         'release' => ['processing', false],
@@ -38,8 +44,12 @@ class CashOutService
     public function create(User $user, array $input): RewardRedemption
     {
         return DB::transaction(function () use ($user, $input) {
-            // This must be the first query: create/refund/deletion share the same lock order.
+            \App\Support\OpsPause::assertOpen();
+            // Owner locks follow the operations admission barrier.
             $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if (!$lockedUser->canEarnOrSpend()) {
+                throw new CashOutException('invalid_request', 403, messageKey: 'messages.invalid_request');
+            }
             // EnsureAccountActive ran before the lock wait; a suspension committed meanwhile must still win.
             if ($lockedUser->account_status === 'suspended') {
                 throw new CashOutException('account_suspended', 403, messageKey: 'messages.account_suspended');
@@ -48,11 +58,16 @@ class CashOutService
             $existing = RewardRedemption::where('user_id', $lockedUser->id)->where('operation_id', $operationId)
                 ->lockForUpdate()->first();
             if ($existing) {
-                if (!$this->matchesExisting($existing, $input)) {
+                if (RecordClass::ofRedemption($existing) !== $this->currency($lockedUser) || !$this->matchesExisting($existing, $input)) {
                     throw new CashOutException('operation_conflict', 409);
                 }
 
                 return $existing->setRelation('user', $lockedUser);
+            }
+
+            $simulated = $lockedUser->isDemo();
+            if ($simulated && !DemoRoleFlag::allows($lockedUser)) {
+                throw new CashOutException('demo_role_disabled', 403, messageKey: 'messages.demo_role_disabled');
             }
 
             // C50/X59: current read of the settings row (lock order: user, then settings; admin saves
@@ -73,7 +88,7 @@ class CashOutService
             if ($points % $settings['points_per_unit'] !== 0) {
                 throw new CashOutException('not_multiple', messageParams: ['n' => $settings['points_per_unit']]);
             }
-            if ($lockedUser->total_points < $points) {
+            if (($simulated ? $lockedUser->demo_total_points : $lockedUser->total_points) < $points) {
                 throw new CashOutException('insufficient_points');
             }
             if ($this->active($lockedUser, lock: true)) {
@@ -93,23 +108,34 @@ class CashOutService
             }
             $save = (bool) ($input['save'] ?? true);
 
-            $lockedUser->decrement('total_points', $points);
+            if (!$simulated) $lockedUser->decrement('total_points', $points);
             $rm = intdiv($amountSen, 100) . '.' . str_pad((string) ($amountSen % 100), 2, '0', STR_PAD_LEFT);
-            $redemption = RewardRedemption::create([
+            $redemption = new RewardRedemption([
                 'user_id' => $lockedUser->id, 'reward_name' => 'Cash Redemption', 'points_spent' => $points,
                 'cash_amount_rm' => $rm, 'amount_sen' => $amountSen, 'payout_status' => 'pending',
-                'payout_method' => 'manual', 'provenance' => 'live', 'destination_type' => $destination->type,
+                'payout_method' => $simulated ? 'simulated' : 'manual', 'provenance' => 'live', 'destination_type' => $destination->type,
                 'ewallet_provider' => $destination->provider, 'bank_code' => $destination->bankCode,
                 'ewallet_account' => $destination->account, 'source_payout_account_id' => $sourceId,
                 'operation_id' => $operationId, 'create_payload_hash' => $this->payloadHash($points, $destination),
                 'rate_snapshot' => ['points_per_unit' => $settings['points_per_unit'], 'rm_per_unit' => $settings['rm_per_unit'], 'version' => $settings['version']],
                 'user_name_snapshot' => $lockedUser->name, 'user_email_snapshot' => $lockedUser->email,
             ]);
-            PointsHistory::create([
-                'user_id' => $lockedUser->id, 'points_change' => -$points,
-                'balance_after' => $lockedUser->total_points, 'type' => 'redeemed',
-                'description' => __('messages.cash_out_received') . ' RM ' . $rm . ' (' . $destination->provider . ')',
-            ]);
+            $redemption->forceFill(['is_demo' => $simulated])->save();
+            if ($simulated) {
+                try {
+                    app(DemoWallet::class)->debit($lockedUser, $points, 'cashout:' . $operationId, 'cashout', $redemption->id);
+                } catch (DemoWalletException $e) {
+                    if ($e->errorCode === 'event_key_conflict') throw new CashOutException('operation_conflict', 409);
+                    throw $e;
+                }
+                $lockedUser->refresh();
+            } else {
+                PointsHistory::create([
+                    'user_id' => $lockedUser->id, 'points_change' => -$points,
+                    'balance_after' => $lockedUser->total_points, 'type' => 'redeemed',
+                    'description' => __('messages.cash_out_received') . ' RM ' . $rm . ' (' . $destination->provider . ')',
+                ]);
+            }
             $this->rememberDestination($lockedUser, $destination, $save);
             $this->notifier->queueFor($redemption, 'created');
             $this->deliverAfterResponse($redemption->id);
@@ -124,17 +150,19 @@ class CashOutService
         $active = $this->active($user);
 
         return [
-            'open' => $this->settings->isOpen(),
+            'open' => $this->settings->isOpen() && (!$user->isDemo() || DemoRoleFlag::allows($user)),
+            'simulated' => $user->isDemo(),
             'settings' => array_intersect_key($settings, array_flip(['points_per_unit', 'rm_per_unit', 'min_points', 'daily_max_sen', 'version'])),
             'remaining_today_sen' => $this->remainingToday($user, $settings['daily_max_sen']),
-            'active' => $active ? ['id' => $active->id, 'status' => $active->payout_status] : null,
+            'active' => $active ? ['id' => $active->id, 'status' => $active->payout_status, 'simulated' => RecordClass::simulatable($active)] : null,
             'ewallets' => config('payout.ewallets'), 'banks' => config('payout.banks'),
         ];
     }
 
     public function payoutAccounts(User $user): Collection
     {
-        return UserPayoutAccount::where('user_id', $user->id)->orderByDesc('last_used_at')->orderByDesc('id')->get();
+        return ReportingScope::applyClass(UserPayoutAccount::where('user_id', $user->id), 'user_payout_accounts', $this->currency($user))
+            ->orderByDesc('last_used_at')->orderByDesc('id')->get();
     }
 
     public function savePayoutAccount(User $user, array $input): UserPayoutAccount
@@ -149,25 +177,31 @@ class CashOutService
             $identity = ['user_id' => $locked->id, 'destination_type' => $destination->type,
                 'provider' => $destination->bankCode ?? $destination->provider, 'account' => $destination->account];
             $existing = UserPayoutAccount::where($identity)->lockForUpdate()->first();
-            if ($existing) return $existing;
-            if (UserPayoutAccount::where('user_id', $locked->id)->lockForUpdate()->pluck('id')->count() >= 5) {
+            if ($existing) {
+                if (RecordClass::ofPayoutAccount($existing) !== $this->currency($locked)) throw new CashOutException('invalid_destination');
+                return $existing;
+            }
+            if ($this->recipientQuery($locked)->lockForUpdate()->pluck('id')->count() >= 5) {
                 throw new CashOutException('saved_account_limit');
             }
-            return UserPayoutAccount::create(array_merge($identity, ['bank_code' => $destination->bankCode, 'last_used_at' => now()]));
+            $account = new UserPayoutAccount(array_merge($identity, ['bank_code' => $destination->bankCode, 'last_used_at' => now()]));
+            $account->forceFill(['is_demo' => $locked->isDemo()])->save();
+            return $account;
         });
     }
 
     public function deletePayoutAccount(User $user, int $id): void
     {
         DB::transaction(function () use ($user, $id) {
-            User::whereKey($user->id)->lockForUpdate()->firstOrFail();
-            UserPayoutAccount::where('user_id', $user->id)->whereKey($id)->lockForUpdate()->firstOrFail()->delete();
+            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $this->recipientQuery($locked)->whereKey($id)->lockForUpdate()->firstOrFail()->delete();
         });
     }
 
     public function history(User $user): Collection
     {
-        return RewardRedemption::cashOut()->where('user_id', $user->id)->orderByDesc('created_at')->orderByDesc('id')->get();
+        return ReportingScope::applyClass(RewardRedemption::cashOut()->where('user_id', $user->id), 'reward_redemptions', $this->currency($user))
+            ->orderByDesc('created_at')->orderByDesc('id')->get();
     }
 
     public function claim(RewardRedemption $r, User $admin, string $actionId): array
@@ -215,7 +249,8 @@ class CashOutService
             $ids = array_values(array_unique(array_filter([$user->id, $actor?->id])));
             $users = User::whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $locked = $users->get($user->id) ?? throw (new \Illuminate\Database\Eloquent\ModelNotFoundException())->setModel(User::class, [$user->id]);
-            if ($this->active($locked, lock: true)) {
+            // Deletion must retain obligations in either currency (including legacy unresolved rows).
+            if (RewardRedemption::cashOut()->where('user_id', $locked->id)->whereIn('payout_status', ['pending', 'processing'])->lockForUpdate()->first()) {
                 throw new CashOutException('active_exists', messageKey: 'messages.cash_out_delete_active');
             }
             $this->assertNoHeldClaims($locked);
@@ -241,7 +276,7 @@ class CashOutService
 
     private function adminAction(RewardRedemption $original, User $admin, string $actionId, string $action, array $payload): array
     {
-        abort_unless($admin->role === 'admin', 403);
+        abort_unless($admin->isAdminRole(), 403);
         $hash = hash('sha256', json_encode([$original->id, $admin->id, $action, $payload], JSON_THROW_ON_ERROR));
         try {
             return DB::transaction(function () use ($original, $admin, $actionId, $action, $payload, $hash) {
@@ -251,9 +286,13 @@ class CashOutService
                 $ids = array_values(array_unique(array_filter([$original->user_id, $admin->id])));
                 $users = User::whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
                 $actor = $users->get($admin->id);
-                abort_unless($actor && $actor->role === 'admin' && $actor->account_status !== 'suspended', 403);
+                abort_unless($actor && $actor->isAdminRole() && $actor->account_status !== 'suspended', 403);
                 $owner = $original->user_id === null ? null : $users->get($original->user_id);
                 $r = RewardRedemption::cashOut()->whereKey($original->id)->lockForUpdate()->firstOrFail();
+                $simulated = $r->payout_method === 'simulated' && RecordClass::simulatable($r);
+                if (!$simulated && !($r->payout_method === 'manual' && RecordClass::payable($r))) {
+                    throw new CashOutException('not_payable', 409);
+                }
                 $previous = CashOutAction::where('action_id', $actionId)->lockForUpdate()->first();
                 if ($previous) {
                     if (!hash_equals($previous->payload_hash, $hash)) {
@@ -265,7 +304,7 @@ class CashOutService
                 Validator::make(['action_id' => $actionId], ['action_id' => 'required|uuid'])->validate();
                 if ($action !== 'resend') {
                     [$from, $flag] = self::ADMIN_TRANSITIONS[$action];
-                    if ($r->payout_method !== 'manual' || $r->payout_status !== $from || $r->needs_reconciliation !== $flag) {
+                    if ($r->payout_status !== $from || $r->needs_reconciliation !== $flag) {
                         $this->invalidState($r);
                     }
                 }
@@ -289,26 +328,32 @@ class CashOutService
                     $r->fill(['payout_status' => 'pending', 'claimed_by' => null, 'claimed_at' => null,
                         'claim_token' => null, 'needs_reconciliation' => false, 'reconciliation_note' => null]);
                 } elseif ($action === 'paid' || ($action === 'resolve' && $payload['resolution'] === 'paid')) {
-                    Validator::make($payload, ['reference' => 'required|string|max:255'])->validate();
-                    $r->fill(['payout_status' => 'paid', 'payout_reference' => $payload['reference'], 'paid_at' => now(),
+                    if (!$simulated) Validator::make($payload, ['reference' => 'required|string|max:255'])->validate();
+                    $r->fill(['payout_status' => 'paid', 'payout_reference' => $simulated ? 'SIM-' . $r->id : $payload['reference'], 'paid_at' => now(),
                         'paid_by' => $admin->id, 'needs_reconciliation' => false]);
                     $event = 'paid';
                 } elseif ($action === 'reject') {
                     Validator::make($payload, ['reason_code' => 'required|in:not_registered,name_mismatch,other',
                         'reason_text' => 'nullable|required_if:reason_code,other|string|max:255'])->validate();
-                    if (!$owner || (int) $r->user_id !== $owner->id || $r->refunded_at || $r->refund_points_history_id) {
+                    if (!$owner || (int) $r->user_id !== $owner->id || $r->refunded_at || $r->refund_points_history_id || $r->demo_refund_history_id) {
                         $this->invalidState($r);
                     }
-                    $owner->increment('total_points', $r->points_spent);
-                    $history = PointsHistory::create(['user_id' => $owner->id, 'type' => 'refund',
-                        'points_change' => $r->points_spent, 'balance_after' => $owner->total_points,
-                        'description' => __('messages.cash_out_refund', ['points' => $r->points_spent])]);
+                    if ($simulated) {
+                        $history = app(DemoWallet::class)->refund($owner, (int) $r->points_spent, 'cashout-refund:' . $r->id, 'cashout', $r->id);
+                        $r->forceFill(['demo_refund_history_id' => $history->id]);
+                    } else {
+                        $owner->increment('total_points', $r->points_spent);
+                        $history = PointsHistory::create(['user_id' => $owner->id, 'type' => 'refund',
+                            'points_change' => $r->points_spent, 'balance_after' => $owner->total_points,
+                            'description' => __('messages.cash_out_refund', ['points' => $r->points_spent])]);
+                        $r->fill(['refund_points_history_id' => $history->id]);
+                    }
                     $r->fill(['payout_status' => 'rejected', 'reject_reason' => $payload['reason_code'] === 'other' ? $payload['reason_text'] : $payload['reason_code'],
-                        'refunded_at' => now(), 'refund_points_history_id' => $history->id]);
+                        'refunded_at' => now()]);
                     $event = 'rejected';
                 }
                 if ($action !== 'resend') $r->save();
-                $result = ['id' => $r->id, 'status' => $r->payout_status,
+                $result = ['id' => $r->id, 'simulated' => $simulated, 'status' => $r->payout_status,
                     'claim_token' => $r->payout_status === 'processing' && (int) $r->claimed_by === $admin->id ? $r->claim_token : null,
                     'needs_reconciliation' => $r->needs_reconciliation, 'payout_reference' => $r->payout_reference,
                     'reject_reason' => $r->reject_reason, 'paid_at' => $r->paid_at?->toIso8601String(),
@@ -345,9 +390,10 @@ class CashOutService
         throw new CashOutException('invalid_state', 409, ['current_status' => $r->payout_status]);
     }
 
-    public function adminQueue(string $status, int $perPage = 20): LengthAwarePaginator
+    public function adminQueue(string $status, int $perPage = 20, string $scope = 'real'): LengthAwarePaginator
     {
         $query = RewardRedemption::cashOut()->where('provenance', 'live')->with(['user:id,name', 'claimedBy:id,name', 'notifications']);
+        ReportingScope::applyClass($query, 'reward_redemptions', $scope);
         match ($status) {
             'awaiting' => $query->where('payout_status', 'pending'),
             'in_transfer' => $query->where('payout_status', 'processing')->where('needs_reconciliation', false),
@@ -359,9 +405,10 @@ class CashOutService
         return $query->paginate($perPage);
     }
 
-    public function adminSummary(): array
+    public function adminSummary(string $scope = 'real'): array
     {
         $live = RewardRedemption::cashOut()->where('provenance', 'live');
+        ReportingScope::applyClass($live, 'reward_redemptions', $scope);
         $waiting = (clone $live)->where('payout_status', 'pending');
         $month = now('Asia/Kuala_Lumpur')->startOfMonth();
         $paid = (clone $live)->where('payout_status', 'paid')->where('paid_at', '>=', $month)->where('paid_at', '<', $month->copy()->addMonth());
@@ -384,7 +431,7 @@ class CashOutService
     // start (before the user-lock wait), so invariants must use current (locking) reads.
     private function active(User $user, bool $lock = false): ?RewardRedemption
     {
-        $query = RewardRedemption::cashOut()->where('user_id', $user->id)->whereIn('payout_status', ['pending', 'processing']);
+        $query = $this->admissionQuery($user)->whereIn('payout_status', ['pending', 'processing']);
 
         return ($lock ? $query->lockForUpdate() : $query)->first();
     }
@@ -392,13 +439,22 @@ class CashOutService
     private function remainingToday(User $user, int $dailyMaxSen, bool $lock = false): int
     {
         $start = now('Asia/Kuala_Lumpur')->startOfDay();
-        $query = RewardRedemption::cashOut()->where('user_id', $user->id)->where('provenance', 'live')
+        $query = $this->admissionQuery($user)->where('provenance', 'live')
             ->whereIn('payout_status', ['pending', 'processing', 'paid'])
             ->where('created_at', '>=', $start)->where('created_at', '<', $start->copy()->addDay());
         // Read the current rows first, then sum, so the total never comes from the stale snapshot.
         $total = ($lock ? $query->lockForUpdate() : $query)->pluck('amount_sen')->sum();
 
         return max(0, $dailyMaxSen - (int) $total);
+    }
+
+    private function admissionQuery(User $user): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = RewardRedemption::cashOut()->where('user_id', $user->id);
+        if ($user->isDemo()) return ReportingScope::redemptions($query, 'demo');
+
+        // Unknown and quarantined obligations still consume the real admission budget.
+        return $query->whereNot(fn ($q) => ReportingScope::redemptions($q, 'demo'));
     }
 
     private function matchesExisting(RewardRedemption $existing, array $input): bool
@@ -448,7 +504,7 @@ class CashOutService
         $sourceId = null;
         if (isset($input['payout_account_id'])) {
             $sourceId = $this->integer($input['payout_account_id']);
-            $saved = $sourceId === null ? null : UserPayoutAccount::where('user_id', $user->id)->whereKey($sourceId)->lockForUpdate()->first();
+            $saved = $sourceId === null ? null : $this->recipientQuery($user)->whereKey($sourceId)->lockForUpdate()->first();
             if (!$saved) {
                 throw new CashOutException('invalid_destination');
             }
@@ -476,9 +532,20 @@ class CashOutService
             'provider' => $destination->bankCode ?? $destination->provider, 'account' => $destination->account];
         $account = UserPayoutAccount::where($identity)->lockForUpdate()->first();
         if ($account) {
-            $account->update(['last_used_at' => now()]);
-        } elseif ($save && UserPayoutAccount::where('user_id', $user->id)->lockForUpdate()->pluck('id')->count() < 5) {
-            UserPayoutAccount::create(array_merge($identity, ['bank_code' => $destination->bankCode, 'last_used_at' => now()]));
+            if (RecordClass::ofPayoutAccount($account) === $this->currency($user)) $account->update(['last_used_at' => now()]);
+        } elseif ($save && $this->recipientQuery($user)->lockForUpdate()->pluck('id')->count() < 5) {
+            $account = new UserPayoutAccount(array_merge($identity, ['bank_code' => $destination->bankCode, 'last_used_at' => now()]));
+            $account->forceFill(['is_demo' => $user->isDemo()])->save();
         }
+    }
+
+    private function currency(User $user): string
+    {
+        return $user->isDemo() ? 'demo' : 'real';
+    }
+
+    private function recipientQuery(User $user): \Illuminate\Database\Eloquent\Builder
+    {
+        return ReportingScope::applyClass(UserPayoutAccount::where('user_id', $user->id), 'user_payout_accounts', $this->currency($user));
     }
 }

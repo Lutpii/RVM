@@ -62,6 +62,7 @@ class ActiveSessionTest extends TestCase
     public function test_returns_active_demo_session_with_items_and_carbon(): void
     {
         $u = $this->makeUser();
+        $u->forceFill(['account_role' => 'demo'])->save();
         $s = $this->makeSession($u, $this->makeMachine(true));
         $this->makeTx($s);
         $this->makeTx($s, ['material_selected' => 'reject', 'ai_detected_type' => 'glass',
@@ -103,11 +104,11 @@ class ActiveSessionTest extends TestCase
 
         $sessions = collect($this->getJson('/api/user/sessions')->assertOk()->json('sessions.data'))
             ->pluck('is_demo', 'id');
-        $this->assertTrue($sessions[$demo->id]);
+        $this->assertFalse($sessions->has($demo->id));
         $this->assertFalse($sessions[$real->id]);
 
         $rows = collect($this->getJson('/api/user/points-history')->assertOk()->json('history.data'));
-        $this->assertTrue($rows->firstWhere('session_id', $demo->id)['is_demo']);
+        $this->assertNull($rows->firstWhere('session_id', $demo->id));
         $this->assertFalse($rows->firstWhere('session_id', $real->id)['is_demo']);
         $this->assertFalse($rows->firstWhere('session_id', null)['is_demo']);
     }

@@ -3,9 +3,8 @@ import api from '@/services/api'
 // Fail closed: only a machine confirmed as is_demo === true counts.
 export async function isDemoMachine(machineCode) {
   try {
-    const res = await api.get('/machines')
-    const machine = (res.data.machines || []).find(m => m.machine_code === machineCode)
-    return machine?.is_demo === true
+    const { data: machine } = await api.get(`/kiosk/machines/${encodeURIComponent(machineCode)}`)
+    return machine?.machine_code === machineCode && machine.is_demo === true && machine.status === 'active'
   } catch {
     return false
   }

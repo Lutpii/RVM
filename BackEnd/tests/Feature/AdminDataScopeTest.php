@@ -56,8 +56,9 @@ class AdminDataScopeTest extends TestCase
         $this->assertCount(1, $demo->json('transactions.data'));
         $this->assertTrue($demo->json('transactions.data.0.is_demo'));
         $this->assertSame(1, $demo->json('summary.items'));
-        $this->assertCount(3, $this->getJson('/api/admin/transactions')->json('transactions.data'));
-        $this->assertCount(3, $this->getJson('/api/admin/transactions?data=foo')->json('transactions.data'));
+        $this->assertCount(2, $this->getJson('/api/admin/transactions')->json('transactions.data'));
+        $this->getJson('/api/admin/transactions?data=foo')->assertStatus(422);
+        $this->getJson('/api/admin/transactions?scope=all')->assertStatus(422);
         $this->assertCount(1, $this->getJson('/api/admin/sessions?data=demo')->json('sessions.data'));
     }
 
@@ -66,7 +67,7 @@ class AdminDataScopeTest extends TestCase
         $this->seedData();
         $this->assertSame(1, $this->getJson('/api/admin/stats?data=demo')->json('stats.total_transactions'));
         $this->assertSame(2, $this->getJson('/api/admin/stats?data=real')->json('stats.total_transactions'));
-        $this->assertSame(3, $this->getJson('/api/admin/stats')->json('stats.total_transactions'));
+        $this->assertSame(2, $this->getJson('/api/admin/stats')->json('stats.total_transactions'));
     }
 
     public function test_chart_data_scope(): void
@@ -84,7 +85,7 @@ class AdminDataScopeTest extends TestCase
     {
         $this->seedData();
         $r = $this->get('/api/admin/transactions/export?data=demo');
-        $this->assertStringContainsString('Data: Demo only', $this->excelFiltersLine($r));
+        $this->assertStringContainsString('Data: Simulated', $this->excelFiltersLine($r));
         $this->assertCount(2, $this->excelTable($r));
     }
 
@@ -102,7 +103,7 @@ class AdminDataScopeTest extends TestCase
         foreach ($all->toArray(null, false, false, false) as $row) {
             if (in_array('Demo', $row, true)) $count++;
         }
-        $this->assertSame(2, $count, 'summary row + the demo detail row');
+        $this->assertSame(0, $count, 'default report contains only real origin');
     }
 
     private function reportText(string $scope): string
@@ -118,13 +119,12 @@ class AdminDataScopeTest extends TestCase
         $real = $this->reportText('real');
         $this->assertStringContainsString('Data: Real only', $real);
         $this->assertStringNotContainsString('Demo', $real);
-        $this->assertStringContainsString('Total Points Redeemed (all data)', $real);
+        $this->assertStringContainsString('Total Points Redeemed (Real only)', $real);
         $demo = $this->reportText('demo');
-        $this->assertStringContainsString('Data: Demo only', $demo);
+        $this->assertStringContainsString('Data: Simulated', $demo);
         $this->assertStringContainsString('Machines: Demo', $demo);
-        $all = $this->reportText('all');
-        $this->assertStringContainsString('Data: All', $all);
-        $this->assertStringContainsString('Total Points Redeemed (all machines)', $all);
-        $this->assertStringNotContainsString('(all data)', $all);
+        $review = $this->reportText('quarantine');
+        $this->assertStringContainsString('Data: Needs review', $review);
+        $this->assertStringContainsString('Total Points Redeemed (Needs review): 0', $review);
     }
 }

@@ -1,6 +1,7 @@
 <template>
   <div class="picker">
-    <button ref="backBtn" type="button" class="back-btn" :disabled="busy" @click="back">
+    <p v-if="simulated">{{ $t('demoRole.recipients') }}</p>
+    <button type="button" class="back-btn" :disabled="busy" @click="back">
       <PhCaretLeft :size="18" weight="bold" aria-hidden="true" /> {{ $t('cashOut.add.back') }}
     </button>
     <h3 class="title">{{ $t('cashOut.add.title') }}</h3>
@@ -83,7 +84,7 @@
 
     <button type="button" class="primary" :disabled="busy || (alwaysSave && full)" @click="submit">{{ busy ? $t('cashOut.confirm.busy') : $t('cashOut.add.use') }}</button>
     <div v-if="confirmDiscard" class="overlay" @click.self="keepEditing">
-      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="co-discard-title" @keydown.esc="keepEditing">
+      <div ref="discardRoot" tabindex="-1" @keydown="onDiscardKey" class="sheet" role="dialog" aria-modal="true" aria-labelledby="co-discard-title" @keydown.esc="keepEditing">
         <h3 id="co-discard-title" class="sheet-title">{{ $t('cashOut.discardDraft') }}</h3>
         <div class="actions">
           <button ref="keepBtn" type="button" class="secondary" @click="keepEditing">{{ $t('cashOut.keepEditing') }}</button>
@@ -95,7 +96,8 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useModalFocus } from '@/composables/useModalFocus'
 import { useI18n } from 'vue-i18n'
 import {loadCashOutDraft,saveCashOutDraft} from '@/utils/cashOutDraft'
 import { PhBank, PhCaretLeft, PhCheck, PhCheckCircle, PhMagnifyingGlass, PhWallet, PhWarningCircle } from '@phosphor-icons/vue'
@@ -104,6 +106,7 @@ import { EWALLET_SHORT } from './providers'
 import ProviderLogo from './ProviderLogo.vue'
 
 const props = defineProps({
+  simulated: Boolean,
   ewallets: { type: Array, required: true },
   banks: { type: Array, required: true },
   alwaysSave: {type:Boolean,default:false},
@@ -114,7 +117,7 @@ const props = defineProps({
 const emit = defineEmits(['use', 'back'])
 
 const {t} = useI18n()
-const draft = loadCashOutDraft(props.draftUserId).picker || {}
+const draft = loadCashOutDraft(props.draftUserId,undefined,props.simulated ? 'demo' : 'real').picker || {}
 const type = ref(draft.type || 'ewallet')
 const provider = ref(draft.provider || props.ewallets[0] || '')
 const mobile = ref(draft.mobile || '')
@@ -128,27 +131,26 @@ const submitted = ref(false)
 const showErrors = computed(() => submitted.value || touched.value)
 
 watch([type,provider,mobile,query,bankKey,account,save], () => {
-  saveCashOutDraft(props.draftUserId,{picker:{type:type.value,provider:provider.value,mobile:mobile.value,query:query.value,bankKey:bankKey.value,account:account.value,save:save.value}})
+  saveCashOutDraft(props.draftUserId,{picker:{type:type.value,provider:provider.value,mobile:mobile.value,query:query.value,bankKey:bankKey.value,account:account.value,save:save.value}},undefined,props.simulated ? 'demo' : 'real')
 }, {flush:'sync'})
 // Unsaved input: ask in an in-app sheet (consistent with the rest of cash-out), not a browser dialog.
 const confirmDiscard = ref(false)
 const keepBtn = ref(null)
-const backBtn = ref(null)
-async function back() {
+const discardRoot = ref(null)
+const onDiscardKey = useModalFocus(discardRoot, () => confirmDiscard.value, () => keepBtn.value)
+function back() {
   if (mobile.value.trim() || account.value.trim()) {
     confirmDiscard.value = true
-    await nextTick(); keepBtn.value?.focus()
     return
   }
   discard()
 }
-async function keepEditing() {
+function keepEditing() {
   confirmDiscard.value = false
-  await nextTick(); backBtn.value?.focus()
 }
 function discard() {
   confirmDiscard.value = false
-  saveCashOutDraft(props.draftUserId, {picker:null})
+  saveCashOutDraft(props.draftUserId, {picker:null},undefined,props.simulated ? 'demo' : 'real')
   emit('back')
 }
 

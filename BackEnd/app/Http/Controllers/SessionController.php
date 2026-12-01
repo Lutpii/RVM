@@ -6,6 +6,7 @@ use App\Models\RecyclingSession;
 use App\Models\QrSession;
 use App\Models\RvmMachine;
 use App\Models\User;
+use App\Support\{MachineAudience, DemoRoleFlag};
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -18,22 +19,23 @@ class SessionController extends Controller
     public function start(Request $request): JsonResponse
     {
         $request->validate([
-            'machine_id' => 'required|exists:rvm_machines,id,machine_type,rvm',
+            'machine_id' => 'sometimes|required|integer',
             'qr_token'   => 'required|string',
         ]);
 
         $userId  = $request->user()->id;
-        $machine = RvmMachine::find($request->machine_id);
-
-        if ($machine->status !== 'active') {
-            return response()->json(['success' => false, 'message' => __('messages.machine_not_active')], 400);
-        }
-
-        return DB::transaction(function () use ($userId, $machine, $request): JsonResponse {
+        return DB::transaction(function () use ($userId, $request): JsonResponse {
+            \App\Support\OpsPause::assertOpen();
             // Serialize session starts even when the user has no session row yet.
             $user = User::query()->lockForUpdate()->findOrFail($userId);
+            $request->setUserResolver(fn () => $user);
+            if (!$user->canEarnOrSpend()) {
+                return response()->json(['success' => false, 'code' => 'invalid_request',
+                    'message' => __('messages.invalid_request')], 403);
+            }
             $qr = QrSession::where('qr_token', $request->qr_token)
-                ->where('scanned_by', $user->id)->where('machine_id', $machine->id)
+                ->where('scanned_by', $user->id)
+                ->when($request->has('machine_id'), fn ($q) => $q->where('machine_id', $request->machine_id))
                 ->where('status', 'scanned')->where('expires_at', '>', now())
                 ->lockForUpdate()->first();
             if (!$qr) {
@@ -43,7 +45,19 @@ class SessionController extends Controller
             $existing = RecyclingSession::where('user_id', $user->id)
                 ->where('status', 'active')->lockForUpdate()->first();
 
+            $machine = RvmMachine::rvmOnly()->whereKey($qr->machine_id)->lockForUpdate()->first();
+            if (!$machine) return response()->json(['success' => false, 'message' => __('messages.machine_not_found')], 404);
+            if ($machine->status !== 'active') {
+                return response()->json(['success' => false, 'message' => __('messages.machine_not_active')], 400);
+            }
+            if ($user->isDemo() && (!$machine->is_demo || !DemoRoleFlag::allows($user))) {
+                $code = !$machine->is_demo ? 'demo_account_real_machine' : 'demo_paused';
+                return response()->json(['success' => false, 'code' => $code, 'message' => __('messages.'.$code)], 403);
+            }
             if ($existing) {
+                if (!MachineAudience::visible($existing, $request) || ($machine->is_demo && MachineAudience::realPhone($request))) {
+                    return MachineAudience::conflict();
+                }
                 // One active session per user across every machine (real and demo).
                 if ($existing->machine_id !== $machine->id) {
                     $other = RvmMachine::find($existing->machine_id);
@@ -60,7 +74,7 @@ class SessionController extends Controller
 
             $sessionCode = 'RVM-' . strtoupper(Str::random(12));
 
-            $session = RecyclingSession::create([
+            $session = new RecyclingSession([
                 'session_code'  => $sessionCode,
                 'user_id'       => $user->id,
                 'machine_id'    => $machine->id,
@@ -71,6 +85,12 @@ class SessionController extends Controller
                 'total_items'   => 0,
                 'started_at'    => Carbon::now(),
             ]);
+            $currency = $machine->is_demo ? ($user->isDemo() ? 'demo' : 'none') : 'real';
+            $session->forceFill(['is_demo' => $machine->is_demo, 'credit_currency' => $currency,
+                'demo_start_points' => $currency === 'demo' ? $user->demo_total_points : 0,
+                'demo_end_points' => $currency === 'demo' ? $user->demo_total_points : 0, 'demo_points_earned' => 0])->save();
+
+            if ($machine->is_demo && MachineAudience::realPhone($request)) return response()->json(['continuation' => 'kiosk']);
 
             return response()->json([
                 'success'      => true,
@@ -89,7 +109,7 @@ class SessionController extends Controller
             ->where('user_id', $request->user()->id)
             ->first();
 
-        if (!$session) {
+        if (!$session || !MachineAudience::visible($session, $request)) {
             return response()->json(['success' => false, 'message' => __('messages.session_not_found')], 404);
         }
 
@@ -106,7 +126,7 @@ class SessionController extends Controller
             ->where('user_id', $request->user()->id)
             ->first();
 
-        if (!$session) {
+        if (!$session || !MachineAudience::visible($session, $request)) {
             return response()->json(['success' => false, 'message' => __('messages.session_not_found')], 404);
         }
 
@@ -114,6 +134,7 @@ class SessionController extends Controller
             'success'  => true,
             'status'   => $session->status,
             'ended_at' => $session->ended_at,
+            'credit_currency' => $session->creditCurrency(),
         ]);
     }
 
@@ -129,7 +150,7 @@ class SessionController extends Controller
                 ->where('status', 'active')
                 ->lockForUpdate()->first();
 
-            if (!$session) {
+            if (!$session || !MachineAudience::visible($session, $request)) {
                 return response()->json(['success' => false, 'message' => __('messages.active_session_not_found')], 404);
             }
 
@@ -141,6 +162,11 @@ class SessionController extends Controller
                 'total_items' => $txns->where('is_valid', true)->count(),
                 'status' => 'completed', 'ended_at' => Carbon::now(),
             ]);
+            // Ending only closes the receipt: item credits already moved every point.
+            if ($session->creditCurrency() === 'demo') {
+                $session->forceFill(['demo_points_earned' => (int) $txns->sum('demo_points_earned'),
+                    'demo_end_points' => (int) $user->demo_total_points])->save();
+            }
             $session->endKioskToken();
 
             return response()->json([
@@ -159,7 +185,7 @@ class SessionController extends Controller
             ->where('user_id', $request->user()->id)
             ->first();
 
-        if (!$session) {
+        if (!$session || !MachineAudience::visible($session, $request)) {
             return response()->json(['success' => false, 'message' => __('messages.session_not_found')], 404);
         }
 
@@ -177,6 +203,10 @@ class SessionController extends Controller
                 'total_items'   => $session->total_items,
                 'started_at'    => $session->started_at,
                 'ended_at'      => $session->ended_at,
+                'credit_currency'    => $session->creditCurrency(),
+                'demo_start_points'  => (int) $session->demo_start_points,
+                'demo_end_points'    => (int) $session->demo_end_points,
+                'demo_points_earned' => (int) $session->demo_points_earned,
                 'transactions'  => $session->transactions->map(fn($t) => [
                     // per-item receipt reference (U02)
                     'id'             => $t->id,
@@ -188,6 +218,7 @@ class SessionController extends Controller
                         ? $t->ai_detected_type : $t->material_selected,
                     'weight'         => $t->weight_grams,
                     'points_earned'  => $t->points_earned,
+                    'demo_points_earned' => (int) $t->demo_points_earned,
                     'points_deducted'=> $t->points_deducted,
                     'is_valid'       => $t->is_valid,
                     'carbon_saved'   => $t->is_valid ? \App\Services\CarbonService::forMaterial($t->material_selected) : 0.0,
@@ -207,6 +238,12 @@ class SessionController extends Controller
             'start_points'  => $session->start_points,
             'points_earned' => $session->points_earned,
             'total_items'   => $session->total_items,
+            // credited_points/total_points stay real; DEMO amounts have their own fields.
+            'credit_currency'    => $session->creditCurrency(),
+            'current_demo_points'=> (int) $user->demo_total_points,
+            'demo_start_points'  => (int) $session->demo_start_points,
+            'demo_end_points'    => (int) $session->demo_end_points,
+            'demo_points_earned' => (int) $session->demo_points_earned,
             'machine'       => [
                 'id'            => $machine->id,
                 'name'          => $machine->name,

@@ -97,7 +97,7 @@ class AdminPlatformTest extends TestCase
             'machine_id' => $this->machine('composter')->id, 'weight_kg' => 2.5,
             'points_earned' => 25, 'carbon_kg' => 1.1,
         ]);
-        $this->getJson('/api/admin/platform/overview?scope=all')->assertOk()
+        $this->getJson('/api/admin/platform/overview?scope=demo')->assertOk()
             ->assertJsonPath('kpis.points_issued', 185)
             ->assertJsonPath('kpis.carbon_saved_kg', 2.076)
             ->assertJsonPath('kpis.machines_active.compactor', 1)
@@ -122,7 +122,7 @@ class AdminPlatformTest extends TestCase
             'last_emptied_at', 'safety_ok', 'smoke_ok', 'online',
         ], array_keys($list->json('machines.0.telemetry')));
 
-        $this->getJson("/api/admin/platform/machines/{$machine->id}")->assertOk()
+        $this->getJson("/api/admin/platform/machines/{$machine->id}?scope=demo")->assertOk()
             ->assertJsonPath('machine.id', $machine->id)
             ->assertJsonPath('telemetry.non_target_today', 1)
             ->assertJsonFragment(['code' => 'non_target_paused'])
@@ -136,7 +136,7 @@ class AdminPlatformTest extends TestCase
             $this->batch($machine);
         }
 
-        $this->getJson('/api/admin/platform/activity?type=compactor&page=2')->assertOk()
+        $this->getJson('/api/admin/platform/activity?type=compactor&scope=demo&page=2')->assertOk()
             ->assertJsonPath('activity.total', 21)->assertJsonCount(1, 'activity.data')
             ->assertJsonPath('activity.data.0.machine_name', $machine->name);
     }

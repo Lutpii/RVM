@@ -94,7 +94,8 @@ class OneMachineRuleTest extends TestCase
         Sanctum::actingAs($u, ['*']);
         $this->postJson('/api/sessions/start', ['machine_id' => $demo->id, 'qr_token' => $qr->qr_token])
             ->assertStatus(409)
-            ->assertJson(['success' => false, 'code' => 'active_session_elsewhere']);
+            ->assertJson(['success' => false, 'code' => 'session_already_active'])
+            ->assertJsonMissingPath('session_code')->assertJsonMissingPath('machine_name');
         $this->assertSame('active', $old->fresh()->status);
     }
 

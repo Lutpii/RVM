@@ -18,14 +18,20 @@ use Tests\TestCase;
 class AdminReviewAidsTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Feature\CashOut\MakesRedemptions;
 
     private User $admin;
     private User $user;
 
+    protected function beforeRefreshingDatabase(): void
+    {
+        // Runs before migrate:fresh: never refresh a database outside rvm_db_test_*.
+        $this->assertStringStartsWith('rvm_db_test_', DB::connection()->getDatabaseName());
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertStringStartsWith('rvm_db_test', DB::connection()->getDatabaseName());
         Http::preventStrayRequests();
         Carbon::setTestNow(Carbon::parse('2026-11-30 00:30:00', 'Asia/Kuala_Lumpur'));
         config(['rvm.high_earning_points_7d' => 1000]);
@@ -41,7 +47,7 @@ class AdminReviewAidsTest extends TestCase
 
     private function payout(User $user): RewardRedemption
     {
-        return RewardRedemption::create(['user_id' => $user->id, 'reward_name' => 'Cash Redemption',
+        return $this->realRedemption(['user_id' => $user->id, 'reward_name' => 'Cash Redemption',
             'points_spent' => 500, 'amount_sen' => 500, 'cash_amount_rm' => '5.00',
             'ewallet_provider' => 'GrabPay', 'ewallet_account' => '60123456789',
             'destination_type' => 'ewallet', 'payout_status' => 'pending',

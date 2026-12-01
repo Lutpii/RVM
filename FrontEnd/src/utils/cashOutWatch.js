@@ -1,3 +1,4 @@
+import {cashOutCurrency,cashOutStatusKey} from './simulated'
 import {latestUnseenResult,loadSeen,markSeen} from './cashOutNotice'
 const active = rows => rows.filter(r => ['pending','processing'].includes(r.status))
 export function createCashOutWatch({ userId, fetchItems, onResult, onItems = () => {}, onReconcile = () => {}, isVisible = () => document.visibilityState === 'visible', storage }) {
@@ -22,11 +23,11 @@ export function createCashOutWatch({ userId, fetchItems, onResult, onItems = () 
       if (!isVisible()) return
       discovering = false; retryMs = 1000
       const completed = next.filter(r => ids.has(r.id) && ['paid','rejected','failed'].includes(r.status))
-      const result = latestUnseenResult(completed, loadSeen(userId, storage))
+      const result = latestUnseenResult(completed.filter(r => loadSeen(userId,storage,cashOutCurrency(r))[r.id] !== r.status), {})
       rows = next
       onItems(next)
       if (completed.length) onReconcile(completed)
-      if (result) { markSeen(userId, [result], storage); onResult(result, result.status === 'paid' ? 'cashOut.notice.paid' : 'cashOut.notice.returned') }
+      if (result) { markSeen(userId, [result], storage); onResult(result, cashOutStatusKey(result) || (result.status === 'paid' ? 'cashOut.notice.paid' : 'cashOut.notice.returned')) }
     } catch { /* Retain unresolved discovery or active seeds for the next attempt. */ }
     finally {
       if (ticket === generation) {

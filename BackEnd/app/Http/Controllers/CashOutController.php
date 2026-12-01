@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\RewardRedemption;
+use App\Support\RecordClass;
 use App\Support\FinishesEarly;
 use App\Models\UserPayoutAccount;
 use App\Services\CashOut\CashOutException;
@@ -42,7 +43,9 @@ class CashOutController extends Controller
 
         return FinishesEarly::apply(response()->json([
             'success' => true, 'redemption' => $this->formatRedemption($redemption),
-            'total_points' => (int) $redemption->user->total_points, 'message' => __('messages.cash_out_received'),
+            'total_points' => $redemption->user->isDemo() ? 0 : (int) $redemption->user->total_points,
+            'demo_total_points' => (int) $redemption->user->demo_total_points,
+            'message' => __(RecordClass::simulatable($redemption) ? 'messages.cash_out_demo_received' : 'messages.cash_out_received'),
         ], 201));
     }
 
@@ -58,7 +61,7 @@ class CashOutController extends Controller
             ->map(function (UserPayoutAccount $account) {
                 $destination = PayoutDestination::fromInput($account->destination_type, $account->bank_code ?? $account->provider, $account->account);
 
-                return ['id' => $account->id, 'destination_type' => $destination->type, 'provider' => $destination->provider,
+                return ['id' => $account->id, 'simulated' => RecordClass::ofPayoutAccount($account) === 'demo', 'destination_type' => $destination->type, 'provider' => $destination->provider,
                     'bank_code' => $destination->bankCode, 'masked' => $destination->masked(), 'last_used_at' => $account->last_used_at];
             })]);
     }
@@ -91,7 +94,7 @@ class CashOutController extends Controller
         }
 
         return [
-            'id' => $r->id, 'status' => $r->payout_status, 'amount_sen' => $r->amount_sen,
+            'id' => $r->id, 'simulated' => RecordClass::simulatable($r), 'status' => $r->payout_status, 'amount_sen' => $r->amount_sen,
             'points_spent' => (int) $r->points_spent,
             'destination' => ['type' => $type, 'provider' => $r->ewallet_provider, 'bank_code' => $r->bank_code, 'masked' => $masked],
             'payout_reference' => $r->payout_reference, 'reject_reason' => $r->reject_reason,

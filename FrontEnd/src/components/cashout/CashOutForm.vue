@@ -6,19 +6,20 @@
 
     <CashOutStatus v-else-if="mode === 'status' && result" :redemption="result" @back="finish" />
 
-    <DestinationPicker v-else-if="mode === 'add'" :ewallets="config.ewallets" :banks="config.banks"
+    <DestinationPicker v-else-if="mode === 'add'" :simulated="simulated" :ewallets="config.ewallets" :banks="config.banks"
       :saved-count="accounts.length" :draft-user-id="auth.user?.id" :busy="busy" @back="mode = 'form'" @use="useNew" />
 
-    <ManageDestinations v-else-if="mode === 'manage'" :accounts="accounts" @back="mode = 'form'" @changed="reloadAccounts" />
+    <ManageDestinations v-else-if="mode === 'manage'" :simulated="simulated" :accounts="accounts" @back="mode = 'form'" @changed="reloadAccounts" />
 
     <template v-else>
+      <p v-if="simulated" class="help">{{ $t('demoRole.noMoney') }}</p>
       <div class="stepper" aria-hidden="true"><i class="on"></i><i></i></div>
       <p class="step">{{ $t('cashOut.stepOf', { n: 1 }) }}</p>
 
       <div class="balance">
-        <small>{{ $t('cashOut.balance') }}</small>
-        <b>{{ balance.toLocaleString('en-MY') }} pts</b>
-        <small>{{ $t('cashOut.balanceRm', { rm: rm(balanceSen) }) }} · {{ $t('cashOut.rate', { points: settings.points_per_unit, rm: Number(settings.rm_per_unit).toFixed(2) }) }}</small>
+        <small>{{ $t(simulated ? 'demoRole.points' : 'cashOut.balance') }}</small>
+        <b>{{ balance.toLocaleString('en-MY') }} {{ simulated ? $t('demoRole.points') : 'pts' }}</b>
+        <small>{{ simulated ? `${$t('demoRole.simulatedRm')} ${rm(balanceSen)}` : $t('cashOut.balanceRm', { rm: rm(balanceSen) }) }} · {{ $t(simulated ? 'demoRole.rate' : 'cashOut.rate', { points: settings.points_per_unit, rm: Number(settings.rm_per_unit).toFixed(2) }) }}</small>
       </div>
 
       <p v-if="!config.open" class="block" role="status"><PhLock :size="18" aria-hidden="true" /> {{ $t('cashOut.closed') }}</p>
@@ -31,22 +32,22 @@
 
       <template v-else>
         <p v-if="balance < settings.min_points" class="block" role="status">{{ $t('cashOut.belowMinimum', {points: settings.min_points - balance}) }}</p>
-        <p class="limit">{{ $t('cashOut.dailyLimit', { max: rm(settings.daily_max_sen), left: rm(config.remaining_today_sen) }) }}</p>
+        <p class="limit">{{ $t(simulated ? 'demoRole.dailyLimit' : 'cashOut.dailyLimit', { max: amountLabel(settings.daily_max_sen), left: amountLabel(config.remaining_today_sen) }) }}</p>
 
-        <label class="label" for="co-amount">{{ $t('cashOut.amountLabel') }}</label>
+        <label class="label" for="co-amount">{{ $t(simulated ? 'demoRole.simulatedRm' : 'cashOut.amountLabel') }}</label>
         <div class="amount-input">
-          <span aria-hidden="true">RM</span>
+          <span aria-hidden="true">{{ simulated ? $t('demoRole.simulatedRm') : 'RM' }}</span>
           <input id="co-amount" v-model="amountText" type="text" inputmode="decimal"
             :disabled="balance < settings.min_points || !config.open" :aria-invalid="touched && !!amount.error"
             :aria-describedby="touched && amount.error ? 'co-amount-help co-amount-error' : 'co-amount-help'"
             @blur="touched = true" />
         </div>
-        <p id="co-amount-help" class="help">{{ $t('cashOut.amountHelp', { min: rm(minSen), max: rm(maxSen) }) }}<template v-if="!amount.error"> · {{ $t('cashOut.amountPoints', { points: amount.points.toLocaleString('en-MY') }) }}</template></p>
+        <p id="co-amount-help" class="help">{{ $t(simulated ? 'demoRole.amountHelp' : 'cashOut.amountHelp', { min: amountLabel(minSen), max: amountLabel(maxSen) }) }}<template v-if="!amount.error"> · {{ simulated ? `= ${amount.points.toLocaleString('en-MY')} ${$t('demoRole.points')}` : $t('cashOut.amountPoints', { points: amount.points.toLocaleString('en-MY') }) }}</template></p>
         <p v-if="touched && amount.error" id="co-amount-error" class="amount-error" role="alert">{{ $t(`cashOut.amountErrors.${amount.error}`, { unit: rm(Math.round(settings.rm_per_unit * 100)) }) }}</p>
         <div class="chips" role="group" aria-labelledby="co-amount">
           <button v-for="c in chips" :key="c.key" type="button" :class="['chip', { on: amount.sen === c.sen }]"
             :aria-pressed="amount.sen === c.sen" @click="amountText = rm(c.sen); touched = true">
-            {{ c.key === 'all' ? $t('cashOut.allAmount', { rm: rm(c.sen) }) : c.label }}
+            {{ simulated ? (c.key === 'all' ? $t('demoRole.allAmount', { amount: amountLabel(c.sen) }) : amountLabel(c.sen)) : (c.key === 'all' ? $t('cashOut.allAmount', { rm: rm(c.sen) }) : c.label) }}
           </button>
         </div>
 
@@ -76,12 +77,13 @@
       </template>
     </template>
 
-    <CashOutConfirmSheet v-if="chosen && dest" :open="sheetOpen" :destination="sheetDestination" :amount-sen="chosen.sen"
+    <CashOutConfirmSheet v-if="chosen && dest" :simulated="simulated" :open="sheetOpen" :destination="sheetDestination" :amount-sen="chosen.sen"
       :points="chosen.points" :balance="balance" :busy="busy" :slow="slow" :message="sheetMsg" @edit="closeSheet" @confirm="confirm" />
   </div>
 </template>
 
 <script setup>
+import {cashOutCurrency} from '@/utils/simulated'
 import { ref, computed, watch, onMounted, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -109,11 +111,11 @@ const loading = ref(true)
 const loadError = ref('')
 const config = ref(null)
 const accounts = ref([])
-const draft = loadCashOutDraft(auth.user?.id)
-const mode = ref(draft.mode === 'add' ? 'add' : 'form')
-const amountText = ref(draft.amountText || '')
+let draftLoaded = false
+const mode = ref('form')
+const amountText = ref('')
 const touched = ref(false)
-const dest = ref(draft.destination || null)
+const dest = ref(null)
 const sheetOpen = ref(false)
 const busy = ref(false)
 const slow = ref(false)
@@ -124,7 +126,10 @@ const result = ref(null)
 const operationId = ref(newOperationId())
 
 const settings = computed(() => config.value?.settings ?? { points_per_unit: 100, rm_per_unit: 0.1, min_points: 0, daily_max_sen: 0 })
-const balance = computed(() => Number(auth.user?.total_points || 0))
+const simulated = computed(() => config.value?.simulated === true)
+const amountLabel = sen => simulated.value ? `${t('demoRole.simulatedRm')} ${rm(sen)}` : rm(sen)
+const currency = computed(() => cashOutCurrency(config.value))
+const balance = computed(() => Number((simulated.value ? auth.user?.demo_total_points : auth.user?.total_points) || 0))
 const balanceSen = computed(() => Math.floor(balance.value / settings.value.points_per_unit) * Math.round(settings.value.rm_per_unit * 100))
 const remaining = computed(() => config.value?.remaining_today_sen ?? 0)
 const unitSen = computed(() => Math.round(settings.value.rm_per_unit * 100))
@@ -156,7 +161,7 @@ const blockReason = computed(() => {
 })
 
 watch([amountText, dest], () => { operationId.value = newOperationId() })
-watch([amountText,dest,mode], () => saveCashOutDraft(auth.user?.id,{amountText:amountText.value,destination:dest.value,mode:mode.value}), {deep:true,flush:'sync'})
+watch([amountText,dest,mode], () => { if (draftLoaded) saveCashOutDraft(auth.user?.id,{amountText:amountText.value,destination:dest.value,mode:mode.value},undefined,currency.value) }, {deep:true,flush:'sync'})
 
 async function load() {
   loading.value = true
@@ -165,6 +170,13 @@ async function load() {
     const [c, a] = await Promise.all([api.get('/user/cash-out/config'), api.get('/user/payout-accounts')])
     config.value = c.data
     accounts.value = a.data.accounts || []
+    if (!draftLoaded) {
+      const saved = loadCashOutDraft(auth.user?.id,undefined,currency.value)
+      amountText.value = saved.amountText || ''
+      dest.value = saved.destination || null
+      mode.value = saved.mode === 'add' ? 'add' : 'form'
+      draftLoaded = true
+    }
     if (!dest.value && accounts.value.length) dest.value = { kind: 'saved', ...accounts.value[0] }
   } catch (e) {
     loadError.value = e.response?.data?.message || t('cashOut.errors.generic')
@@ -195,7 +207,7 @@ async function useNew(d) {
       dest.value = {kind:'saved',...saved}
     } else dest.value = {kind:'new',...d}
     mode.value = 'form'
-    saveCashOutDraft(auth.user?.id,{picker:null})
+    saveCashOutDraft(auth.user?.id,{picker:null},undefined,currency.value)
     loadError.value = ''
   } catch (error) { showToast?.(error.response?.data?.message || t('cashOut.errors.generic'),'error') }
   finally { busy.value = false }
@@ -225,12 +237,12 @@ async function confirm() {
   sheetMsg.value = ''
   try {
     const res = await trackSlow(api.post('/user/redeem', payload()), value => { slow.value = value })
-    auth.updatePoints(res.data.total_points)
+    auth.updatePoints(res.data.redemption?.simulated === true ? res.data.demo_total_points : res.data.total_points, cashOutCurrency(res.data.redemption))
     result.value = res.data.redemption
     cashOutCreated?.(res.data.redemption)
     sheetOpen.value = false
     mode.value = 'status'
-    clearCashOutDraft(auth.user?.id)
+    clearCashOutDraft(auth.user?.id,undefined,currency.value)
     operationId.value = newOperationId()
     showToast?.(res.data.message)
     emit('changed')
@@ -269,7 +281,7 @@ function finish() {
   amountText.value = ''
   touched.value = false
   mode.value = 'form'
-  clearCashOutDraft(auth.user?.id)
+  clearCashOutDraft(auth.user?.id,undefined,currency.value)
   emit('back')
 }
 

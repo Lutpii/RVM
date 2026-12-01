@@ -122,17 +122,26 @@ class AdminCarbonFactorsTest extends TestCase
 
     public function test_existing_history_is_unchanged_and_new_activity_uses_current_factors(): void
     {
-        $user = $this->authenticate();
-        $compactor = RvmMachine::create(['machine_code' => 'FACTOR-C', 'name' => 'Compactor', 'machine_type' => 'compactor', 'status' => 'active']);
-        $composter = RvmMachine::create(['machine_code' => 'FACTOR-F', 'name' => 'Composter', 'machine_type' => 'composter', 'status' => 'active']);
+        $admin = $this->authenticate();
+        $user = User::forceCreate(['name' => 'Carbon demo', 'email' => 'carbon-demo@test.local',
+            'role' => 'user', 'account_role' => 'demo', 'is_verified' => true, 'total_points' => 0]);
+        \App\Support\DemoRoleFlag::set(['enabled' => true, 'ticks_enabled' => true], null, 'test');
+        $compactor = RvmMachine::create(['machine_code' => 'FACTOR-C', 'name' => 'Compactor', 'machine_type' => 'compactor', 'status' => 'active', 'is_demo' => true]);
+        $composter = RvmMachine::create(['machine_code' => 'FACTOR-F', 'name' => 'Composter', 'machine_type' => 'composter', 'status' => 'active', 'is_demo' => true]);
         $credit = app(PlatformCreditService::class);
-        $oldBatch = $credit->creditCompactorBatch($user, $compactor, 0, 2, 0);
-        $oldDeposit = $credit->creditComposterDeposit($user, $composter, 2);
+        $slot = now()->startOfMinute();
+        $oldBatch = $credit->creditCompactorBatch($user, $compactor, 0, 2, 0, $slot);
+        $oldDeposit = $credit->creditComposterDeposit($user, $composter, 2, $slot);
+        $this->assertNotNull($oldBatch, 'Carbon regression must create a permitted simulated batch');
+        $this->assertNotNull($oldDeposit, 'Carbon regression must create a permitted simulated deposit');
         $this->putJson('/api/admin/carbon-factors', array_replace(self::DEFAULTS, ['aluminum' => 0.25, 'food_waste' => 0.5]))->assertOk();
         $this->assertSame('0.452', $oldBatch->fresh()->carbon_kg);
         $this->assertSame('0.880', $oldDeposit->fresh()->carbon_kg);
-        $this->assertSame('0.500', $credit->creditCompactorBatch($user, $compactor, 0, 2, 0)->carbon_kg);
-        $this->assertSame('1.000', $credit->creditComposterDeposit($user, $composter, 2)->carbon_kg);
+        $this->assertSame('0.500', $credit->creditCompactorBatch($user, $compactor, 0, 2, 0, $slot->copy()->addMinute())->carbon_kg);
+        $this->assertSame('1.000', $credit->creditComposterDeposit($user, $composter, 2, $slot->copy()->addMinute())->carbon_kg);
+        $this->assertSame(0, (int) $admin->fresh()->total_points);
+        $this->assertSame(0, (int) $user->fresh()->total_points);
+        $this->assertSame(4, \App\Models\DemoPointsHistory::where('user_id', $user->id)->count());
     }
 
     public static function settingsEndpoints(): array

@@ -74,6 +74,8 @@ class Kernel extends HttpKernel
     ];
 
     protected $middlewareAliases = [
+        'password.fresh' => \App\Http\Middleware\RequireFreshPassword::class,
+        'ops.pause' => \App\Http\Middleware\BlockWhenPaused::class,
         'platform' => \App\Http\Middleware\EnsurePlatformMode::class,
         'auth' => \App\Http\Middleware\Authenticate::class,
         'admin' => \App\Http\Middleware\AdminMiddleware::class,

@@ -8,18 +8,20 @@ use App\Models\RvmMachine;
 use App\Models\Transaction;
 use App\Services\CarbonService;
 use App\Services\PlatformTelemetry;
+use App\Support\ReportingScope;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 
 class PlatformController extends Controller
 {
-    public function locations(PlatformTelemetry $telemetry): JsonResponse
+    public function locations(\Illuminate\Http\Request $request, PlatformTelemetry $telemetry): JsonResponse
     {
         $now = now();
         // Already in admin display order, so every groupBy below keeps that order:
         // a station sits where its first machine is, a place where its first machine is.
-        $machines = RvmMachine::query()->where('status', 'active')->whereNotNull('location_id')
+        $machines = \App\Support\MachineAudience::machines(RvmMachine::query(), \App\Support\MachineAudience::viewer($request))
+            ->where('status', 'active')->whereNotNull('location_id')
             ->with('location')->orderByRaw('display_order IS NULL')->orderBy('display_order')->orderBy('id')
             ->get();
 
@@ -86,8 +88,8 @@ class PlatformController extends Controller
 
     public function stats(): JsonResponse
     {
-        $stats = Cache::remember('platform:public_stats', now()->addMinutes(5), function () {
-            $counts = RvmMachine::query()->selectRaw('machine_type, COUNT(*) AS total')
+        $stats = Cache::remember('platform:public_stats:real:v2', now()->addMinutes(5), function () {
+            $counts = RvmMachine::where('is_demo', false)->selectRaw('machine_type, COUNT(*) AS total')
                 ->groupBy('machine_type')->pluck('total', 'machine_type');
             $machines = [];
             foreach (RvmMachine::TYPES as $type) {
@@ -112,7 +114,7 @@ class PlatformController extends Controller
     private function carbonByType(?Carbon $since = null): array
     {
         $rvm = CarbonService::forCounts(
-            Transaction::where('is_valid', true)->whereIn('material_selected', ['aluminum', 'plastic', 'paper'])
+            ReportingScope::transactions(Transaction::query(), 'real')->where('is_valid', true)->whereIn('material_selected', ['aluminum', 'plastic', 'paper'])
                 ->whereHas('machine', fn ($machine) => $machine->rvmOnly())
                 ->when($since, fn ($query) => $query->where('created_at', '>=', $since))
                 ->selectRaw('material_selected, COUNT(*) AS total')->groupBy('material_selected')
@@ -121,8 +123,8 @@ class PlatformController extends Controller
 
         return [
             'rvm' => round($rvm, 3),
-            'compactor' => (float) CompactorBatch::query()->when($since, fn ($query) => $query->where('created_at', '>=', $since))->sum('carbon_kg'),
-            'composter' => (float) ComposterDeposit::query()->when($since, fn ($query) => $query->where('created_at', '>=', $since))->sum('carbon_kg'),
+            'compactor' => (float) ReportingScope::platformBatches(CompactorBatch::query(), 'real')->when($since, fn ($query) => $query->where('created_at', '>=', $since))->sum('carbon_kg'),
+            'composter' => (float) ReportingScope::platformDeposits(ComposterDeposit::query(), 'real')->when($since, fn ($query) => $query->where('created_at', '>=', $since))->sum('carbon_kg'),
         ];
     }
 }

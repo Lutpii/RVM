@@ -1,3 +1,4 @@
+import {isSimulated} from './simulated'
 // FrontEnd/src/utils/activityTimeline.js
 // Builds the recycler's Activity timeline (U05). A session's items are folded
 // into the session row instead of being listed again, so points are not shown
@@ -75,11 +76,12 @@ export function buildActivityTimeline(pointsHistory = [], sessions = [], redempt
     item: r,
     pointsChange: -r.points_spent,
     timestamp: r.created_at,
-    isDemo: false,
+    isDemo: isSimulated(r),
+    simulated: isSimulated(r),
   }))
 
   const cashOutEntries = cashOuts.map(item => ({
-    id: `cashout-${item.id}`, kind: 'cashout', amountSen: item.amount_sen,
+    id: `cashout-${item.id}`, kind: 'cashout', simulated: isSimulated(item), amountSen: item.amount_sen,
     provider: item.destination?.provider ?? null, destinationType: item.destination?.type ?? null,
     status: item.status, pointsChange: -item.points_spent, timestamp: item.created_at, item,
   }))

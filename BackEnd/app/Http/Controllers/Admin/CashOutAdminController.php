@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\RewardRedemption;
 use App\Support\FinishesEarly;
 use App\Models\PointsHistory;
+use App\Models\RecyclingSession;
+use App\Support\RecordClass;
+use App\Support\ReportingScope;
 use App\Services\CashOut\CashOutException;
 use App\Services\CashOut\CashOutService;
 use App\Services\CashOut\DueDate;
@@ -18,12 +21,14 @@ class CashOutAdminController extends Controller
 {
     public function index(Request $request, CashOutService $service): JsonResponse
     {
-        $input = $request->validate(['status' => 'sometimes|in:awaiting,in_transfer,needs_check,paid,rejected,failed', 'per_page' => 'sometimes|integer|between:1,100']);
-        $rows = $service->adminQueue($input['status'] ?? 'awaiting', (int) ($input['per_page'] ?? 20));
+        $input = $request->validate(['status' => 'sometimes|in:awaiting,in_transfer,needs_check,paid,rejected,failed',
+            'per_page' => 'sometimes|integer|between:1,100', 'scope' => 'sometimes|in:real,demo']);
+        $scope = $input['scope'] ?? 'real';
+        $rows = $service->adminQueue($input['status'] ?? 'awaiting', (int) ($input['per_page'] ?? 20), $scope);
         $earnings = $this->earnedPointsFor($rows->getCollection()->pluck('user_id')->all());
         $rows->getCollection()->transform(fn ($r) => $this->formatRow($r, (int) ($earnings[$r->user_id] ?? 0)));
 
-        return response()->json(['success' => true, 'cash_outs' => $rows, 'summary' => $service->adminSummary()]);
+        return response()->json(['success' => true, 'cash_outs' => $rows, 'summary' => $service->adminSummary($scope)]);
     }
 
     public function show(Request $request, int $id): JsonResponse
@@ -31,7 +36,9 @@ class CashOutAdminController extends Controller
         $r = RewardRedemption::cashOut()->with(['user:id,name', 'claimedBy:id,name', 'notifications'])->findOrFail($id);
         $earnings = $this->earnedPointsFor([$r->user_id]);
         $data = $this->formatRow($r, (int) ($earnings[$r->user_id] ?? 0));
-        if ($r->payout_method === 'manual' && $r->payout_status === 'processing' && (int) $r->claimed_by === $request->user()->id) {
+        $actionable = ($r->payout_method === 'manual' && RecordClass::payable($r))
+            || ($r->payout_method === 'simulated' && RecordClass::simulatable($r));
+        if ($actionable && $r->payout_status === 'processing' && (int) $r->claimed_by === $request->user()->id) {
             $data['claim_token'] = $r->claim_token;
         }
 
@@ -80,6 +87,11 @@ class CashOutAdminController extends Controller
         // One aggregate for the page. Legacy admin edits are stored as earned,
         // identified by the description written by AdminController::updateUser.
         return PointsHistory::whereIn('user_id', $userIds)->where('type', 'earned')
+            ->whereNull('source')
+            ->where(fn ($q) => $q->whereNull('transaction_id')->orWhereHas('transaction',
+                fn ($tx) => ReportingScope::applyClass($tx, 'transactions', 'real')))
+            ->where(fn ($q) => $q->whereNull('session_id')->orWhereIn('session_id',
+                ReportingScope::applyClass(RecyclingSession::query(), 'recycling_sessions', 'real')->select('id')))
             ->whereBetween('created_at', [$end->copy()->subDays(7), $end])
             ->where(fn ($q) => $q->whereNull('description')->orWhere('description', 'not like', 'Admin adjustment by %'))
             ->selectRaw('user_id, SUM(points_change) AS total')->groupBy('user_id')
@@ -88,27 +100,31 @@ class CashOutAdminController extends Controller
 
     private function formatRow(RewardRedemption $r, int $earnedPoints): array
     {
+        $simulated = RecordClass::simulatable($r);
+        $payable = $r->payout_method === 'manual' && RecordClass::payable($r);
         $type = $r->destination_type ?? 'ewallet';
         try {
-            $howToPay = PayoutDestination::fromInput($type, $r->bank_code ?? $r->ewallet_provider, (string) $r->ewallet_account)->howToPay();
+            $howToPay = $payable ? PayoutDestination::fromInput($type, $r->bank_code ?? $r->ewallet_provider, (string) $r->ewallet_account)->howToPay() : null;
         } catch (InvalidArgumentException) {
             $howToPay = null;
         }
         $due = DueDate::for($r->created_at);
         $notifications = [];
         foreach (['telegram', 'email'] as $channel) {
-            $states = $r->notifications->where('channel', $channel)->pluck('status');
+            $states = $payable ? $r->notifications->whereNull('suppressed_at')->where('channel', $channel)->pluck('status') : collect();
             $notifications[$channel] = $states->isEmpty() ? null : ($states->contains('failed') ? 'failed' : ($states->contains('pending') ? 'pending' : 'sent'));
         }
 
         return [
-            'id' => $r->id, 'user' => ['id' => $r->user_id, 'name' => $r->user?->name ?? $r->user_name_snapshot],
+            'id' => $r->id, 'simulated' => $simulated,
+            'notice' => $simulated ? __('messages.cash_out_demo_notice') : ($payable ? null : __('messages.cash_out_not_payable')),
+            'user' => ['id' => $r->user_id, 'name' => $r->user?->name ?? $r->user_name_snapshot],
             'earned_points_7d' => $earnedPoints,
             'high_earning' => $earnedPoints >= (int) config('rvm.high_earning_points_7d', 1000),
             'destination' => ['type' => $type, 'provider' => $r->ewallet_provider, 'bank_code' => $r->bank_code,
-                'account' => $r->ewallet_account, 'how_to_pay' => $howToPay],
+                'account' => $payable ? $r->ewallet_account : null, 'how_to_pay' => $howToPay],
             'amount_sen' => $r->amount_sen, 'points_spent' => (int) $r->points_spent, 'status' => $r->payout_status,
-            'payout_method' => $r->payout_method, 'email_enabled' => config('mail.default') !== 'log',
+            'payout_method' => $r->payout_method, 'email_enabled' => $payable && config('mail.default') !== 'log',
             'claimed_by' => $r->claimedBy ? ['id' => $r->claimedBy->id, 'name' => $r->claimedBy->name] : null,
             'needs_reconciliation' => $r->needs_reconciliation, 'reconciliation_note' => $r->reconciliation_note,
             'payout_reference' => $r->payout_reference, 'reject_reason' => $r->reject_reason, 'paid_at' => $r->paid_at,

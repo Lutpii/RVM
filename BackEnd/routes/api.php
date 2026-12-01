@@ -47,7 +47,8 @@ Route::get('/vouchers/{code}', [RewardController::class, 'showVoucher']);
 Route::get('/carbon/sources', [\App\Http\Controllers\CarbonSourcesController::class, 'show']);
 Route::get('/stats/public', [\App\Http\Controllers\PublicStatsController::class, 'show']);
 Route::get('/machines', [MachineController::class, 'index']);
-Route::get('/machines/{id}', [MachineController::class, 'show']);
+Route::get('/machines/{id}', [MachineController::class, 'show'])->whereNumber('id');
+Route::get('/kiosk/machines/{code}', [MachineController::class, 'kiosk']);
 
 Route::middleware('platform')->prefix('platform')->group(function () {
     Route::get('/locations', [\App\Http\Controllers\PlatformController::class, 'locations']);
@@ -76,7 +77,7 @@ Route::post('/hardware/sort', [TransactionController::class, 'hardwareSort']);
 // "legacy" (the 4-bin service is running) or "unavailable" (no answer), so
 // the kiosk knows which flow to use.
 Route::get('/hardware/state', [TransactionController::class, 'hardwareState']);
-Route::post('/hardware/deposit', [TransactionController::class, 'hardwareDeposit']);
+Route::post('/hardware/deposit', [TransactionController::class, 'hardwareDeposit'])->middleware('ops.pause');
 Route::post('/hardware/flush', [TransactionController::class, 'hardwareFlush']);
 Route::get('/hardware/flap-check', [TransactionController::class, 'hardwareFlapCheck']);
 
@@ -84,14 +85,14 @@ Route::get('/hardware/flap-check', [TransactionController::class, 'hardwareFlapC
 // App\Models\User::guest() placeholder account so guest activity shows up in
 // the admin dashboard's existing Transaction-based stats/charts alongside
 // real logged-in sessions, without those queries needing to change.
-Route::post('/hardware/session/start', [TransactionController::class, 'guestSessionStart']);
-Route::post('/hardware/session/complete', [TransactionController::class, 'guestSessionComplete']);
+Route::post('/hardware/session/start', [TransactionController::class, 'guestSessionStart'])->middleware('ops.pause');
+Route::post('/hardware/session/complete', [TransactionController::class, 'guestSessionComplete'])->middleware('ops.pause');
 Route::post('/hardware/session/end', [TransactionController::class, 'guestSessionEnd']);
 
 }); // end machine.auth
 
 // Protected routes (require auth or valid kiosk token)
-Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active'])->group(function () {
+Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active', 'password.fresh'])->group(function () {
 
     // Auth
     Route::post('/auth/logout', [AuthController::class, 'logout']);
@@ -111,13 +112,13 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
     Route::get('/user/sessions', [UserController::class, 'sessions']);
     Route::get('/user/active-session', [UserController::class, 'activeSession']);
     Route::get('/user/reward-items', [RewardController::class, 'index']);
-    Route::post('/user/reward-items/{id}/redeem', [RewardController::class, 'redeem']);
+    Route::post('/user/reward-items/{id}/redeem', [RewardController::class, 'redeem'])->middleware('ops.pause');
     // Named /user/reward-redemptions, not /user/redemptions: that path is already
     // used by UserSettingsView.vue's unrelated (currently dead) points→cash
     // redemption feature, which expects a plain array response.
     Route::get('/user/reward-redemptions', [RewardController::class, 'history']);
     Route::get('/user/reward-rate', [RewardController::class, 'rate']);
-    Route::post('/user/redeem', [CashOutController::class, 'store']);
+    Route::post('/user/redeem', [CashOutController::class, 'store'])->middleware('ops.pause');
     Route::get('/user/redemptions', [CashOutController::class, 'history']);
     Route::get('/user/support-contact', [UserController::class, 'supportContact']);
     Route::get('/user/cash-out/config', [CashOutController::class, 'config']);
@@ -126,7 +127,7 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
     Route::delete('/user/payout-accounts/{id}', [CashOutController::class, 'deleteAccount'])->whereNumber('id');
 
     // Recycling Sessions
-    Route::post('/sessions/start', [SessionController::class, 'start']);
+    Route::post('/sessions/start', [SessionController::class, 'start'])->middleware('ops.pause');
     Route::get('/sessions/{sessionCode}/status', [SessionController::class, 'status']);
     Route::get('/sessions/{sessionCode}', [SessionController::class, 'show']);
     Route::post('/sessions/{sessionCode}/end', [SessionController::class, 'end']);
@@ -137,11 +138,11 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
     Route::post('/transactions/open-lid', [TransactionController::class, 'openLid']);
     Route::post('/transactions/insert-item', [TransactionController::class, 'insertItem']);
     Route::post('/transactions/process-conveyor', [TransactionController::class, 'processConveyor']);
-    Route::post('/transactions/capture-image', [TransactionController::class, 'captureImage']);
-    Route::post('/transactions/classify', [TransactionController::class, 'classify']);
-    Route::post('/transactions/weigh', [TransactionController::class, 'weigh']);
-    Route::post('/transactions/complete', [TransactionController::class, 'complete']);
-    Route::post('/transactions/reject', [TransactionController::class, 'reject']);
+    Route::post('/transactions/capture-image', [TransactionController::class, 'captureImage'])->middleware('ops.pause');
+    Route::post('/transactions/classify', [TransactionController::class, 'classify'])->middleware('ops.pause');
+    Route::post('/transactions/weigh', [TransactionController::class, 'weigh'])->middleware('ops.pause');
+    Route::post('/transactions/complete', [TransactionController::class, 'complete'])->middleware('ops.pause');
+    Route::post('/transactions/reject', [TransactionController::class, 'reject'])->middleware('ops.pause');
 
     // Admin only routes
     Route::middleware('admin')->prefix('admin')->group(function () {
@@ -164,8 +165,10 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
         Route::get('/logs/export', [AdminController::class, 'exportLogs']);
         Route::get('/redemptions/export', [AdminController::class, 'exportRedemptions']);
         Route::get('/users', [AdminController::class, 'users']);
+        Route::post('/users', [AdminController::class, 'createUser'])->middleware('ops.pause');
+        Route::post('/demo/reset-points', [AdminController::class, 'resetDemoPoints'])->middleware('ops.pause');
         Route::get('/users/{id}', [AdminController::class, 'showUser']);
-        Route::put('/users/{id}', [AdminController::class, 'updateUser']);
+        Route::put('/users/{id}', [AdminController::class, 'updateUser'])->middleware('ops.pause:account-edit');
         Route::delete('/users/{id}', [AdminController::class, 'deleteUser']);
         Route::get('/machines', [AdminController::class, 'machines']);
         Route::post('/machines', [AdminController::class, 'createMachine']);
@@ -206,7 +209,7 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
         Route::put('/reward-items/{id}', [AdminController::class, 'updateRewardItem']);
         Route::delete('/reward-items/{id}', [AdminController::class, 'deleteRewardItem']);
         Route::get('/redemptions', [AdminController::class, 'redemptions']);
-        Route::post('/vouchers/{code}/use', [AdminController::class, 'useVoucher']);
+        Route::post('/vouchers/{code}/use', [AdminController::class, 'useVoucher'])->middleware('ops.pause');
         Route::post('/request-bin-collection', [AdminController::class, 'requestBinCollection']);
         Route::get('/export-excel', [AdminController::class, 'exportExcel']);
         Route::post('/export-excel/email', [AdminController::class, 'emailExcelReport']);

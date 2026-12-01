@@ -1,5 +1,7 @@
 // src/locales/index.js
 import id from './id.js'
+import { demoRole } from './demoRole.js'
+import { adminAccounts } from './adminAccounts.js'
 import { adminUi } from './adminUi.js'
 import { platformMessages } from './platform.js'
 import { cashOutMessages } from './cashOut.js'
@@ -606,6 +608,7 @@ pwDifferent: "Different from your current password",pwMatches: "Confirmation mat
       openAdminPanel: 'Open Admin Panel',
     },
     scan: {
+      kioskContinuation: 'Continue on the kiosk screen.',
       elsewhereTitle: 'You still have a session at {machine}',
       elsewhereText: 'Finish it there first, or end it here.',
       viewSession: 'View session',
@@ -1309,6 +1312,7 @@ pwDifferent: "Berbeza daripada kata laluan semasa",pwMatches: "Pengesahan sepada
       openAdminPanel: 'Buka Panel Admin',
     },
     scan: {
+      kioskContinuation: 'Teruskan pada skrin kiosk.',
       elsewhereTitle: 'Anda masih ada sesi di {machine}',
       elsewhereText: 'Selesaikan di sana dahulu, atau tamatkannya di sini.',
       viewSession: 'Lihat sesi',
@@ -1418,6 +1422,9 @@ pwDifferent: "Berbeza daripada kata laluan semasa",pwMatches: "Pengesahan sepada
 
 // Admin panel text lives in adminUi.js (one file, three languages).
 for (const lang of ['en', 'my', 'id']) {
+  messages[lang].demoRole = demoRole[lang]
+  messages[lang].adminAccounts = adminAccounts[lang]
+  messages[lang].session.insertBtn = demoRole[lang].insert
   messages[lang].receipt = kioskReceipt[lang]
   messages[lang].adminUi = { ...adminUi[lang], cashOut: adminCashOut[lang] }
   messages[lang].platform = platformMessages[lang]

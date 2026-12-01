@@ -2,14 +2,14 @@
   <div v-if="!kiosk" class="cash-out-home">
     <div v-if="notice" class="result-notice" role="status">
       <ProviderLogo :type="notice.destination?.type" :provider="notice.destination?.provider" />
-      <p><strong>{{ notice.status === 'paid' ? $t('cashOut.notice.paidTitle') : $t('cashOut.notice.returnedTitle') }}</strong><span>{{ noticeText }}</span></p>
+      <p><strong>{{ isSimulated(notice) ? $t('demoRole.demoRequest') : notice.status === 'paid' ? $t('cashOut.notice.paidTitle') : $t('cashOut.notice.returnedTitle') }}</strong><span>{{ noticeText }}</span></p>
       <button type="button" class="dismiss" :aria-label="$t('cashOut.notice.dismiss')" @click="dismiss">
         <PhX :size="20" aria-hidden="true" />
       </button>
     </div>
     <RouterLink to="/cash-out" class="cash-out-link">
       <PhWallet :size="22" aria-hidden="true" />
-      <span>{{ maxSen === null ? $t('dashboard.cashOut') : $t('dashboard.cashOutValue', { rm: maxSen % 100 === 0 ? String(maxSen / 100) : rm(maxSen) }) }}</span>
+      <span>{{ config?.simulated ? `${$t('demoRole.simulatedRm')} ${rm(maxSen || 0)}` : maxSen === null ? $t('dashboard.cashOut') : $t('dashboard.cashOutValue', { rm: maxSen % 100 === 0 ? String(maxSen / 100) : rm(maxSen) }) }}</span>
       <span v-if="notice" class="unseen-dot" :aria-label="$t('cashOut.notice.unseen')"></span>
       <PhCaretRight :size="18" aria-hidden="true" />
     </RouterLink>
@@ -17,6 +17,7 @@
 </template>
 
 <script setup>
+import {cashOutCurrency,cashOutStatusKey,isSimulated} from '@/utils/simulated'
 import { ref, computed, onMounted, inject, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -32,12 +33,13 @@ const auth = useAuthStore()
 const { t, te } = useI18n()
 const kiosk = isKioskMode()
 const config = ref(null)
-const maxSen = computed(() => maxCashOutSen(config.value?.settings, Number(auth.user?.total_points || 0), config.value?.remaining_today_sen))
+const maxSen = computed(() => maxCashOutSen(config.value?.settings, Number((config.value?.simulated ? auth.user?.demo_total_points : auth.user?.total_points) || 0), config.value?.remaining_today_sen))
 const items = ref([])
-const notice = computed(() => latestUnseenResult(items.value, loadSeen(auth.user?.id)))
+const notice = computed(() => latestUnseenResult(items.value.filter(r => loadSeen(auth.user?.id,undefined,cashOutCurrency(r))[r.id] !== r.status), {}))
 const noticeText = computed(() => {
   const item = notice.value
   if (!item) return ''
+  if (isSimulated(item)) return t(cashOutStatusKey(item))
   const reason = item.reject_reason && te(`cashOut.reasons.${item.reject_reason}`) ? t(`cashOut.reasons.${item.reject_reason}`) : (item.reject_reason || '')
   return item.status === 'paid'
     ? t('cashOut.notice.paid', { rm: rm(item.amount_sen), provider: EWALLET_SHORT[item.destination?.provider] || item.destination?.provider || '', masked: (item.destination?.masked || '').replace(/ /g, ' ').replace(/-/g, '‑'), ref: item.payout_reference || '' })

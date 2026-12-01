@@ -8,7 +8,7 @@ class AdminMiddleware {
         if ($request->attributes->get('via_kiosk_token')) {
             return response()->json(['success' => false, 'message' => 'Access denied. Admin only.'], 403);
         }
-        if ($request->user()?->role !== 'admin') {
+        if (!$request->user()?->isAdminRole()) {
             return response()->json(['success' => false, 'message' => 'Access denied. Admin only.'], 403);
         }
         return $next($request);

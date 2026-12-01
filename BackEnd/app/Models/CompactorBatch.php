@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CompactorBatch extends Model
 {
+    use \App\Models\Concerns\RecordsMachineActivity;
     protected $fillable = [
         'user_id', 'machine_id', 'plastic_count', 'aluminum_count', 'non_target_count',
         'points_earned', 'carbon_kg', 'is_demo', 'created_at',

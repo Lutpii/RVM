@@ -23,7 +23,7 @@ use Tests\TestCase;
 
 class CashOutDeletionTest extends TestCase
 {
-    use DatabaseMigrations;
+    use DatabaseMigrations, MakesRedemptions;
 
     protected function setUp(): void
     {
@@ -35,7 +35,7 @@ class CashOutDeletionTest extends TestCase
 
     protected function beforeRefreshingDatabase(): void
     {
-        $this->assertStringStartsWith('rvm_db_test', DB::connection()->getDatabaseName());
+        $this->assertStringStartsWith('rvm_db_test_', DB::connection()->getDatabaseName());
     }
 
     private function user(string $role = 'user'): User
@@ -45,7 +45,7 @@ class CashOutDeletionTest extends TestCase
 
     private function row(User $user, string $status): RewardRedemption
     {
-        return RewardRedemption::create(['user_id' => $user->id, 'reward_name' => 'Cash Redemption', 'points_spent' => 500,
+        return $this->realRedemption(['user_id' => $user->id, 'reward_name' => 'Cash Redemption', 'points_spent' => 500,
             'ewallet_provider' => 'GrabPay', 'ewallet_account' => '60123456789', 'payout_status' => $status,
             'payout_method' => 'manual', 'destination_type' => 'ewallet', 'amount_sen' => 500, 'provenance' => 'live',
             'user_name_snapshot' => $user->name, 'user_email_snapshot' => $user->email]);
@@ -160,8 +160,8 @@ class CashOutDeletionTest extends TestCase
         $claimant = $this->user('admin');
         $this->claimedBy($claimant);
         Sanctum::actingAs($this->user('admin'), ['*']);
-        foreach ([['role' => 'user'], ['account_status' => 'suspended']] as $change) {
-            $this->putJson('/api/admin/users/' . $claimant->id, $change)->assertUnprocessable()->assertJsonPath('code', 'holds_claims');
+        foreach ([[['role' => 'user'], 'held_claims'], [['account_status' => 'suspended'], 'holds_claims']] as [$change, $code]) {
+            $this->putJson('/api/admin/users/' . $claimant->id, $change)->assertUnprocessable()->assertJsonPath('code', $code);
         }
         $fresh = $claimant->fresh();
         $this->assertSame('admin', $fresh->role);

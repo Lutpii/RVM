@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div class="overlay" @click.self="!busy && $emit('close')">
-      <div ref="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="co-admin-title" @keydown.esc="!busy && $emit('close')">
+      <div ref="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="co-admin-title" tabindex="-1" @keydown="onKey" @keydown.esc="!busy && $emit('close')">
         <div class="head">
           <h3 id="co-admin-title">{{ $t('adminUi.cashOut.detail.title', { id }) }}</h3>
           <button ref="closeBtn" type="button" class="icon-btn" :aria-label="$t('adminUi.cashOut.detail.close')" :disabled="busy" @click="$emit('close')">
@@ -12,11 +12,12 @@
         <div v-if="loading" class="loading" aria-busy="true"><span class="spinner" aria-hidden="true"></span></div>
         <p v-else-if="!r" class="msg err" role="alert">{{ message || $t('adminUi.cashOut.detail.error') }}</p>
         <template v-else>
+          <p v-if="simulated" class="hint">{{ $t('adminAccounts.demoDetail') }}</p>
           <div class="info">
             <div class="row"><span class="k">{{ $t('adminUi.cashOut.detail.user') }}</span><span>{{ r.user?.name }}</span></div>
-            <div class="row"><span class="k">{{ $t('adminUi.cashOut.detail.sendTo') }}</span>
+            <div v-if="!simulated" class="row"><span class="k">{{ $t('adminUi.cashOut.detail.sendTo') }}</span>
               <span class="prov"><ProviderLogo :type="r.destination.type" :provider="r.destination.provider" :bank-code="r.destination.bank_code" :size="20" /> {{ providerName }}</span></div>
-            <div class="row big">
+            <div v-if="!simulated" class="row big">
               <label class="k" for="cashout-recipient-number">{{ r.destination.type === 'bank' ? $t('adminUi.cashOut.detail.account') : $t('adminUi.cashOut.detail.number') }}</label>
               <span class="val recipient-value"><input id="cashout-recipient-number" class="recipient-number" :value="accountDisplay" readonly @focus="$event.target.select()" />
                 <button v-if="canPay" type="button" :class="['copy', { done: copied === 'account' }]" :aria-label="$t('adminUi.cashOut.detail.copyRecipient')" @click="copy('account', copyAccount)">
@@ -26,13 +27,13 @@
                 <span class="sr-only" role="status" aria-live="polite">{{ copied === 'account' ? $t('adminUi.cashOut.detail.copied') : '' }}</span>
               </span></div>
             <div class="row big"><span class="k">{{ $t('adminUi.cashOut.detail.amount') }}</span>
-              <span class="val money">RM {{ rm(r.amount_sen) }}
+              <span class="val money">{{ simulated ? $t('demoRole.simulatedRm') : 'RM' }} {{ rm(r.amount_sen) }}
                 <button v-if="canPay" type="button" :class="['copy', { done: copied === 'amount' }]" @click="copy('amount', rm(r.amount_sen))">
                   <component :is="copied === 'amount' ? PhCheck : PhCopy" :size="16" weight="bold" aria-hidden="true" />
                   {{ copied === 'amount' ? $t('adminUi.cashOut.detail.copied') : $t('adminUi.cashOut.detail.copy') }}
                 </button>
               </span></div>
-            <div class="row"><span class="k">{{ $t('adminUi.cashOut.detail.points') }}</span><span>{{ r.points_spent }} pts</span></div>
+            <div class="row"><span class="k">{{ $t('adminUi.cashOut.detail.points') }}</span><span>{{ r.points_spent }} {{ simulated ? $t('demoRole.points') : 'pts' }}</span></div>
             <div class="row"><span class="k">{{ $t('adminUi.cashOut.detail.requested') }}</span>
               <span>{{ when(r.created_at) }} <span v-if="r.overdue && isOpenState" class="tag late"><PhWarning :size="13" weight="bold" aria-hidden="true" /> {{ $t('adminUi.cashOut.overdue', { time: waitingLabel(r.created_at) }) }}</span></span></div>
             <div class="row"><span class="k">{{ $t('adminUi.cashOut.cols.status') }}</span>
@@ -43,7 +44,16 @@
           <p v-if="message" :class="['msg', messageTone]" role="alert">{{ message }}</p>
 
           <!-- Gateway requests: admin cannot act (X19) -->
-          <p v-if="r.payout_method !== 'manual' && isOpenState" class="hint">{{ $t('adminUi.cashOut.detail.gateway') }}</p>
+          <template v-if="simulated">
+            <p v-if="isOpenState" id="demo-no-money" class="hint">{{ $t('adminAccounts.noMoney') }}</p>
+            <button v-if="r.status==='pending'" type="button" class="primary" :disabled="busy" aria-describedby="demo-no-money" @click="act('claim')">{{ $t('adminAccounts.startDemo') }}</button>
+            <button v-if="holder" type="button" class="primary" :disabled="busy" aria-describedby="demo-no-money" @click="act('paid')">{{ $t('adminAccounts.completeDemo') }}</button>
+            <button v-if="r.status==='pending'" type="button" class="danger" :disabled="busy" aria-describedby="demo-no-money" @click="act('reject',{reason_code:'other',reason_text:t('adminAccounts.rejectDemo')})">{{ $t('adminAccounts.rejectDemo') }}</button>
+            <button v-if="holder" type="button" class="secondary" :disabled="busy" aria-describedby="demo-no-money" @click="act('release')">{{ $t('adminUi.cashOut.detail.release') }}</button>
+            <p v-if="r.status==='paid'" class="ok-note">{{ $t('adminAccounts.demoDone') }}</p>
+            <p v-else-if="r.status==='processing'&&!holder" class="hint">{{ $t('adminUi.cashOut.detail.claimedByOther',{name:r.claimed_by?.name || ''}) }}</p>
+          </template>
+          <p v-else-if="r.payout_method !== 'manual' && isOpenState" class="hint">{{ $t('adminUi.cashOut.detail.gateway') }}</p>
 
           <!-- Awaiting: claim or reject -->
           <template v-else-if="r.status === 'pending' && mode !== 'reject'">
@@ -134,7 +144,7 @@
           </template>
 
           <!-- Delivery state in every status (X40); retry never changes the payout state -->
-          <div v-if="hasNotifications(r.notifications)" class="notif">
+          <div v-if="!simulated && hasNotifications(r.notifications)" class="notif">
             <b>{{ $t('adminUi.cashOut.detail.notifications') }}</b>
             <span>{{ $t('adminUi.cashOut.detail.telegram') }}: {{ notifText(r.notifications.telegram) }}</span>
             <span>{{ $t('adminUi.cashOut.detail.email') }}: {{ notifText(r.notifications.email, 'email') }}</span>
@@ -154,6 +164,7 @@ import api from '@/services/api'
 import { trackSlow } from '@/utils/slowAction'
 import { useAuthStore } from '@/store/auth'
 import { formatMobile, newOperationId, statusMeta, waitingLabel } from '@/utils/payout'
+import { cashOutStatusKey } from '@/utils/simulated'
 import { notificationLabelKey, canRetryNotifications, hasNotifications } from '@/utils/admin/cashOutNotifications'
 import ProviderLogo from '@/components/cashout/ProviderLogo.vue'
 import { EWALLET_SHORT, rm } from '@/components/cashout/providers'
@@ -181,15 +192,27 @@ const reasonText = ref('')
 const tried = ref(false)
 const copied = ref('')
 const closeBtn = ref(null)
+const sheet = ref(null)
+let opener
+function onKey(event) {
+  if(event.key!=='Tab')return
+  const controls=[...(sheet.value?.querySelectorAll?.('button:not(:disabled), input:not(:disabled), textarea:not(:disabled)') || [])]
+  const first=controls[0],last=controls.at(-1)
+  if(!first){event.preventDefault();sheet.value?.focus();return}
+  if(event.shiftKey&&globalThis.document?.activeElement===first){event.preventDefault();last.focus()}
+  else if(!event.shiftKey&&globalThis.document?.activeElement===last){event.preventDefault();first.focus()}
+}
 // One action id per intended action: reused on a network retry, renewed after a result.
 const pendingIds = {}
 let copyTimer = null
 
 const holder = computed(() => r.value?.status === 'processing' && r.value?.claimed_by?.id === auth.user?.id && !!claimToken.value)
-const canPay = computed(() => holder.value)
+const simulated = computed(() => r.value?.payout_method==='simulated' || r.value?.is_demo===true || r.value?.simulated===true)
+const canPay = computed(() => holder.value && !simulated.value)
 const isOpenState = computed(() => ['pending', 'processing'].includes(r.value?.status))
 const meta = computed(() => statusMeta(r.value?.status))
 const statusText = computed(() => {
+  if (simulated.value) return t(cashOutStatusKey(r.value))
   if (r.value?.status === 'processing' && r.value?.needs_reconciliation) return t('adminUi.cashOut.needsCheckTag')
   return t(meta.value.labelKey)
 })
@@ -273,11 +296,13 @@ async function act(path, extra = {}) {
       message.value = t('adminUi.cashOut.detail.network')
       if (path === 'claim') await load() // lost claim response: the holder gets the token back from the detail
       messageTone.value = 'err'
+      showToast?.(message.value, 'error')
       return
     }
     delete pendingIds[key]
     message.value = e.response.status === 409 ? t('adminUi.cashOut.detail.conflict') : (e.response.data?.message || t('adminUi.cashOut.detail.error'))
     messageTone.value = 'err'
+    showToast?.(message.value, 'error')
     if (e.response.status === 409) { mode.value = null; await load(); emit('changed') }
   } finally {
     busy.value = false
@@ -286,6 +311,7 @@ async function act(path, extra = {}) {
 }
 
 function toastFor(path, data) {
+  if(simulated.value) {showToast?.(t(path==='paid'?'adminAccounts.demoDone':'adminAccounts.demoUpdated'));return}
   if (path === 'claim') showToast?.(t('adminUi.cashOut.toast.claimed'))
   else if (path === 'paid' || (path === 'resolve' && data.status === 'paid')) {
     showToast?.(t('adminUi.cashOut.toast.paid', { rm: rm(r.value?.amount_sen), email: notifText(r.value?.notifications?.email, 'email') }))
@@ -311,8 +337,8 @@ function submitReject() {
   act('reject', { reason_code: reasonCode.value, reason_text: reasonCode.value === 'other' ? reasonText.value.trim() : null })
 }
 
-onMounted(async () => { await load(); await nextTick(); closeBtn.value?.focus() })
-onBeforeUnmount(() => clearTimeout(copyTimer))
+onMounted(async () => { opener=globalThis.document?.activeElement; await nextTick(); closeBtn.value?.focus(); await load() })
+onBeforeUnmount(() => {clearTimeout(copyTimer);opener?.focus?.()})
 </script>
 
 <style scoped>
@@ -364,7 +390,7 @@ onBeforeUnmount(() => clearTimeout(copyTimer))
 .actions > * { flex: 1; }
 .primary, .danger, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
-.primary { border: none; background: #16a34a; color: #fff; }
+.primary { border: none; background: #15803d; color: #fff; }
 .secondary { border: 1px solid var(--border); background: var(--bg-card); color: var(--text-primary); }
 .secondary.small { min-height: 44px; align-self: flex-start; }
 .danger { border: none; background: var(--danger-button, #dc2626); color: #fff; }
@@ -372,4 +398,10 @@ onBeforeUnmount(() => clearTimeout(copyTimer))
 .link { color: var(--text-secondary); } .link-danger { color: var(--accent-red); }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
 button:focus-visible { outline: 2px solid #16a34a; outline-offset: 2px; }
+[data-theme="dark"] .tag.amber { color:#fbbf24; }
+[data-theme="dark"] .tag.blue { color:#93c5fd; }
+[data-theme="dark"] .tag.green { color:#4ade80; }
+[data-theme="dark"] .tag.red, [data-theme="dark"] .tag.late { color:#fca5a5; }
+.tag { min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.tag svg { flex-shrink:0; }
 </style>

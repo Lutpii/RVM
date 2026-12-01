@@ -4,7 +4,6 @@ namespace Tests\Feature;
 use App\Models\AdminLog;
 use App\Models\RecyclingSession;
 use App\Models\RewardItem;
-use App\Models\RewardRedemption;
 use App\Models\RvmMachine;
 use App\Models\Transaction;
 use App\Models\User;
@@ -12,10 +11,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\ReadsExcelDownloads;
 use Tests\TestCase;
+use Tests\Feature\CashOut\MakesRedemptions;
 
 class AdminTableExportTest extends TestCase
 {
-    use RefreshDatabase, ReadsExcelDownloads;
+    use RefreshDatabase, ReadsExcelDownloads, MakesRedemptions;
 
     private static int $seq = 0;
 
@@ -171,7 +171,7 @@ class AdminTableExportTest extends TestCase
     {
         $item = RewardItem::create(['name' => 'Coffee', 'points_cost' => 100, 'stock' => null, 'is_active' => true]);
         $u = $this->makeUser('Alice');
-        RewardRedemption::create(['user_id' => $u->id, 'reward_item_id' => $item->id, 'reward_name' => 'Coffee', 'points_spent' => 100, 'voucher_code' => 'ABC123']);
+        $this->realRedemption(['user_id' => $u->id, 'reward_item_id' => $item->id, 'reward_name' => 'Coffee', 'points_spent' => 100, 'voucher_code' => 'ABC123']);
         $this->asAdmin();
 
         $history = $this->excelTable($this->get('/api/admin/redemptions/export'));

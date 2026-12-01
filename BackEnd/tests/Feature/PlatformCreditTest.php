@@ -18,6 +18,18 @@ class PlatformCreditTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function beforeRefreshingDatabase(): void
+    {
+        $this->assertStringStartsWith('rvm_db_test_', \Illuminate\Support\Facades\DB::connection()->getDatabaseName());
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        \Illuminate\Support\Facades\Cache::flush();
+        \App\Support\DemoRoleFlag::set(['enabled' => true, 'ticks_enabled' => true], null, 'test');
+    }
+
     public function test_compactor_batch_seeds_ultra_rvm_reward_config_per_item(): void
     {
         app(\App\Services\RewardConfigService::class)->save(['plastic' => 5, 'aluminum' => 8, 'glass' => 5, 'paper' => 3]);
@@ -34,6 +46,8 @@ class PlatformCreditTest extends TestCase
         $this->assertTrue($batch->is_demo);
         $this->assertDatabaseCount('points_history', 0);
         $this->assertTrue($batch->created_at->equalTo($at));
+        $this->assertSame(62, $user->fresh()->demo_total_points);
+        $this->assertDatabaseCount('demo_points_history', 1);
     }
 
     public function test_compactor_batch_uses_compactor_points_not_ultra_rvm(): void
@@ -47,7 +61,7 @@ class PlatformCreditTest extends TestCase
         $service = app(PlatformCreditService::class);
         $this->assertSame(6, $service->creditCompactorBatch($user, $machine, 3, 0, 2)->points_earned);
         app(RewardConfigService::class)->save(['plastic' => 30, 'aluminum' => 40]);
-        $this->assertSame(28, $service->creditCompactorBatch($user, $machine, 3, 2, 5)->points_earned);
+        $this->assertSame(28, $service->creditCompactorBatch($user, $machine, 3, 2, 5, now()->addMinute())->points_earned);
         $this->assertSame(100, $user->fresh()->total_points);
     }
 
@@ -108,13 +122,15 @@ class PlatformCreditTest extends TestCase
 
     private function user(): User
     {
-        return User::create([
+        $user = User::create([
             'name' => 'Credit Test User',
             'email' => 'platform-credit@example.test',
             'role' => 'user',
             'is_verified' => true,
             'total_points' => 100,
         ]);
+        $user->forceFill(['account_role' => 'demo'])->save();
+        return $user;
     }
 
     private function machine(string $type): RvmMachine

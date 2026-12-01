@@ -54,8 +54,9 @@ class DemoSessionMachineTest extends TestCase
 
         Sanctum::actingAs($u, ['*']);
         $this->postJson('/api/sessions/start', ['machine_id' => $demo->id, 'qr_token' => $qr->qr_token])
-            ->assertStatus(400)
-            ->assertJson(['success' => false, 'session_code' => $old->session_code]);
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'session_already_active')
+            ->assertJsonMissingPath('session_code');
         $this->assertSame('active', $old->fresh()->status);
     }
 

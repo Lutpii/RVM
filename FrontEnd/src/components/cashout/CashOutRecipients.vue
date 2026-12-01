@@ -13,7 +13,7 @@ async function loadAccounts(){accounts.value=(await api.get('/user/payout-accoun
 async function save(destination){
  if(busy.value||isKioskMode())return
  busy.value=true;error.value=''
- try {await api.post('/user/payout-accounts',{destination_type:destination.type,provider:destination.provider,account:destination.account});await loadAccounts();adding.value=false;saveCashOutDraft(auth.user?.id,{picker:null})}
+ try {await api.post('/user/payout-accounts',{destination_type:destination.type,provider:destination.provider,account:destination.account});await loadAccounts();adding.value=false;saveCashOutDraft(auth.user?.id,{picker:null},undefined,config.value?.simulated ? 'demo' : 'real')}
  catch(e){error.value=e.response?.data?.message||t('cashOut.errors.generic')}
  finally{busy.value=false}
 }
@@ -29,8 +29,8 @@ onMounted(async()=>{
  <div v-else :aria-busy="busy||loading">
   <p v-if="error" role="alert">{{error}}</p>
   <p v-if="loading" role="status">{{t('cashOut.confirm.busy')}}</p>
-  <DestinationPicker v-else-if="adding && config" :ewallets="config.ewallets" :banks="config.banks" :saved-count="accounts.length" :draft-user-id="auth.user?.id" :always-save="true" :busy="busy" @use="save" @back="adding=false" />
-  <ManageDestinations v-else :accounts="accounts" :show-back="false" @back="emit('back')" @changed="loadAccounts">
+  <DestinationPicker v-else-if="adding && config" :simulated="config.simulated" :ewallets="config.ewallets" :banks="config.banks" :saved-count="accounts.length" :draft-user-id="auth.user?.id" :always-save="true" :busy="busy" @use="save" @back="adding=false" />
+  <ManageDestinations v-else :simulated="config?.simulated" :accounts="accounts" :show-back="false" @back="emit('back')" @changed="loadAccounts">
    <template #actions><button data-add-recipient type="button" class="add-recipient" :disabled="!config || accounts.length>=5" @click="adding=true">{{t('cashOut.addAnother')}}</button></template>
   </ManageDestinations>
  </div>

@@ -1,6 +1,6 @@
 <template>
   <section class="platform-balance">
-    <div class="balance-label">{{ t('dashboard.platform.totalPoints') }}</div>
+    <div class="balance-label">{{ t(simulated ? 'demoRole.points' : 'dashboard.platform.totalPoints') }}</div>
     <strong class="balance-points">{{ number(points, 0) }}</strong>
     <div class="balance-carbon">
       <PhGlobe :size="17" weight="bold" aria-hidden="true" />
@@ -16,7 +16,7 @@ import { useI18n } from 'vue-i18n'
 import { intlLocale } from '@/composables/useLanguage'
 import CarbonSourcesNote from './CarbonSourcesNote.vue'
 
-defineProps({ points: { type: Number, default: 0 }, carbon: { type: Number, default: 0 } })
+defineProps({ simulated: Boolean, points: { type: Number, default: 0 }, carbon: { type: Number, default: 0 } })
 const { t, locale } = useI18n()
 
 function number(value, digits) {

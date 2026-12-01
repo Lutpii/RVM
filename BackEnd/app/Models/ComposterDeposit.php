@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ComposterDeposit extends Model
 {
+    use \App\Models\Concerns\RecordsMachineActivity;
     protected $fillable = [
         'user_id', 'machine_id', 'weight_kg', 'points_earned', 'carbon_kg', 'is_demo', 'created_at',
     ];
