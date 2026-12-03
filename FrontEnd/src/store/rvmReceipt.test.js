@@ -88,7 +88,8 @@ it('guest weigh returns its server quote without completing or sorting an item',
     .mockResolvedValueOnce({ data: { success: true, item_id: 81, accepted: true, material: 'plastic', quoted_points: 0, weight_grams: 0 } })
   await rvm.processStep('capture')
   await rvm.processStep('classify')
-  expect(await rvm.processStep('weigh')).toMatchObject({ quoted_points: 0, weight_grams: 0 })
+  expect(await rvm.processStep('weigh')).toMatchObject({ quoted_points: 0 })
+  expect(await rvm.processStep('weigh')).not.toHaveProperty('weight_grams')
   expect(api.post).toHaveBeenCalledTimes(2)
   expect(rvm.localSummary.transactions).toEqual([])
 })
@@ -166,4 +167,44 @@ it('a late guest-start response cannot replace a newer session', async () => {
   await expect(starting).rejects.toThrow()
   expect(rvm.session.session_code).toBe('S-new')
   expect(rvm.isGuest).toBe(false)
+})
+
+
+it('local completion projections omit legacy weight keys and aliases', () => {
+  const rvm = useRvmStore()
+  rvm.session = { session_code: 'S-15' }
+  rvm.recordReceipt({ success: true, item_id: 150, transaction_id: 15, status: 'credited',
+    material: 'plastic', credited_points: 5, weight_grams: 23, weight: 23, carbon_saved: 0.012 })
+  expect(rvm.localSummary.transactions[0]).not.toHaveProperty('weight')
+  expect(rvm.localSummary.transactions[0]).not.toHaveProperty('weight_grams')
+  expect(rvm.localSummary.transactions[0]).toMatchObject({ material: 'plastic', points_earned: 5, carbon_saved: 0.012 })
+})
+
+
+it('restored cached quotes and receipts omit weights without losing item identity or credit', () => {
+  sessionStorage.setItem('rvm_kiosk_state', JSON.stringify({ machineCode: 'RVM-A',
+    session: { session_code: 'S-15' }, currentItem: { item_id: 15, material: 'plastic', quoted_points: 5, weight_grams: 23 },
+    currentTransaction: { item_id: 15, transaction_id: 25, credited_points: 5, weight: 23 },
+    localSummary: { transactions: [{ success: true, status: 'credited', item_id: 15, transaction_id: 25,
+      material: 'plastic', credited_points: 5, weight_grams: 23 }] } }))
+  const rvm = useRvmStore()
+  expect(rvm.restoreKioskSession('RVM-A')).toBe(true)
+  expect(rvm.currentItem).not.toHaveProperty('weight_grams')
+  expect(rvm.currentItem).toMatchObject({ item_id: 15, quoted_points: 5 })
+  expect(rvm.currentTransaction).not.toHaveProperty('weight')
+  expect(rvm.localSummary.transactions[0]).not.toHaveProperty('weight_grams')
+  expect(rvm.localSummary.points_earned).toBe(5)
+})
+
+it('cached legacy member/guest quote responses are projected without weight', async () => {
+  const rvm = useRvmStore()
+  rvm.session = { session_code: 'S-15' }
+  api.post.mockResolvedValue({ data: { success: true, item_id: 15, material: 'plastic', accepted: true,
+    quoted_points: 5, weight_grams: 23, weight: 23 } })
+  const result = await rvm.processStep('classify', { item_id: 15 })
+  expect(result).not.toHaveProperty('weight_grams')
+  expect(rvm.currentItem).not.toHaveProperty('weight')
+  rvm.isGuest = true
+  expect(await rvm.processStep('weigh')).toMatchObject({ item_id: 15, quoted_points: 5 })
+  expect(await rvm.processStep('weigh')).not.toHaveProperty('weight_grams')
 })

@@ -1,9 +1,10 @@
 <template>
-  <article class="station-card" :data-station-name="station.name">
+  <article class="station-card" :data-station-id="station.id">
     <header class="station-card-header">
       <div>
         <h3>{{ station.name }}</h3>
         <div class="station-card-summary">
+          <span v-if="station.capacityWarningCount">{{ t('binAlerts.count', { n: station.capacityWarningCount }) }}</span>
           <span>{{
             t('adminUi.stationCards.machines', { n: station.machineCount }, station.machineCount)
           }}</span

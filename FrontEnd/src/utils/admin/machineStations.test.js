@@ -12,25 +12,25 @@ const m = (id, name, extra = {}) => ({
   name,
   machine_code: `RVM-${id}`,
   status: 'active',
-  location_id: 1,
-  location: 'Main Lobby',
+  location_id: {Pekan:1, "RVM DSME":2, Demo:3, UMY:4, Gambang:5}[name] ?? 1,
+  station: {name},
+  location_name: 'Main Lobby',
   ...extra
 })
 const fixture = () => [
   m(1, 'Pekan', { is_demo: true }),
   m(2, 'Pekan', { machine_type: 'compactor', is_demo: true, display_status: 'almost_full' }),
   m(3, 'Pekan', { machine_type: 'composter', is_demo: true }),
-  m(4, 'Pekan', { location_id: 2, location: '2nd Floor' }),
+  m(4, 'Pekan', { location_name: '2nd Floor' }),
   m(5, 'RVM DSME', {
     machine_code: 'RVM-DSME',
-    location: 'DSME Engineering',
+    location_name: 'DSME Engineering',
     aluminum_level: 39,
     plastic_level: 36
   }),
   m(6, 'RVM DSME', {
     machine_type: 'compactor',
-    location_id: 3,
-    location: 'DSME Puchong',
+    location_name: 'DSME Puchong',
     is_demo: true
   }),
   m(7, 'Demo', { is_demo: true }),
@@ -38,7 +38,7 @@ const fixture = () => [
   m(9, 'Gambang')
 ]
 describe('station grouping', () => {
-  it('groups exact station names then locations in original order', () => {
+  it('groups station IDs then machine spots in original order', () => {
     const s = toStations(fixture())
     expect(s).toHaveLength(5)
     expect(s[0]).toMatchObject({ name: 'Pekan', machineCount: 4, attentionCount: 1 })
@@ -46,8 +46,8 @@ describe('station grouping', () => {
     expect(s[1].places).toHaveLength(2)
   })
   it('keeps missing locations and never-reported machines', () => {
-    const [s] = toStations([m(1, 'Legacy', { location_id: null, location: null })])
-    expect(s.places[0]).toMatchObject({ key: 'none', name: null })
+    const [s] = toStations([m(1, 'Legacy', { location_id: null, location_name: null })])
+    expect(s.places[0]).toMatchObject({ key: '', name: null })
     expect(s.attentionCount).toBe(0)
   })
   it('shows fullest accepted bin and ignores glass', () => {
@@ -121,12 +121,20 @@ describe('search, filters, columns and order', () => {
     ])
     expect(balanceColumns([], 1)).toEqual([[]])
   })
-  it('moves whole exact-name stations including interleaved rows and shared prefixes', () => {
-    const rows = [m(1, 'DSME'), m(2, 'DSME Annex'), m(3, 'DSME'), m(4, 'Third')]
-    expect(moveStation(rows, 'DSME Annex', -1).map((x) => x.id)).toEqual([2, 1, 3, 4])
-    expect(moveStation(rows, 'DSME', 1).map((x) => x.id)).toEqual([2, 1, 3, 4])
-    expect(moveStation(rows, 'DSME', -1)).toEqual(rows)
-    expect(moveStation(rows, 'Third', 1)).toEqual(rows)
+  it('moves whole ID stations including interleaved rows and shared prefixes', () => {
+    const rows = [m(1, 'DSME'), m(2, 'DSME Annex', {location_id:2}), m(3, 'DSME'), m(4, 'Third', {location_id:3})]
+    expect(moveStation(rows, 'location:2', -1).map((x) => x.id)).toEqual([2, 1, 3, 4])
+    expect(moveStation(rows, 'location:1', 1).map((x) => x.id)).toEqual([2, 1, 3, 4])
+    expect(moveStation(rows, 'location:1', -1)).toEqual(rows)
+    expect(moveStation(rows, 'location:3', 1)).toEqual(rows)
     expect(rows.map((x) => x.id)).toEqual([1, 2, 3, 4])
   })
+})
+
+it('station_identity_matrix: duplicate names, renamed IDs, and null singletons', () => {
+ const rows=[m(1,'A',{location_id:7,station:{id:7,name:'Same'}}),m(2,'B',{location_id:7,station:{id:7,name:'Same'}}),m(3,'A',{location_id:8,station:{id:8,name:'Same'}}),m(4,'A',{location_id:null}),m(5,'A',{location_id:null})]
+ expect(toStations(rows).map(s=>[s.id,s.machineCount])).toEqual([['location:7',2],['location:8',1],['unassigned:4',1],['unassigned:5',1]])
+ const renamed=rows.map(m=>m.location_id===7?{...m,station:{id:7,name:'Renamed'}}:m)
+ expect(toStations(renamed).map(s=>s.id)).toEqual(toStations(rows).map(s=>s.id))
+ expect(moveStation(renamed,'location:8',-1).map(m=>m.id)).toEqual([3,1,2,4,5])
 })

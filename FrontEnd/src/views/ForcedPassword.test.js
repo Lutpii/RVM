@@ -1,3 +1,4 @@
+import '@/test-utils/passwordInput'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { reactive, nextTick, defineComponent, h } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
@@ -10,6 +11,9 @@ import api from '@/services/api'
 import Account from './UserSettingsView.vue'
 import Password from '@/components/PasswordSettings.vue'
 import Dashboard from './DashboardView.vue'
+import StationCard from '@/components/platform/StationCard.vue'
+import LocationCard from '@/components/platform/LocationCard.vue'
+import '@/test-utils/materialIcon'
 import Rewards from './RewardsView.vue'
 import Badge from '@/components/DemoDataBadge.vue'
 import { markSeen } from '@/utils/cashOutNotice'
@@ -31,6 +35,11 @@ import '@/router'
 
 Badge.render=withClientRender(Badge,readFileSync(new URL('../components/DemoDataBadge.vue',import.meta.url),'utf8')).render
 Password.render=withClientRender(Password,readFileSync(new URL('../components/PasswordSettings.vue',import.meta.url),'utf8')).render
+// The native Vitest loader supplies SSR templates; exercise the real station
+// children with client renders, as the host-mounted Dashboard requires.
+for(const [component,file] of [[StationCard,'../components/platform/StationCard.vue'],[LocationCard,'../components/platform/LocationCard.vue']]){
+ component.render=withClientRender(component,readFileSync(new URL(file,import.meta.url),'utf8')).render
+}
 let wrappers=[]
 const flush=async()=>{for(let i=0;i<18;i++)await nextTick()}
 beforeEach(()=>{
@@ -61,6 +70,11 @@ it('forced password: login then 423 then change then normal navigation',async()=
  const w=mount(Account,'./UserSettingsView.vue');await flush()
  expect(w.find(n=>n.props.id==='pw-cur')).toBeTruthy()
  expect(state.focus).toHaveBeenCalledWith('pw-cur')
+  expect(w.find(n=>n.props.id==='pw-cur').props.autocomplete).toBe('current-password')
+  const eye=w.find(n=>n.props['aria-label']==='Show password: New Password')
+  expect(eye.props.type).toBe('button');eye.props.onClick();await nextTick()
+  expect(w.find(n=>n.props.id==='pw-new').props.type).toBe('text')
+  expect(w.find(n=>n.props.id==='pw-conf').props.type).toBe('password')
  expect(w.text()).not.toContain('Your Points')
  expect(get.mock.calls.map(c=>c[0])).not.toContain('/user/account-summary')
  w.find(n=>n.props.id==='pw-cur').props['onUpdate:modelValue']('initial123')
@@ -90,12 +104,26 @@ it.each([false,true])('account cards show every value for real and demo users af
  expect(text.includes('Simulated RM')).toBe(demo)
  expect(text.includes('Estimated impact')).toBe(demo)
 })
-it('stale cached machines are replaced by the server list',async()=>{
- useAuthStore().setAuth(user(),'t')
+it.each([false,true])('stale cached machines are replaced by the server list (demo=%s)',async demo=>{
+ useAuthStore().setAuth(user(demo),'t')
  localStorage.setItem('rvm_machines',JSON.stringify([{id:2,name:'Stale demo machine',is_demo:true}]))
- vi.spyOn(api,'get').mockImplementation(async path=>({data:path==='/machines'?{machines:[{id:1,name:'Physical RVM',status:'active',location_name:'Campus',bins:[]}]}:{success:true,user:user()}}))
+ // The server scopes discovery to the current audience; stale storage must not
+ // reintroduce a demo-only row for a real account (or replace the demo list).
+ const serverMachine={id:1,name:demo?'Current demo RVM':'Physical RVM',machine_code:'RVM-SERVER-1',is_demo:demo,status:'active',last_seen_at:new Date().toISOString(),location_name:'Campus',aluminum_level:25,plastic_level:50,paper_level:75}
+ const get=vi.spyOn(api,'get').mockImplementation(async path=>({data:path==='/machines'?{machines:[serverMachine]}:{success:true,user:user(demo)}}))
  const w=mount(Dashboard,'./DashboardView.vue');await flush()
- expect(w.text()).toContain('Physical RVM');expect(w.text()).not.toContain('Stale demo machine')
+ expect(get).toHaveBeenCalledWith('/machines')
+ expect(w.text()).toContain(serverMachine.name);expect(w.text()).not.toContain('Stale demo machine')
+ expect(w.all().filter(n=>n.props['data-machine-id']!=null).map(n=>n.props['data-machine-id'])).toEqual([1])
+ expect(w.text()).toContain('RVM-SERVER-1')
+ expect(w.text()).toContain(messages.en.platform.status.available)
+ expect(w.text().includes(messages.en.platform.simulated)).toBe(demo)
+ const toggle=w.find(n=>n.props.class==='location-toggle')
+ expect(toggle.props['aria-expanded']).toBe(false)
+ toggle.props.onClick();await flush()
+ expect(w.find(n=>n.props.class==='location-toggle').props['aria-expanded']).toBe(true)
+ expect(w.all().filter(n=>n.type==='progress').map(n=>n.props.value)).toEqual([25,50,75])
+ expect(w.all().filter(n=>n.props.class?.split?.(' ').includes('material-icon'))).toHaveLength(3)
 })
 
 it('dashboard shows DEMO balance rather than preserved real points',async()=>{

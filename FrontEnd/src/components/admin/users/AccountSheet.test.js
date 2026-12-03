@@ -1,3 +1,4 @@
+import PasswordInput from '@/test-utils/passwordInput'
 import {afterEach,expect,it,vi} from 'vitest'
 import {nextTick,ref,h,defineComponent} from 'vue'
 import {createI18n} from 'vue-i18n'
@@ -6,6 +7,20 @@ import {mountHost,withClientRender} from '@/test-utils/mountHost'
 import {messages} from '@/locales'
 import Sheet from './AccountSheet.vue'
 let w
+it('keeps the password eye in the sheet keyboard focus cycle',async()=>{
+ const doc={activeElement:null};vi.stubGlobal('document',doc);vi.stubGlobal('Document',class{});vi.stubGlobal('ShadowRoot',class{})
+ const rendered=withClientRender(Sheet,readFileSync(new URL('./AccountSheet.vue',import.meta.url),'utf8'))
+ w=mountHost(defineComponent({setup:()=>()=>h(rendered,{title:'Create'},{default:()=>h(PasswordInput,{id:'initial-password',label:'Initial password',autocomplete:'new-password'})})}),{plugins:[createI18n({legacy:false,locale:'en',messages})],onFocus:n=>{doc.activeElement=n}})
+ const root=w.find(n=>n.props.role==='dialog')
+ root.querySelectorAll=()=>w.all().filter(n=>root.contains(n)&&['button','input'].includes(n.type))
+ await nextTick();await nextTick()
+ const eye=w.find(n=>n.props['aria-label']==='Show password: Initial password')
+ expect(eye).toBeTruthy();doc.activeElement=eye
+ const preventDefault=vi.fn();root.props.onKeydown[0]({key:'Tab',preventDefault})
+ expect(preventDefault).toHaveBeenCalled();expect(doc.activeElement.props['aria-label']).toBe(messages.en.common.close)
+ root.props.onKeydown[0]({key:'Tab',shiftKey:true,preventDefault})
+ expect(doc.activeElement).toBe(eye)
+})
 afterEach(()=>{w?.unmount();vi.unstubAllGlobals()})
 it('sheets trap focus, close on Escape and return focus',async()=>{
  const opener={focus:vi.fn()},doc={activeElement:opener};vi.stubGlobal('document',doc)

@@ -1,3 +1,4 @@
+import '@/test-utils/passwordInput'
 import { beforeEach } from 'vitest'
 beforeEach(()=>{vi.stubGlobal('Document',class{});vi.stubGlobal('ShadowRoot',class{});vi.stubGlobal('document',{activeElement:null})})
 import { afterEach, expect, it, vi } from 'vitest'
@@ -45,7 +46,20 @@ it('saves user by default and prevents duplicate submissions', async () => {
  expect(api.post).toHaveBeenCalledTimes(1); expect(api.post.mock.calls[0][1].role).toBe('user'); finish({data:{user:{id:2}}}); await pending
 })
 it('password visibility controls are independent and named',async()=>{
- mount();const show=w.find(n=>n.props['aria-label']==='Show Initial password');await show.props.onClick();await nextTick()
+ mount();const show=w.find(n=>n.props['aria-label']==='Show password: Initial password');expect(show).toBeTruthy();await show.props.onClick();await nextTick()
  expect(w.find(n=>n.props.id==='create-password').props.type).toBe('text');expect(w.find(n=>n.props.id==='create-password_confirmation').props.type).toBe('password')
- expect(w.find(n=>n.props['aria-label']==='Show Confirm password')).toBeTruthy()
+ expect(w.find(n=>n.props['aria-label']==='Show password: Confirm password')).toBeTruthy()
+ expect(show.props.class.split(' ')).toContain('bg-transparent')
+ expect(w.find(n=>n.props.id==='create-password').props.autocomplete).toBe('new-password')
+})
+it('error_focus_and_autocomplete_preserved',async()=>{
+ let focused;mount({demoEnabled:true},n=>{focused=n})
+ for(const [key,value] of Object.entries({name:'New',email:'new@test.local',password:'password123',password_confirmation:'password123'}))w.find(n=>n.props.id==='create-'+key).props['onUpdate:modelValue'](value)
+ api.post.mockRejectedValue({response:{status:422,data:{errors:{password:['Choose another password']}}}})
+ await w.find(n=>n.type==='form').props.onSubmit({preventDefault(){}});await tick()
+ expect(focused.props.id).toBe('create-password')
+ expect(focused.props['aria-invalid']).toBe(true)
+ expect(focused.props['aria-describedby']).toBe('create-password-error')
+ expect(focused.props.autocomplete).toBe('new-password')
+ expect(w.text()).toContain('Choose another password')
 })

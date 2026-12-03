@@ -20,29 +20,6 @@
         <PointsCo2Card :simulated="auth.isDemo" :points="auth.displayBalance" :carbon="Number(auth.user?.total_carbon_saved || 0)" />
         <CashOutHomeCard />
       </div>
-      <section class="section-pad">
-        <h3 class="section-title"><PhMapPin class="points-sub-icon" weight="regular" /> {{ $t('dashboard.nearbyMachines') }}</h3>
-        <div v-if="loadingMachines" class="map-placeholder" role="status">{{ $t('dashboard.locating') }}</div>
-        <p v-else-if="locationError" role="status">{{ $t('platform.locationsError') }}</p>
-        <p v-else-if="!stations.length">{{ $t('platform.locationsEmpty') }}</p>
-        <div v-else class="platform-columns" :style="{ '--station-columns': stationColumns.length }">
-          <div v-for="(column, c) in stationColumns" :key="c" class="platform-column">
-          <StationCard v-for="station in column" :key="station.id" :station="station"
-            :expanded-id="selectedMachineId" @toggle="selectMachine" v-slot="{ place }">
-            <div class="map-embed">
-              <template v-if="place.latitude !== null && place.longitude !== null">
-                <div ref="mapContainer" class="leaflet-map"></div>
-                <span class="map-attribution">© OpenStreetMap contributors</span>
-              </template>
-              <div v-else class="no-map">{{ $t('dashboard.locationNotSet') }}</div>
-            </div>
-            <a :href="getDirectionsUrl({ ...place, name: station.name })" target="_blank" rel="noopener noreferrer" class="directions-btn">
-              <PhMapTrifold class="points-sub-icon" weight="regular" aria-hidden="true" /> {{ $t('dashboard.getDirections') }}
-            </a>
-          </StationCard>
-          </div>
-        </div>
-      </section>
     </template>
     <template v-else>
     <div class="section-pad">
@@ -62,68 +39,32 @@
 
     <div class="section-pad"><CashOutHomeCard /></div>
 
-    <!-- Nearby machines map -->
-    <div class="section-pad">
-      <h3 class="section-title"><PhMapPin class="points-sub-icon" weight="regular" /> {{ $t('dashboard.nearbyMachines') }}</h3>
-
-      <div class="map-placeholder" v-if="loadingMachines">
-        <div class="map-loading">
-          <div class="spinner-sm"></div>
-          <span>{{ $t('dashboard.locating') }}</span>
-        </div>
-      </div>
-
-      <div v-else class="machines-list">
-        <div v-for="(machine, index) in machines" :key="machine.id" class="machine-card" v-reveal="index" @click="selectMachine(machine)">
-          <div class="machine-header">
-            <div class="machine-dot" :class="machineDotClass(machine)"></div>
-            <div class="machine-info">
-              <strong>{{ machine.name }}</strong>
-              <!-- U06: only shown once the machine has sent a heartbeat -->
-              <em v-if="machineAvailability(machine, nowTick) !== 'unknown'" :class="['avail-label', 'avail-' + machineAvailability(machine, nowTick)]">
-                {{ $t(AVAILABILITY_LABEL[machineAvailability(machine, nowTick)]) }}
-              </em>
-              <span><PhMapPin class="points-sub-icon" weight="regular" /> {{ machine.location_name }}</span>
-            </div>
-            <span v-if="machine.is_demo" class="demo-chip">{{ $t('phoneSession.demoMachine') }}</span>
-            <span class="machine-code">{{ machine.machine_code }}</span>
-          </div>
-
-          <!-- Bin levels -->
-          <div class="bin-levels">
-            <div v-for="bin in binTypes" :key="bin.id" class="bin-item">
-              <svg v-if="materialIconSvg(bin.id)" class="bin-icon" role="img" :aria-label="$t('session.' + bin.id)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="bin.id?.toLowerCase()" v-html="materialIconSvg(bin.id)"></svg>
-              <div class="bin-bar-wrap">
-                <div class="bin-bar">
-                  <div :class="['bin-fill', getBinClass(machine[bin.id + '_level'])]"
-                       :style="{ width: machine[bin.id + '_level'] + '%' }"></div>
-                </div>
-                <span class="bin-pct">{{ machine[bin.id + '_level'] }}%</span>
-              </div>
-              <span v-if="machine[bin.id + '_level'] >= 90" class="bin-full-tag">{{ $t('dashboard.full') }}</span>
-            </div>
-          </div>
-
-          <div class="machine-expanded-wrap" :class="{ expanded: selectedMachineId === machine.id }">
-            <div class="machine-expanded-inner">
-              <div v-if="selectedMachineId === machine.id" class="machine-expanded">
-                <div class="map-embed">
-                  <template v-if="machine.latitude && machine.longitude">
-                    <div ref="mapContainer" class="leaflet-map"></div>
-                    <span class="map-attribution">© OpenStreetMap contributors</span>
-                  </template>
-                  <div v-else class="no-map"><PhMapPin class="points-sub-icon" weight="regular" /> {{ $t('dashboard.locationNotSet') }}</div>
-                </div>
-                <a :href="getDirectionsUrl(machine)" target="_blank" class="directions-btn">
-                  <PhMapTrifold class="points-sub-icon" weight="regular" /> {{ $t('dashboard.getDirections') }}
-                </a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
     </template>
+    <section class="section-pad">
+      <h3 class="section-title"><PhMapPin class="points-sub-icon" weight="regular" /> {{ $t('dashboard.nearbyMachines') }}</h3>
+      <p v-if="stations.length" class="section-subtitle">{{ $t('binAlerts.estimated') }}</p>
+      <GpsPrompt :state="gpsState" @request="requestGps" />
+      <div v-if="loadingMachines" class="map-placeholder" role="status">{{ $t('dashboard.locating') }}</div>
+      <p v-else-if="locationError" role="status">{{ $t('platform.locationsError') }}</p>
+      <p v-else-if="!stations.length">{{ $t('platform.locationsEmpty') }}</p>
+      <div v-else class="platform-columns" :style="{ '--station-columns': stationColumns.length }">
+        <div v-for="(column, c) in stationColumns" :key="c" class="platform-column">
+          <StationCard v-for="station in column" :key="station.id" :station="station"
+            :expanded-id="selectedMachineId" :now="nowTick" :distance-km="distanceKm(station)" @toggle="selectMachine">
+            <div class="map-embed">
+              <template v-if="hasStationPin(station)">
+                <div ref="mapContainer" class="leaflet-map"></div>
+                <span class="map-attribution">&copy; OpenStreetMap contributors</span>
+              </template>
+              <div v-else class="no-map">{{ $t('dashboard.locationNotSet') }}</div>
+            </div>
+            <a v-if="hasStationPin(station)" :href="getDirectionsUrl(station)" target="_blank" rel="noopener noreferrer" class="directions-btn">
+              <PhMapTrifold class="points-sub-icon" weight="regular" aria-hidden="true" /> {{ $t('dashboard.getDirections') }}
+            </a>
+          </StationCard>
+        </div>
+      </div>
+    </section>
     <div style="height:32px"></div>
   </div>
 </template>
@@ -145,25 +86,9 @@ import StationCard from '@/components/platform/StationCard.vue'
 import { splitColumns } from '@/utils/platform/splitColumns'
 import CashOutHomeCard from '@/components/cashout/CashOutHomeCard.vue'
 import PointsCo2Card from '@/components/platform/PointsCo2Card.vue'
-import { materialIconSvg } from '@/utils/materialIcons'
-import { machineAvailability } from '@/utils/machineConnectivity'
-
-const AVAILABILITY_LABEL = {
-  available: 'dashboard.machineAvailable',
-  offline: 'dashboard.machineOffline',
-  fault: 'dashboard.machineFault',
-}
-// Re-evaluated every 30 s so a machine that stops reporting turns offline on screen.
-const nowTick = ref(new Date())
-const nowTimer = setInterval(() => { nowTick.value = new Date() }, 30000)
-onUnmounted(() => clearInterval(nowTimer))
-
-function machineDotClass(machine) {
-  const a = machineAvailability(machine, nowTick.value)
-  if (a === 'available') return 'dot-green'
-  if (a === 'offline' || a === 'fault') return 'dot-red'
-  return machine.status === 'active' ? 'dot-green' : 'dot-red' // never reported: registered status, as before
-}
+import { normalizeDiscovery, hasStationPin } from '@/utils/discoveryStations'
+import GpsPrompt from '@/components/GpsPrompt.vue'
+import { useNearestStation } from '@/composables/useNearestStation'
 
 // Leaflet's default marker icon paths are relative and break once bundled by Vite.
 // Icon.Default._getIconUrl always prepends an auto-detected imagePath even when the
@@ -178,30 +103,21 @@ L.Icon.Default.mergeOptions({
 
 const auth = useAuthStore()
 
-const machines          = ref([])
+// Keep heartbeat-derived status current while an existing Home tab stays open.
+const nowTick = ref(new Date())
+const nowTimer = setInterval(() => { nowTick.value = new Date() }, 30000)
+onUnmounted(() => clearInterval(nowTimer))
+
 const stations          = ref([])
-// Every place of every station, for the map lookup by the expanded place id.
-const places = computed(() => stations.value.flatMap(s => s.places))
+const { state: gpsState, request: requestGps, distanceKm, sortStations } = useNearestStation()
 // Two tight columns on wide screens (same breakpoint as the old grid), one on phones.
 const wideQuery = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(min-width: 769px)') : null
 const wide = ref(Boolean(wideQuery?.matches))
 const onWideChange = (e) => { wide.value = e.matches }
-const stationColumns = computed(() => splitColumns(stations.value, wide.value ? 2 : 1))
+const stationColumns = computed(() => splitColumns(sortStations(stations.value), wide.value ? 2 : 1))
 const locationError     = ref(false)
 const loadingMachines    = ref(true)
 const selectedMachineId  = ref(null)
-
-const binTypes = [
-  { id: 'aluminum' },
-  { id: 'plastic' },
-  { id: 'paper' },
-]
-
-function getBinClass(level) {
-  if (level >= 90) return 'bin-danger'
-  if (level >= 70) return 'bin-warning'
-  return 'bin-ok'
-}
 
 function selectMachine(machine) {
   selectedMachineId.value = selectedMachineId.value === machine.id ? null : machine.id
@@ -209,22 +125,27 @@ function selectMachine(machine) {
 
 const mapContainer = ref(null)
 let leafletMap = null
+let mapGeneration = 0
 
 function destroyMap() {
+  mapGeneration++
   if (leafletMap) {
     leafletMap.remove()
     leafletMap = null
   }
 }
 
-watch(selectedMachineId, async (id) => {
+// GPS sorting can move an expanded station to a different column and replace its map node.
+watch([selectedMachineId, stationColumns], async ([id]) => {
   destroyMap()
+  const generation = mapGeneration
   if (id == null) return
 
-  const machine = (platformMode ? places : machines).value.find(m => m.id === id)
-  if (!machine || (platformMode ? machine.latitude == null || machine.longitude == null : !machine.latitude || !machine.longitude)) return
+  const station = stations.value.find(s => s.machines.some(m => m.id === id))
+  if (!hasStationPin(station)) return
 
   await nextTick()
+  if (selectedMachineId.value !== id || generation !== mapGeneration) return
   // mapContainer is declared on an element inside v-for, so Vue always binds it
   // as an array of matching elements rather than a single node.
   const container = Array.isArray(mapContainer.value) ? mapContainer.value[0] : mapContainer.value
@@ -236,14 +157,12 @@ watch(selectedMachineId, async (id) => {
     scrollWheelZoom: false,
     doubleClickZoom: false,
     attributionControl: false,
-  }).setView([machine.latitude, machine.longitude], 16)
+  }).setView([station.latitude, station.longitude], 16)
 
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(leafletMap)
-  L.marker([machine.latitude, machine.longitude]).addTo(leafletMap)
+  L.marker([station.latitude, station.longitude]).addTo(leafletMap)
 
-  // The card's reveal is a CSS grid-row transition (0.25s) — Leaflet measures its
-  // container size on init, which is still animating at that point, so tiles render
-  // into the wrong viewport until we force a re-measure once the transition settles.
+  // Re-measure once the expanded card has settled into the column layout.
   setTimeout(() => leafletMap?.invalidateSize(), 300)
 })
 
@@ -251,25 +170,19 @@ onUnmounted(destroyMap)
 onMounted(() => wideQuery?.addEventListener?.('change', onWideChange))
 onUnmounted(() => wideQuery?.removeEventListener?.('change', onWideChange))
 
-function getDirectionsUrl(machine) {
-  if (platformMode ? machine.latitude != null && machine.longitude != null : machine.latitude && machine.longitude) {
-    return `https://maps.google.com/?q=${machine.latitude},${machine.longitude}`
-  }
-  return `https://maps.google.com/?q=${encodeURIComponent(platformMode ? `${machine.name} ${machine.location}` : machine.location_name)}`
+function getDirectionsUrl(station) {
+  return `https://maps.google.com/?q=${station.latitude},${station.longitude}`
 }
 
 onMounted(async () => {
   try {
-    if (platformMode) {
-      const res = await api.get('/platform/locations')
-      stations.value = res.data.stations || []
-    } else {
-      const res = await api.get('/machines')
-      machines.value = res.data.machines || []
-    }
+    const res = platformMode
+      ? await api.get('/platform/locations', { params: { schema: 'stations_v2' } })
+      : await api.get('/machines')
+    stations.value = normalizeDiscovery(res.data).stations
   } catch {
-    machines.value = []
-    if (platformMode) locationError.value = true
+    stations.value = []
+    locationError.value = true
   }
   finally { loadingMachines.value = false }
 
@@ -334,64 +247,15 @@ onMounted(async () => {
 
 /* Machines */
 .map-placeholder { background: var(--bg-card); border-radius: var(--radius); padding: 40px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); }
-.map-loading { display: flex; align-items: center; gap: 10px; color: var(--text-muted); }
-
-.machine-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 14px;
-  margin-bottom: 12px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-.machine-card:hover { border-color: var(--accent-blue); }
-.machine-header { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
-.machine-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; }
-.dot-green { background: var(--accent-green); box-shadow: 0 0 6px rgba(34,197,94,0.5); }
-.dot-red   { background: var(--accent-red); }
-.avail-label { font-style: normal; font-size: 11px; font-weight: 600; }
-.avail-available { color: var(--accent-green); }
-.avail-offline, .avail-fault { color: var(--accent-red); }
-.machine-info { flex: 1; }
-.machine-info strong { display: block; color: var(--text-primary); font-size: 14px; font-weight: 600; }
-.machine-info span   { color: var(--text-muted); font-size: 12px; }
-.demo-chip { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; white-space: nowrap; margin-right: 6px; align-self: flex-start; }
-.machine-code { background: var(--bg-hover); color: var(--text-muted); padding: 3px 8px; border-radius: 6px; font-size: 11px; font-family: monospace; }
-
-/* Bin levels */
-.bin-levels { display: flex; flex-direction: column; gap: 6px; }
-.bin-item { display: flex; align-items: center; gap: 8px; }
-.bin-icon { width: 16px; height: 16px; flex-shrink: 0; }
-.bin-bar-wrap { flex: 1; display: flex; align-items: center; gap: 6px; }
-.bin-bar { flex: 1; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
-.bin-fill { height: 100%; border-radius: 3px; transition: width 0.5s ease; }
-.bin-ok      { background: var(--accent-green); }
-.bin-warning { background: var(--accent-yellow); }
-.bin-danger  { background: var(--accent-red); }
-.bin-pct { font-size: 11px; color: var(--text-muted); width: 30px; text-align: right; }
-.bin-full-tag { background: var(--accent-red); color: white; font-size: 9px; padding: 1px 5px; border-radius: 3px; font-weight: 700; }
-
-/* Machine expanded */
-.machine-expanded-wrap {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 0.25s ease;
-}
-.machine-expanded-wrap.expanded { grid-template-rows: 1fr; }
-.machine-expanded-inner { overflow: hidden; }
-.machine-expanded { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 .leaflet-map { height: 160px; border-radius: 8px; }
 .map-attribution { display: block; margin-top: 4px; font-size: 10px; color: var(--text-muted); text-align: right; }
 .no-map { padding: 20px; text-align: center; color: var(--text-muted); font-size: 13px; background: var(--bg-hover); border-radius: 8px; }
 .directions-btn {
-  display: block; text-align: center; margin-top: 8px;
+  display: flex; align-items: center; justify-content: center; min-height: 44px; box-sizing: border-box; text-align: center; margin-top: 8px;
   padding: 10px; background: var(--accent-blue); color: white;
   border-radius: 8px; text-decoration: none; font-size: 13px; font-weight: 600;
 }
-
-.spinner-sm { width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent-blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
+.directions-btn:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 3px; }
 
 /* ── Responsive ── */
 @media (max-width: 480px) {
@@ -403,8 +267,6 @@ onMounted(async () => {
   .section-pad { padding: 14px 12px 0; }
   .section-title { font-size: 14px; }
 
-  .machine-card { padding: 12px; }
-  .machine-info strong { font-size: 13px; }
 }
 
 @media (max-width: 360px) {
@@ -427,13 +289,6 @@ onMounted(async () => {
   .ready-title { font-size: 30px; }
   .ready-hint { margin: 0; }
   .start-btn { flex-shrink: 0; }
-  .machines-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: 12px;
-  }
-  .machine-card { margin-bottom: 0; }
   .section-pad {
     max-width: var(--recycler-desktop-content-width);
     margin-inline: auto;

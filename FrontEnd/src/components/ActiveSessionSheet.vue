@@ -15,12 +15,7 @@
 
       <ul class="item-list">
         <li v-for="item in items" :key="item.id" class="item-row">
-          <svg
-            v-if="materialIconSvg(itemType(item))" class="item-icon" aria-hidden="true"
-            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
-            stroke-linecap="round" stroke-linejoin="round" :data-material-icon="itemType(item)?.toLowerCase()" v-html="materialIconSvg(itemType(item))"
-          ></svg>
-          <span v-else class="item-icon"></span>
+          <MaterialIcon :material="itemType(item)" size="md" class="item-icon" />
           <span class="item-main">
             <strong>{{ label(itemType(item)) }}</strong>
             <small v-if="item.ai_confidence != null">{{ confidence(item.ai_confidence) }}</small>
@@ -57,7 +52,7 @@
 <script setup>
 import { ref, computed, inject, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { materialIconSvg } from '@/utils/materialIcons'
+import MaterialIcon from '@/components/MaterialIcon.vue'
 import { summarizeSession } from '@/utils/activeSession'
 import api from '@/services/api'
 import { useActiveSessionStore } from '@/store/activeSession'
@@ -179,7 +174,7 @@ function confidence(c) {
 .sheet > :not(.item-list) { flex-shrink: 0; }
 .item-row { display: flex; align-items: center; gap: 10px; min-height: var(--item-row-height); padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .item-row:last-child { border-bottom: none; }
-.item-icon { width: 24px; height: 24px; flex-shrink: 0; }
+.item-icon { flex-shrink: 0; }
 .item-main, .item-nums { display: flex; flex-direction: column; min-width: 0; }
 .item-main { flex: 1; }
 .item-nums { align-items: flex-end; }

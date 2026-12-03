@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { mountHost, withClientRender } from '@/test-utils/mountHost'
 import { messages } from '@/locales'
 import Dashboard from './DashboardView.vue'
+import '@/test-utils/materialIcon'
 import Balance from '@/components/platform/PointsCo2Card.vue'
 const state = vi.hoisted(() => ({ demo: false, platform: false }))
 vi.mock('@/utils/featureFlags', () => ({ get platformMode() { return state.platform }, demoDataLabel: false }))

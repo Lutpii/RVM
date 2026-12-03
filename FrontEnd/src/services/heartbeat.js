@@ -6,6 +6,23 @@ import { isMachineFault } from '@/utils/compactorFlow'
 
 export const HEARTBEAT_INTERVAL_MS = 60000
 
+function faultReason(fault) {
+  let reason
+  if (typeof fault === 'string') {
+    reason = fault
+  } else {
+    reason = [fault?.reason, fault?.message].find(value => typeof value === 'string' && value.trim())
+    if (!reason) {
+      try {
+        reason = JSON.stringify(fault)
+      } catch {
+        // Some adapters return objects that cannot be serialized.
+      }
+    }
+  }
+  return (reason || 'Unknown hardware fault').slice(0, 255)
+}
+
 export function startHeartbeat({ post, getState, intervalMs = HEARTBEAT_INTERVAL_MS }) {
   let stopped = false
 
@@ -17,9 +34,9 @@ export function startHeartbeat({ post, getState, intervalMs = HEARTBEAT_INTERVAL
     } catch {
       state = null
     }
-    const fault = isMachineFault(state)
+    const fault = state == null ? null : isMachineFault(state)
     try {
-      await post('/hardware/heartbeat', { fault, fault_reason: fault ? String(state.fault) : null })
+      await post('/hardware/heartbeat', { fault, fault_reason: fault ? faultReason(state.fault) : null })
     } catch {
       // offline or backend restarting: the next tick tries again
     }

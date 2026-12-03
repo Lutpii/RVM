@@ -16,7 +16,7 @@
       <p class="welcome-text guest-label" v-else-if="rvm.isGuest">{{ $t('session.guestLabel') }}</p>
       <div class="header-badges">
         <div class="badge points-badge">
-          <span class="badge-label">{{ rvm.isGuest ? $t('session.donating') : $t('session.totalPoints') }}</span>
+          <span class="badge-label">{{ pointsLabel }}</span>
           <span class="badge-value points-animate">{{ rvm.isGuest ? rvm.localSummary.points_earned : displayPoints }}</span>
         </div>
         <div class="badge status-badge">
@@ -55,7 +55,7 @@
               :disabled="flowBusy"
               @click="chooseItem(item)"
             >
-              <svg class="demo-tile-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="item.id" v-html="materialIconSvg(item.id)"></svg>
+              <MaterialIcon :material="item.id" size="lg" class="demo-tile-icon" />
               <span class="demo-tile-name">{{ itemLabel(item.id) }}</span>
             </button>
           </div>
@@ -65,7 +65,7 @@
         <div v-else-if="rvm.currentStep === 'camera'" key="camera" class="step-content centered">
           <div class="camera-container">
             <div class="camera-sim">
-              <svg class="camera-sim-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="chosenId?.toLowerCase()" v-html="materialIconSvg(chosenId)"></svg>
+              <MaterialIcon :material="chosenId" size="lg" class="camera-sim-icon" />
             </div>
             <div class="scan-overlay">
               <div class="scan-corners"></div>
@@ -100,7 +100,7 @@
           <h2 class="step-status green">{{ $t('session.itemValid') }}</h2>
           <p class="step-sub">
             {{ $t('session.classified') }}:
-            <svg v-if="materialIconSvg(chosenId)" class="mat-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="chosenId?.toLowerCase()" v-html="materialIconSvg(chosenId)"></svg>
+            <MaterialIcon :material="chosenId" size="sm" class="mat-inline-icon" />
             <strong>{{ itemLabel(chosenId) }}</strong>
           </p>
           <p class="step-sub" v-if="aiConfidence > 0">
@@ -154,7 +154,7 @@ import { useAuthStore } from '@/store/auth'
 import { useRvmStore } from '@/store/rvm'
 import api, { setKioskToken } from '@/services/api'
 import { PhGlobe } from '@phosphor-icons/vue'
-import { materialIconSvg } from '@/utils/materialIcons'
+import MaterialIcon from '@/components/MaterialIcon.vue'
 import KioskReceiptNotice from '@/components/KioskReceiptNotice.vue'
 import { receiptOutcome } from '@/utils/kioskReceipt'
 import { kioskBase } from '@/utils/kioskBase'
@@ -184,8 +184,11 @@ const VALID_SCREEN_MS   = 1500  // K8a
 const POINTS_SCREEN_MS  = 1500  // "Calculating Points..."
 
 const displayPoints   = ref(rvm.session?.current_points ?? rvm.session?.start_points ?? 0)
+const pointsLabel = computed(() => {
+  if (rvm.isGuest) return t('session.donating')
+  return t(rvm.session?.credit_currency === 'demo' ? 'demoRole.points' : 'session.totalPoints')
+})
 const outcome = computed(() => receiptOutcome(rvm.currentTransaction))
-const itemWeight      = ref(0)
 const itemPoints      = ref(0)
 const itemCarbon      = ref(0)
 const aiConfidence    = ref(0)
@@ -285,7 +288,6 @@ async function chooseItem(item) {
     // The camera screen shows the picked item; the server echoes it back after classify.
     chosenId.value = item.id
     itemPoints.value = 0
-    itemWeight.value = 0
     itemCarbon.value = 0
     aiConfidence.value = 0
     rvm.setStep('camera')
@@ -335,7 +337,6 @@ function applyReceipt(receipt) {
   const result = receiptOutcome(receipt)
   if (result.kind === 'pending') { showPending(); return }
   itemPoints.value = result.creditedPoints
-  itemWeight.value = receipt.weight_grams ?? 0
   itemCarbon.value = receipt.carbon_saved ?? 0
   if (result.totalPoints !== null) displayPoints.value = result.totalPoints
   rvm.setStep(result.kind === 'limit' ? 'receipt_limit' : result.kind === 'rejected' ? 'receipt_rejected' : 'complete')
@@ -584,7 +585,7 @@ onMounted(() => {
 .demo-tile:disabled { opacity: 0.6; cursor: not-allowed; }
 .demo-tile-reject { border-color: rgba(239, 68, 68, 0.45); }
 .demo-tile-reject:hover:not(:disabled) { border-color: var(--accent-red); }
-.demo-tile-icon { width: 44px; height: 44px; }
+
 .demo-tile-name { font-size: 14px; }
 @media (max-width: 520px) {
   .demo-tiles { grid-template-columns: 1fr 1fr; }
@@ -609,7 +610,7 @@ onMounted(() => {
   justify-content: center;
   background: #0b1020;
 }
-.camera-sim-icon { width: 38%; height: 38%; }
+
 /* the item icon fills the centre, so the 3-2-1 sits in the corner (mockup K6) */
 .camera-countdown.camera-countdown-corner { top: auto; left: auto; right: 22px; bottom: 14px; transform: none; font-size: 44px; }
 .camera-flash {
@@ -791,7 +792,7 @@ onMounted(() => {
 .points-value { display: block; font-size: 40px; font-weight: 800; color: var(--accent-green); }
 .points-preview { color: var(--text-secondary); font-size: 16px; font-weight: 600; }
 
-.mat-inline-icon { width: 16px; height: 16px; vertical-align: -3px; margin: 0 2px; }
+.mat-inline-icon { vertical-align: -3px; margin: 0 2px; }
 
 .action-buttons { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
 .action-buttons button:disabled { opacity: 0.6; cursor: not-allowed; }
@@ -874,7 +875,7 @@ onMounted(() => {
   .points-value { font-size: 30px; }
   .camera-container { max-width: 260px; }
   .demo-tile { padding: 12px 6px; }
-  .demo-tile-icon { width: 34px; height: 34px; }
+
 
   .step-status { font-size: 17px; }
   .result-box { padding: 10px 18px; margin: 8px 0; }
@@ -899,7 +900,7 @@ onMounted(() => {
 
   .demo-tiles { grid-template-columns: 1fr 1fr; gap: 18px; }
   .demo-tile { padding: 28px 12px; font-size: 18px; }
-  .demo-tile-icon { width: 64px; height: 64px; }
+
   .demo-tile-name { font-size: 18px; }
 
   .camera-container { max-width: 560px; }

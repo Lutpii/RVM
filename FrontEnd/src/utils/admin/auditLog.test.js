@@ -1,3 +1,5 @@
+import { createI18n } from 'vue-i18n'
+import { messages } from '@/locales'
 import { describe, it, expect } from 'vitest'
 import { formatAuditLog, AUDIT_ACTION_LABELS } from './auditLog.js'
 
@@ -71,4 +73,19 @@ describe('formatAuditLog translated details and target', () => {
     const unknown = formatAuditLog({ id: 3, action: 'x', details: JSON.stringify({ message: 'Kept', message_key: 'nope', params: {} }) }, { message })
     expect(unknown.message).toBe('Kept')
   })
+})
+
+
+it.each([
+  ['en', 'Height increments updated', 'Updated estimated bin height increments'],
+  ['my', 'Pertambahan ketinggian dikemas kini', 'Pertambahan anggaran ketinggian tong dikemas kini'],
+  ['id', 'Kenaikan ketinggian diperbarui', 'Kenaikan perkiraan tinggi wadah diperbarui'],
+])('formats bin simulation audit in the current locale %s', (locale, label, message) => {
+  const { t, te } = createI18n({ legacy: false, locale, messages }).global
+  const row = formatAuditLog({ action: 'bin_simulation_updated', details: { message_key: 'binSimulation', params: {}, message: 'Old English' } }, {
+    label: action => te(`adminUi.audit_${action}`) ? t(`adminUi.audit_${action}`) : undefined,
+    message: key => te(`adminUi.auditMsg_${key}`) ? t(`adminUi.auditMsg_${key}`) : undefined,
+  })
+  expect(row.actionLabel).toBe(label)
+  expect(row.message).toBe(message)
 })

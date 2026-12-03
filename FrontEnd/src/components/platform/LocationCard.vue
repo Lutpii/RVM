@@ -1,19 +1,21 @@
 <template>
-  <!-- One place of a station (inside StationCard): its machines, and on tap
-       their bars plus the map slot. -->
+  <!-- Machine disclosure inside a canonical station. -->
   <section class="location-card">
     <button class="location-toggle" type="button" :aria-expanded="expanded" @click="$emit('toggle')">
       <span class="location-heading">
-        <span class="place-name"><PhMapPin :size="15" weight="bold" aria-hidden="true" /> {{ location.location }}</span>
+        <span v-if="location.location" class="place-name"><PhMapPin :size="15" weight="bold" aria-hidden="true" /> {{ location.location }}</span>
         <PhCaretDown :class="{ turned: expanded }" :size="16" weight="bold" aria-hidden="true" />
       </span>
       <span v-for="machine in location.machines" :key="machine.id" class="location-machine">
         <span class="machine-name">
           <component :is="icons[machine.machine_type]" :size="17" weight="regular" aria-hidden="true" />
           {{ t('platform.machine.' + machine.machine_type) }}
+          <span v-if="machine.name" class="machine-title">{{ machine.name }}</span>
+          <span v-if="machine.machine_code" class="machine-code">{{ machine.machine_code }}</span>
           <span v-if="machine.is_demo" class="simulation-chip">{{ t('platform.simulated') }}</span>
         </span>
-        <span class="status-pill" :class="'tone-' + pillTone(statusPill(machine))">{{ t('platform.status.' + statusPill(machine)) }}</span>
+        <span class="status-pill" :class="'tone-' + pillTone(statusPill(machine, now))">{{ t('platform.status.' + statusPill(machine, now)) }}</span>
+        <span v-if="isRvmMachine(machine) && capacityStatus(machine) !== 'available'" class="status-pill" :class="'tone-' + pillTone(capacityStatus(machine))">{{ t('platform.status.' + capacityStatus(machine)) }}</span>
       </span>
     </button>
 
@@ -21,8 +23,9 @@
       <section v-for="machine in location.machines" :key="machine.id" class="machine-detail">
         <strong>{{ t('platform.machine.' + machine.machine_type) }}</strong>
         <span v-if="machine.is_demo" class="simulation-chip">{{ t('platform.simulated') }}</span>
+        <p v-if="isRvmMachine(machine)">{{ t('binAlerts.estimated') }}</p>
         <div v-for="(level, bin) in machine.bins || { fill: machine.fill_level }" :key="bin" class="bin-level">
-          <label :for="'level-' + machine.id + '-' + bin">{{ t(bin === 'fill' ? 'platform.fillLevel' : 'session.' + bin) }}</label>
+          <label :for="'level-' + machine.id + '-' + bin"><MaterialIcon :material="bin" size="sm" /> {{ t(bin === 'fill' ? 'platform.fillLevel' : 'session.' + bin) }}</label>
           <progress :id="'level-' + machine.id + '-' + bin" :value="level" max="100" :class="'tone-' + levelTone(level)" />
           <span>{{ level }}%</span>
         </div>
@@ -33,21 +36,24 @@
 </template>
 
 <script setup>
+import MaterialIcon from '@/components/MaterialIcon.vue'
 import { PhCaretDown, PhCube, PhLeaf, PhMapPin, PhRecycle } from '@phosphor-icons/vue'
 import { useI18n } from 'vue-i18n'
-import { pillTone, statusPill } from '@/utils/platform/machineStatus'
+import { pillTone, statusPill, capacityStatus, isRvmMachine } from '@/utils/platform/machineStatus'
 
-defineProps({ location: { type: Object, required: true }, expanded: Boolean })
+defineProps({ location: { type: Object, required: true }, expanded: Boolean, now: { type: Date, default: () => new Date() } })
 defineEmits(['toggle'])
 const { t } = useI18n()
 const icons = { rvm: PhRecycle, compactor: PhCube, composter: PhLeaf }
-const levelTone = level => level >= 90 ? 'bad' : level >= 80 ? 'warn' : 'ok'
+const levelTone = level => level >= 100 ? 'bad' : level >= 80 ? 'warn' : 'ok'
 </script>
 
 <style scoped>
 .location-card { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 8px; }
-.location-toggle { appearance: none; display: block; width: 100%; border: 0; background: transparent; color: var(--text-primary); text-align: start; padding: 10px 12px 3px; cursor: pointer; }
-.location-toggle:focus-visible { outline-offset: -3px; }
+.location-toggle { appearance: none; display: block; width: 100%; border: 0; background: transparent; color: var(--text-primary); text-align: start; padding: 10px 12px 3px; cursor: pointer; min-height: 44px; }
+.location-toggle:focus-visible { outline: 2px solid var(--accent-green); outline-offset: -3px; }
+.machine-title, .machine-code, .place-name { overflow-wrap: anywhere; }
+.machine-code { color: var(--text-secondary); }
 .location-heading, .location-machine { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .location-heading { font-weight: 700; margin-bottom: 4px; }
 .place-name { display: flex; align-items: center; gap: 4px; font-size: .875rem; }

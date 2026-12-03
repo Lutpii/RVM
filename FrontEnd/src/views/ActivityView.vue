@@ -49,6 +49,7 @@
           <div class="option-row">
             <button v-for="m in MATERIALS" :key="m" type="button" :class="['option', { active: filters.material === m }]"
                     :aria-pressed="filters.material === m" @click="filters.material = m">
+              <MaterialIcon :material="m" size="sm" />
               {{ m === 'all' ? $t('activity.filter.allMaterials') : $t('session.' + m) }}
             </button>
           </div>
@@ -67,7 +68,7 @@
         </button>
         <button v-if="filters.material !== 'all'" type="button" class="active-chip" @click="filters.material = 'all'"
                 :aria-label="$t('activity.filter.remove', { name: $t('session.' + filters.material) })">
-          {{ $t('session.' + filters.material) }} <PhX weight="bold" aria-hidden="true" />
+          <MaterialIcon :material="filters.material" size="sm" /> {{ $t('session.' + filters.material) }} <PhX weight="bold" aria-hidden="true" />
         </button>
         <button type="button" class="link-btn" @click="clearFilters">{{ $t('activity.filter.clear') }}</button>
       </div>
@@ -114,6 +115,7 @@
 </template>
 
 <script setup>
+import MaterialIcon from '@/components/MaterialIcon.vue'
 import {cashOutStatusKey} from '@/utils/simulated'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'

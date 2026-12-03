@@ -1,7 +1,8 @@
 <script setup>
 import {ref,reactive,computed,onBeforeUnmount,nextTick,inject,watch} from 'vue'
 import {useI18n} from 'vue-i18n'
-import {PhEye,PhEyeSlash,PhLock,PhCheckCircle,PhCircle} from '@phosphor-icons/vue'
+import {PhLock,PhCheckCircle,PhCircle} from '@phosphor-icons/vue'
+import PasswordInput from './PasswordInput.vue'
 import api, {identityGuard} from '@/services/api'
 import {passwordChecklist} from '@/utils/passwordRules'
 const props=defineProps({hasPassword:{type:Boolean,default:false},forced:{type:Boolean,default:false}})
@@ -16,7 +17,6 @@ watch(()=>props.forced,async forced=>{
  if(forced){editing.value=true;await nextTick();firstField.value?.focus()}
 },{immediate:true})
 const form=reactive({current:'',newPw:'',confirm:''})
-const visible=reactive({current:false,newPw:false,confirm:false})
 const touched=reactive({current:false,newPw:false,confirm:false})
 const fields=[{key:'current',id:'pw-cur',label:'settings.currentPassword',autocomplete:'current-password'},{key:'newPw',id:'pw-new',label:'settings.newPassword',autocomplete:'new-password'},{key:'confirm',id:'pw-conf',label:'settings.confirmNewPassword',autocomplete:'new-password'}]
 const checks=computed(()=>passwordChecklist(form))
@@ -35,7 +35,7 @@ async function focusInvalid(){
  const field=fields.find(f=>!form[f.key]||fieldError(f.key))
  inputs[field?.key]?.focus()
 }
-function cancel(){clearTimeout(timer);editing.value=false;for(const key of Object.keys(form)){form[key]='';visible[key]=false;touched[key]=false}message.value=''}
+function cancel(){clearTimeout(timer);editing.value=false;for(const key of Object.keys(form)){form[key]='';touched[key]=false}message.value=''}
 async function submit(){
  if(busy.value)return
  Object.keys(touched).forEach(k=>touched[k]=true)
@@ -78,9 +78,7 @@ onBeforeUnmount(()=>clearTimeout(timer))
   <form v-else :aria-busy="busy" @submit.prevent="submit">
    <div v-for="field in fields" :key="field.key" class="form-group">
     <label :for="field.id">{{t(field.label)}}</label>
-    <div class="password-field"><input :ref="el=>{inputs[field.key]=el;if(field.key==='current')firstField=el}" :id="field.id" v-model="form[field.key]" :type="visible[field.key]?'text':'password'" :autocomplete="field.autocomplete" :aria-invalid="!!fieldError(field.key)" :aria-describedby="fieldError(field.key)?field.id+'-error':undefined" @input="serverErrors[field.key]=''" @blur="touched[field.key]=true" />
-     <button type="button" :aria-pressed="visible[field.key]" :aria-label="t(visible[field.key]?'auth.hidePassword':'auth.showPassword')+': '+t(field.label)" @click="visible[field.key]=!visible[field.key]"><component :is="visible[field.key]?PhEyeSlash:PhEye" :size="20" aria-hidden="true" /></button>
-    </div>
+    <PasswordInput :ref="el=>{inputs[field.key]=el;if(field.key==='current')firstField=el}" :id="field.id" v-model="form[field.key]" :label="t(field.label)" :autocomplete="field.autocomplete" :invalid="!!fieldError(field.key)" :describedby="fieldError(field.key)?field.id+'-error':undefined" @input="serverErrors[field.key]=''" @blur="touched[field.key]=true" />
     <p v-if="fieldError(field.key)" :id="field.id+'-error'" class="field-error" role="alert">{{fieldError(field.key)}}</p>
     <ul v-if="field.key==='newPw'" class="checklist"><li v-for="check in checklist" :key="check.key"><component :is="checks[check.key]?PhCheckCircle:PhCircle" :size="18" aria-hidden="true" /><span class="sr-only">{{t(checks[check.key]?'settings.pwCheckMet':'settings.pwCheckNotMet')}}</span>{{t(check.label)}}</li></ul>
    </div>
@@ -90,5 +88,5 @@ onBeforeUnmount(()=>clearTimeout(timer))
  </div>
 </template>
 <style scoped>
-.form-card{padding:16px;background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border);border-radius:10px;margin-bottom:16px}.card-header{display:flex;align-items:center;justify-content:space-between;gap:12px}.card-header h3{font-size:16px;margin:0}.form-group{display:flex;flex-direction:column;gap:8px;margin-top:16px}label{font-weight:600;font-size:14px}.password-field{display:flex;align-items:center;border:1px solid var(--border);border-radius:8px;background:var(--bg-primary)}input{flex:1;min-width:0;min-height:46px;border:0;background:transparent;color:var(--text-primary);font-size:16px;padding:0 12px}button{min-height:44px;min-width:44px;border:1px solid var(--border);border-radius:8px;padding:8px 12px;background:var(--bg-card);color:var(--text-primary);cursor:pointer}.password-field button{border:0;display:flex;align-items:center;justify-content:center}button:focus-visible,input:focus-visible{outline:2px solid var(--text-primary);outline-offset:2px}.checklist{list-style:none;padding:0;margin:0;font-size:13px;color:var(--text-secondary)}.checklist li{display:flex;align-items:center;gap:6px;padding:4px 0}.field-error{color:var(--accent-red);font-size:13px;margin:0}.save-btn{width:100%;margin-top:16px;font-weight:700}button:disabled{opacity:.55;cursor:not-allowed}.google-note{display:flex;align-items:center;gap:10px}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.form-card{padding:16px;background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border);border-radius:10px;margin-bottom:16px}.card-header{display:flex;align-items:center;justify-content:space-between;gap:12px}.card-header h3{font-size:16px;margin:0}.form-group{display:flex;flex-direction:column;gap:8px;margin-top:16px}label{font-weight:600;font-size:14px}button{min-height:44px;min-width:44px;border:1px solid var(--border);border-radius:8px;padding:8px 12px;background:var(--bg-card);color:var(--text-primary);cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid var(--text-primary);outline-offset:2px}.checklist{list-style:none;padding:0;margin:0;font-size:13px;color:var(--text-secondary)}.checklist li{display:flex;align-items:center;gap:6px;padding:4px 0}.field-error{color:var(--accent-red);font-size:13px;margin:0}.save-btn{width:100%;margin-top:16px;font-weight:700}button:disabled{opacity:.55;cursor:not-allowed}.google-note{display:flex;align-items:center;gap:10px}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 </style>

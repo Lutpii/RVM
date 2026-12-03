@@ -1,11 +1,12 @@
 export const platformMessages = {
   en: {
     machine: { rvm: 'Ultra RVM', compactor: 'Compactor', composter: 'Composter' },
-    status: { available: 'Available', almost_full: 'Almost full', full: 'Full', offline: 'Offline', fault: 'Fault', maintenance: 'Maintenance' },
+    status: { available: 'Available', almost_full: 'Almost full', collection_due: 'Collection due', full: 'Full', offline: 'Offline', fault: 'Fault', maintenance: 'Maintenance' },
     simulated: 'Simulated',
     fillLevel: 'Fill level',
     locationsEmpty: 'No machine locations are available.',
     placeCount: '{n} location | {n} locations',
+    machineCount: '{n} machine | {n} machines',
     locationsError: 'Could not load machine locations.',
     sources: {
       title: 'How CO₂ is calculated',
@@ -21,11 +22,12 @@ export const platformMessages = {
   },
   my: {
     machine: { rvm: 'Ultra RVM', compactor: 'Pemadat', composter: 'Pengompos' },
-    status: { available: 'Tersedia', almost_full: 'Hampir penuh', full: 'Penuh', offline: 'Luar talian', fault: 'Gangguan', maintenance: 'Penyelenggaraan' },
+    status: { available: 'Tersedia', almost_full: 'Hampir penuh', collection_due: 'Perlu dikutip', full: 'Penuh', offline: 'Luar talian', fault: 'Gangguan', maintenance: 'Penyelenggaraan' },
     simulated: 'Simulasi',
     fillLevel: 'Paras isian',
     locationsEmpty: 'Tiada lokasi mesin tersedia.',
     placeCount: '{n} lokasi | {n} lokasi',
+    machineCount: '{n} mesin | {n} mesin',
     locationsError: 'Lokasi mesin tidak dapat dimuatkan.',
     sources: {
       title: 'Cara CO₂ dikira',
@@ -41,11 +43,12 @@ export const platformMessages = {
   },
   id: {
     machine: { rvm: 'Ultra RVM', compactor: 'Compactor', composter: 'Composter' },
-    status: { available: 'Tersedia', almost_full: 'Hampir penuh', full: 'Penuh', offline: 'Luring', fault: 'Gangguan', maintenance: 'Pemeliharaan' },
+    status: { available: 'Tersedia', almost_full: 'Hampir penuh', collection_due: 'Perlu diambil', full: 'Penuh', offline: 'Luring', fault: 'Gangguan', maintenance: 'Pemeliharaan' },
     simulated: 'Simulasi',
     fillLevel: 'Tingkat keterisian',
     locationsEmpty: 'Belum ada lokasi mesin yang tersedia.',
     placeCount: '{n} lokasi | {n} lokasi',
+    machineCount: '{n} mesin | {n} mesin',
     locationsError: 'Lokasi mesin gagal dimuat.',
     sources: {
       title: 'Cara CO₂ dihitung',

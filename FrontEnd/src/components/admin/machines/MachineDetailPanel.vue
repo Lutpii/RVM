@@ -55,9 +55,11 @@
         </dl>
         <section v-if="row.type === 'rvm'" class="machine-detail-section">
           <h3>{{ t('adminUi.stationCards.bins') }}</h3>
+          <p>{{ t('binAlerts.estimated') }}</p>
+          <p v-if="capacityError" role="alert">{{ t('binAlerts.failed') }}</p>
           <div v-for="material in materials" :key="material" class="machine-detail-bin">
             <div>
-              <span>{{ t('session.' + material) }}</span
+              <span><MaterialIcon :material="material" size="sm" /> {{ t('session.' + material) }}</span
               ><strong>{{ binLevel(material) }}%</strong>
             </div>
             <div
@@ -69,9 +71,16 @@
               :aria-label="t('session.' + material)"
             >
               <span
-                :class="{ warning: binLevel(material) >= 80, full: binLevel(material) >= 90 }"
+                :class="{ warning: binLevel(material) >= 80, full: binLevel(material) >= 100 }"
                 :style="{ width: binLevel(material) + '%' }"
               />
+            </div>
+            <span>{{ t('platform.status.' + capacityStatus({ bins: { [material]: binLevel(material) } })) }}</span>
+            <button type="button" class="machine-secondary-button" :data-empty-material="material" :disabled="capacityBusy" :aria-label="t('binAlerts.emptyFor', { name: row.machine.machine_code, material: t('session.' + material) })" @click="emptyMaterial = material">{{ t('binAlerts.reset') }}</button>
+            <div v-if="emptyMaterial === material" class="machine-bin-confirm" role="group" :aria-label="t('binAlerts.confirm')">
+              <p>{{ t('binAlerts.confirmFor', { name: row.machine.machine_code, material: t('session.' + material) }) }}</p>
+              <button type="button" class="machine-primary-button" data-confirm-empty :disabled="capacityBusy" @click="emit('reset', { machine: row.machine, materials: [material] }); emptyMaterial = null">{{ t('binAlerts.confirm') }}</button>
+              <button type="button" class="machine-secondary-button" @click="emptyMaterial = null">{{ t('binAlerts.cancel') }}</button>
             </div>
           </div>
         </section>
@@ -105,14 +114,6 @@
               @click="$emit('maintenance', row.machine)"
             >
               <PhWrench aria-hidden="true" />{{ t('adminUi.maintenance') }}
-            </button>
-            <button
-              v-if="row.type === 'rvm'"
-              type="button"
-              class="machine-secondary-button"
-              @click="$emit('reset', row.machine)"
-            >
-              <PhArrowCounterClockwise aria-hidden="true" />{{ t('adminUi.resetBins') }}
             </button>
             <button
               v-if="row.type === 'rvm'"
@@ -171,6 +172,7 @@
   </div>
 </template>
 <script setup>
+import MaterialIcon from '@/components/MaterialIcon.vue'
 import { computed, ref, watch, nextTick, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -179,19 +181,21 @@ import {
   PhWarning,
   PhPencilSimple,
   PhWrench,
-  PhArrowCounterClockwise,
   PhClockCounterClockwise,
   PhTrash
 } from '@phosphor-icons/vue'
+import { capacityStatus } from '@/utils/platform/machineStatus'
 import { machineConnectivity } from '@/utils/machineConnectivity'
 import { kioskLink } from '@/utils/admin/kioskLink'
-const props = defineProps({ row: Object, open: Boolean, suspended: Boolean, deleting: Boolean })
+const props = defineProps({ row: Object, open: Boolean, suspended: Boolean, deleting: Boolean, capacityBusy: Boolean, capacityError: Boolean })
 const emit = defineEmits(['close', 'edit', 'maintenance', 'reset', 'history', 'copy', 'delete'])
 const { t } = useI18n(),
   panel = ref(null),
   deleteDialog = ref(null),
   cancelDelete = ref(null),
   confirmDelete = ref(false)
+const emptyMaterial = ref(null)
+watch(() => [props.open, props.row?.machine.id], () => { emptyMaterial.value = null })
 const materials = ['aluminum', 'plastic', 'paper'],
   origin = window.location.origin
 let previousFocus = null,

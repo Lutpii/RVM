@@ -23,10 +23,7 @@
         <ul v-else class="detail-items">
           <li v-for="(t, i) in items" :key="i" class="detail-item">
             <span class="item-material">
-              <svg v-if="materialIconSvg(t.material)" class="receipt-material-icon" aria-hidden="true"
-                   viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
-                   stroke-linecap="round" stroke-linejoin="round" :data-material-icon="t.material?.toLowerCase()"
-                   v-html="materialIconSvg(t.material)"></svg>
+              <MaterialIcon :material="t.material" size="sm" class="receipt-material-icon" />
               {{ materialLabel(t.material) }}
               <span v-if="!t.is_valid" class="item-rejected">{{ $t('activity.detail.rejected') }}</span>
               <span v-if="t.id" class="item-ref">#{{ t.id }}<template v-if="t.created_at"> · {{ formatClock(t.created_at) }}</template></span>
@@ -48,7 +45,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/services/api'
-import { materialIconSvg } from '@/utils/materialIcons'
+import { rvmProjection } from '@/utils/rvmProjection'
+import MaterialIcon from '@/components/MaterialIcon.vue'
 import { useEscapeToClose } from '@/composables/useEscapeToClose'
 
 const props = defineProps({
@@ -85,7 +83,7 @@ function formatClock(ts) {
 onMounted(async () => {
   try {
     const res = await api.get(`/sessions/${encodeURIComponent(props.sessionCode)}/summary`)
-    summary.value = res.data.summary || null
+    summary.value = rvmProjection(res.data.summary) || null
     if (!summary.value) loadError.value = true
   } catch {
     loadError.value = true
@@ -119,7 +117,7 @@ onMounted(async () => {
 .detail-items { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); }
 .detail-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text-primary); }
 .detail-item:last-child { border-bottom: none; }
-.receipt-material-icon { width: 1.1em; height: 1.1em; vertical-align: -0.2em; margin-inline-end: 4px; }
+.receipt-material-icon { vertical-align: -0.2em; margin-inline-end: 4px; }
 .item-rejected { margin-left: 6px; font-size: 11px; color: var(--accent-red); }
 .item-carbon { display: block; font-size: 11px; color: var(--carbon-accent); }
 .item-ref { display: block; font-size: 11px; color: var(--text-muted); font-family: ui-monospace, Menlo, monospace; }

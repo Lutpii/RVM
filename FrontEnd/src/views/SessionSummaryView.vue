@@ -95,13 +95,7 @@
         <h3 class="breakdown-title">{{ $t('summary.itemsRecycled') }}</h3>
         <div class="txn-list">
           <div v-for="(t, i) in summary.transactions" :key="i" class="txn-row">
-            <svg v-if="materialIconSvg(t.material)" class="txn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="t.material?.toLowerCase()" v-html="materialIconSvg(t.material)"></svg>
-            <svg v-else class="txn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M3 12a9 9 0 0 1 15-6.7L21 8"/>
-              <path d="M21 3v5h-5"/>
-              <path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>
-              <path d="M3 21v-5h5"/>
-            </svg>
+            <MaterialIcon :material="t.material" size="md" class="txn-icon" />
             <div class="txn-info">
               <span class="txn-mat">{{ t.material }}</span>
             </div>
@@ -135,7 +129,7 @@ import { useAuthStore } from '@/store/auth'
 import { useRvmStore } from '@/store/rvm'
 import { setKioskToken } from '@/services/api'
 import { PhRecycle, PhGlobe, PhFlask } from '@phosphor-icons/vue'
-import { materialIconSvg } from '@/utils/materialIcons'
+import MaterialIcon from '@/components/MaterialIcon.vue'
 import { transactionPoints } from '@/utils/transactionPoints'
 import { kioskBase, isDemoKioskPath } from '@/utils/kioskBase'
 import { shouldAutoReturn, startCountdown } from '@/composables/useAutoReturn'
@@ -557,8 +551,6 @@ onMounted(async () => {
 }
 
 .txn-icon {
-  width: 20px;
-  height: 20px;
   color: var(--text-secondary);
   flex-shrink: 0;
 }
@@ -737,7 +729,7 @@ onMounted(async () => {
   .breakdown-title { font-size: 17px; }
   .txn-list { max-height: 340px; }
   .txn-row { padding: 14px 18px; }
-  .txn-icon { width: 26px; height: 26px; }
+
   .txn-mat { font-size: 16px; }
   .txn-pts { font-size: 17px; }
 

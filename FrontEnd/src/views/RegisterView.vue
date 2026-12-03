@@ -44,20 +44,14 @@
           -->
 
           <div class="form-group">
-            <label>{{ $t('auth.password') }}</label>
-            <div class="password-wrap">
-              <input v-model="form.password" :type="showPwd ? 'text' : 'password'" :placeholder="$t('auth.password')" autocomplete="new-password" required minlength="8" />
-              <button type="button" class="pwd-toggle" @click="showPwd = !showPwd" :aria-label="showPwd ? $t('auth.hidePassword') : $t('auth.showPassword')">
-                <PhEyeSlash v-if="showPwd" weight="regular" aria-hidden="true" />
-                <PhEye v-else weight="regular" aria-hidden="true" />
-              </button>
-            </div>
+            <label for="register-password">{{ $t('auth.password') }}</label>
+            <PasswordInput id="register-password" v-model="form.password" :label="$t('auth.password')" :placeholder="$t('auth.password')" autocomplete="new-password" required minlength="8" />
             <span class="field-hint">{{ $t('auth.passwordHint') }}</span>
           </div>
 
           <div class="form-group">
-            <label>{{ $t('auth.confirmPassword') }}</label>
-            <input v-model="form.password_confirmation" :type="showPwd ? 'text' : 'password'" :placeholder="$t('auth.confirmPassword')" autocomplete="new-password" required />
+            <label for="register-password-confirmation">{{ $t('auth.confirmPassword') }}</label>
+            <PasswordInput id="register-password-confirmation" v-model="form.password_confirmation" :label="$t('auth.confirmPassword')" :placeholder="$t('auth.confirmPassword')" autocomplete="new-password" required />
           </div>
 
           <!-- Password strength -->
@@ -110,7 +104,7 @@ import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/store/auth'
 import { googleLoginEnabled } from '@/utils/featureFlags'
-import { PhEye, PhEyeSlash } from '@phosphor-icons/vue'
+import PasswordInput from '@/components/PasswordInput.vue'
 
 const router      = useRouter()
 const route       = useRoute()
@@ -124,7 +118,6 @@ const emailError = ref('')
 const emailSignIn = ref('')
 watch(() => form.value.email, () => { emailError.value = ''; emailSignIn.value = '' })
 const success = ref('')
-const showPwd = ref(false)
 const showOtp = ref(false)
 const otpCode = ref('')
 const resendCooldown = ref(0)
@@ -374,8 +367,6 @@ onUnmounted(() => clearInterval(resendTimer))
   box-sizing: border-box;
 }
 .form-group input:focus { border-color: var(--accent-blue); }
-.password-wrap { position: relative; }
-.pwd-toggle { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; font-size: 16px; color: var(--text-secondary); }
 .password-strength { margin-bottom: 12px; }
 .strength-bar { height: 4px; background: var(--border); border-radius: 2px; margin-bottom: 4px; }
 .strength-fill { height: 100%; border-radius: 2px; transition: width 0.3s, background 0.3s; }

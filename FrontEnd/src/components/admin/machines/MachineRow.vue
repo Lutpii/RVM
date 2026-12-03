@@ -16,18 +16,21 @@
         ><span class="machine-code">{{ row.machine.machine_code }}</span
         ><span v-if="row.machine.is_demo" class="machine-demo-tag">DEMO</span></span
       >
-      <span class="machine-row-meta">{{ meta }}</span>
+      <span class="machine-row-meta"><MaterialIcon v-if="row.type === 'rvm' && row.fullestBin.level" :material="row.fullestBin.material" size="sm" /> {{ meta }}</span>
     </span>
     <span v-if="row.attention" class="machine-attention"
       ><PhWarning aria-hidden="true" />{{ t('platform.status.' + row.status) }}</span
     >
+    <span v-if="row.type === 'rvm' && capacityStatus(row.machine) !== 'available' && capacityStatus(row.machine) !== row.status" class="machine-capacity">{{ t('platform.status.' + capacityStatus(row.machine)) }}</span>
     <PhCaretRight class="machine-chevron" aria-hidden="true" />
   </button>
 </template>
 <script setup>
+import MaterialIcon from '@/components/MaterialIcon.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PhRecycle, PhCube, PhLeaf, PhCaretRight, PhWarning } from '@phosphor-icons/vue'
+import { capacityStatus } from '@/utils/platform/machineStatus'
 import { machineConnectivity } from '@/utils/machineConnectivity'
 const props = defineProps({ row: { type: Object, required: true }, selected: Boolean })
 defineEmits(['open'])
