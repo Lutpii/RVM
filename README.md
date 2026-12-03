@@ -75,23 +75,28 @@ Create an empty database (e.g. via phpMyAdmin or the MySQL CLI):
 CREATE DATABASE rvm_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-**Populate it — pick one:**
+**Populate it - pick one (local development only):**
 
-- **Option A — fresh schema (always matches the current code, no demo data)**
+- **Option A - current migrations and generated local fixtures**
+  After configuring the backend for your empty local database, run from `BackEnd/`:
   ```bash
-  cd BackEnd
-  php artisan migrate
+  php artisan migrate --seed
   ```
-  You'll then need to register a user through the app and manually promote it to admin (see [Default Login Credentials](#-default-login-credentials) below).
+  `DatabaseSeeder` calls `LocalFixtureSeeder` only in the `local` or `testing` environment. Seeding again preserves existing fixture rows, password hashes and balances.
 
-- **Option B — import the demo dataset (fastest, comes with ready-made accounts + sample machines)**
-  Import `database/rvm_db.sql` (phpMyAdmin → *Import*, or `mysql -u root rvm_db < database/rvm_db.sql`).
-  This snapshot predates two small later migrations, so run these two statements once afterwards to bring it fully up to date:
-  ```sql
-  ALTER TABLE qr_sessions  ADD COLUMN kiosk_token   VARCHAR(64)   NULL UNIQUE AFTER qr_token;
-  ALTER TABLE transactions ADD COLUMN ai_confidence DECIMAL(5,4) NULL        AFTER ai_detected_type;
-  ```
-  (Without this patch, the QR/kiosk scan flow and stored AI confidence values won't work correctly.)
+- **Option B - import the generated fixture snapshot**
+  Import `database/rvm_db.sql` into an empty local database (phpMyAdmin Import, or `mysql -h 127.0.0.1 -u root rvm_db < database/rvm_db.sql`). It is generated from the current migrations and the same seeder, including the migration ledger, four synthetic accounts, FKOM/FTKEE/DSME locations, three real-mode RVM fixtures, one demo kiosk, two rewards and fake history. All records are fictional; real-mode fixture history uses the real-points ledger locally.
+  No manual `ALTER TABLE` patches are needed. Run `php artisan migrate` after updating the code to apply any newer migrations.
+
+To regenerate and verify the snapshot, run from the repository root in PowerShell:
+
+```powershell
+./BackEnd/scripts/export-fake-sql.ps1
+```
+
+PHP with PDO MySQL and a local MySQL server are required. The exporter defaults to user `root` and an empty password; set process variables `DB_USERNAME`, `DB_PASSWORD` and, if needed, `DB_PORT` for your local server. It does not load environment files. Unset `DATABASE_URL`, `DB_URL` and `DB_SOCKET` overrides first. The resolved Laravel configuration is checked before database work.
+
+Only `127.0.0.1` and the exact pair `rvm_db_test_fake_export` / `rvm_db_test_fake_import` are allowed. Both databases must be absent before starting. The exporter creates and owns them, migrates and seeds the source, imports into the separate empty target, compares schema/rows/counts, verifies all four logins, inspects every populated field (including JSON), and drops only databases with its ownership marker. The snapshot is replaced only after successful verification and cleanup. A pre-existing database is refused, even if empty. No live database is read or sanitized. The historical real-data dump is handled separately in the final history-cleanup task.
 
 ### Step 2 — Laravel backend
 
@@ -165,18 +170,16 @@ For a production build: `npm run build` outputs static files to `FrontEnd/dist/`
 
 ## 🔑 Default Login Credentials
 
-Only available if you imported `database/rvm_db.sql` ([Option B](#step-1--clone--database)):
+Available after either local setup option above. These are development fixtures, not hosted demo credentials; each newly seeded account gets a fresh hash of `password`.
 
 | Role | Email | Password |
 |------|-------|----------|
-| Admin | `admin@rvm.com` | `password` |
-| User | `emma@example.com` | `password` |
+| Admin | `admin@example.test` | `password` |
+| User | `user1@example.test` | `password` |
+| User | `user2@example.test` | `password` |
+| Demo | `demo@example.test` | `password` |
 
-If you migrated from scratch ([Option A](#step-1--clone--database)) instead, register a new account from the app's Register page, then promote it to admin manually:
-
-```sql
-UPDATE users SET role = 'admin', is_verified = 1 WHERE email = 'you@example.com';
-```
+The fake history gives `user1` 10 real points and `demo` 10 demo points in separate ledgers. Fixture machines have no hardware credentials or physical binding.
 
 ---
 
@@ -360,7 +363,7 @@ For a full production deployment to a Raspberry Pi 4 (Nginx, MariaDB, systemd se
 | Browser blocks `https://localhost:5173` with a certificate warning | Expected — Vite's dev HTTPS cert is self-signed. Click through the "Advanced" warning once. |
 | Frontend can't reach the API (`/api/...` 404 or network error) | Make sure `php artisan serve` is running on port 8000 — the Vite proxy is hardcoded to `127.0.0.1:8000` in `FrontEnd/vite.config.js`. |
 | AI classification always returns random results | No model file found — this is **mock mode**, not a bug. Add a `.pt` file (see [AI Service](#-ai-service--yolov8-model)). |
-| QR scan / kiosk login doesn't work after importing `rvm_db.sql` | You likely skipped the two `ALTER TABLE` statements in [Step 1, Option B](#step-1--clone--database) — the dump predates the `kiosk_token` column. |
+| QR scan / kiosk login does not work after importing `rvm_db.sql` | Use the current generated snapshot, then apply newer migrations with `php artisan migrate`. It already includes `kiosk_token` and AI confidence columns. |
 | `php artisan migrate` fails with "table already exists" | You mixed the two database options — either import the SQL dump **or** run migrations from an empty database, not both. |
 | Google login redirects to the wrong place | Check `FRONTEND_URL` and `GOOGLE_REDIRECT_URI` in `.env` match what you registered in Google Cloud Console. |
 | Google login lands on `/#/login?error=google_auth_failed` | The CSRF nonce cookie didn't survive the round trip — almost always means `/auth/google/start` (see [API Endpoints](#-api-endpoints-reference)) wasn't reached by a real browser navigation to this server's actual host (e.g. something is proxying or rewriting that request). It must be hit directly, not through the Vite dev proxy. |

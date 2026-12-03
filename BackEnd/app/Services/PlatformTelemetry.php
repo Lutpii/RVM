@@ -24,16 +24,18 @@ class PlatformTelemetry
 
         $fill = $this->fillLevel($machine, $now);
         return match (true) {
-            $fill >= 90 => 'full',
+            $this->isRvm($machine) && $fill >= 100 => 'full',
+            $this->isRvm($machine) && $fill >= 90 => 'collection_due',
+            !$this->isRvm($machine) && $fill >= 90 => 'full',
             $fill >= 80 => 'almost_full',
             default => 'available',
         };
     }
 
-    public function fillLevel(RvmMachine $machine, Carbon $now): int
+    public function fillLevel(RvmMachine $machine, Carbon $now): float
     {
         if ($this->isRvm($machine)) {
-            return max(0, min(100, max((int) $machine->aluminum_level, (int) $machine->plastic_level, (int) $machine->paper_level)));
+            return max(0, min(100, max((float) $machine->aluminum_level, (float) $machine->plastic_level, (float) $machine->paper_level)));
         }
 
         $minutesSinceEmpty = $this->lastEmptied($machine, $now)->diffInMinutes($now);
@@ -131,6 +133,15 @@ class PlatformTelemetry
             'almost_full' => [['level' => 'warning', 'code' => 'almost_full']],
             default => [],
         };
+
+        if ($this->isRvm($machine)) {
+            $alerts = [];
+            foreach (BinAlerts::MATERIALS as $material) {
+                $band = BinAlerts::band((float) $machine->{$material.'_level'});
+                if ($band) $alerts[] = ['level' => $band === 100 ? 'critical' : 'warning',
+                    'code' => [80 => 'almost_full', 90 => 'collection_due', 100 => 'full'][$band], 'material' => $material];
+            }
+        }
 
         if ($machine->machine_type === 'compactor' && $reading['non_target_today'] > 0) {
             $alerts[] = ['level' => 'warning', 'code' => 'non_target_paused'];

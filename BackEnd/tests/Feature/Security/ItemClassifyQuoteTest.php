@@ -135,6 +135,7 @@ class ItemClassifyQuoteTest extends TestCase
             'unknown' => [['material' => 'unknown'], '2bin', 'not_recognised'],
             'reject' => [['material' => 'reject'], '2bin', 'not_recognised'],
             'unsupported' => [['material' => 'glass'], '2bin', 'not_supported'],
+            'unsupported-simulation' => [['material' => 'glass'], 'legacy', 'not_supported'],
             'invalid' => [['material' => 'banana'], 'legacy', 'not_supported'],
             'profile-unavailable' => [[], 'unavailable', 'ai_unavailable'],
         ];

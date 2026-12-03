@@ -184,12 +184,12 @@ class DemoDataGenerator
             $userTables = ['points_history', 'demo_points_history', 'recycling_sessions', 'transactions',
                 'reward_redemptions', 'compactor_batches', 'composter_deposits', 'user_payout_accounts', 'detection_logs', 'session_items'];
             $actorReferences = [
+                'bin_alert_episodes' => ['acknowledged_by'],
                 'admin_logs' => ['admin_id'],
                 'machine_maintenance_records' => ['opened_by', 'closed_by'],
                 'detection_logs' => ['reviewed_by'],
                 'reward_redemptions' => ['used_by', 'claimed_by', 'paid_by'],
                 'cash_out_actions' => ['actor_id'],
-                'operational_audit_logs' => ['actor_id'],
                 'demo_data_annotations' => ['actor_id'],
             ];
             foreach ($users as $user) {
@@ -206,6 +206,9 @@ class DemoDataGenerator
                         foreach ($columns as $column) $q->orWhere($column, $user->id);
                     })->exists()) $safe = false;
                 }
+                // Operational evidence is permanent, including generator-owned rows.
+                // Older rows may lack snapshots, so ownership cannot waive actor retention.
+                if (DB::table('operational_audit_logs')->where('actor_id', $user->id)->exists()) $safe = false;
                 // Any kiosk/login or external item/fulfilment reference makes the whole account retained.
                 if (DB::table('personal_access_tokens')->where('tokenable_type', User::class)->where('tokenable_id', $user->id)->exists()
                     || DB::table('qr_sessions')->where('scanned_by', $user->id)->exists()
@@ -228,8 +231,14 @@ class DemoDataGenerator
             DB::table('demo_source_keys')->where('entity_type', 'users')->whereIn('entity_id', $removable)->update(['entity_id' => null]);
             $result['users'] = User::whereKey($removable)->delete();
             // Retained users' event targets must keep their log and maintenance graph too.
+            // Scheduler evaluation has no user/ops lock. Serialize generated-machine
+            // deletion on ascending machine rows, then recheck alert proof with current reads.
+            $ownedMachineIds = RvmMachine::whereKey($owned('rvm_machines'))->orderBy('id')->lockForUpdate()->pluck('id')->all();
             $retainedMachineIds = [];
-            foreach (['recycling_sessions', 'transactions', 'compactor_batches', 'composter_deposits', 'qr_sessions', 'detection_logs', 'session_items'] as $table) {
+            foreach (['bin_alert_states', 'bin_alert_episodes'] as $table) {
+                $retainedMachineIds = array_merge($retainedMachineIds, DB::table($table)->whereIn('machine_id',$ownedMachineIds)->orderBy('id')->lockForUpdate()->pluck('machine_id')->all());
+            }
+            foreach (['recycling_sessions', 'transactions', 'compactor_batches', 'composter_deposits', 'qr_sessions', 'detection_logs', 'session_items', 'bin_alert_states', 'bin_alert_episodes'] as $table) {
                 $retainedMachineIds = array_merge($retainedMachineIds, DB::table($table)->whereNotNull('machine_id')->pluck('machine_id')->all());
             }
             $machineIds = RvmMachine::whereKey($owned('rvm_machines'))->where('is_demo', true)
@@ -533,13 +542,12 @@ class DemoDataGenerator
                     'is_valid' => 0, 'weight_grams' => 0, 'points_earned' => 0, 'points_deducted' => 0,
                 ]), $at);
             } else {
-                $weight = in_array($material, ['aluminum', 'plastic'], true) ? mt_rand(9, 49) : mt_rand(50, 500);
                 $points = (int) ($this->rates[$material] ?? 0);
                 $tx = $this->stamp(Transaction::create([
                     'session_id' => $session->id, 'user_id' => $user->id, 'machine_id' => $machine->id,
                     'material_selected' => $material, 'ai_detected_type' => $material,
                     'ai_confidence' => mt_rand(8200, 9900) / 10000,
-                    'is_valid' => 1, 'weight_grams' => $weight, 'points_earned' => 0, 'points_deducted' => 0,
+                    'is_valid' => 1, 'weight_grams' => 0, 'points_earned' => 0, 'points_deducted' => 0,
                 ]), $at);
                 $earnedTotal += $points;
                 if ($points > 0) {
@@ -548,11 +556,8 @@ class DemoDataGenerator
                     $balance = $entry->balance_after;
                 }
                 $tx->forceFill(['is_demo' => true, 'demo_points_earned' => $points])->saveQuietly();
-                // Bin levels are only ever written on the demo machine; real machines stay untouched.
-                if ($machine->id === $this->machines['dsme']->id) {
-                    $field = $material . '_level';
-                    $machine->$field = min(100, $machine->$field + max(1, (int) ceil($weight / 50)));
-                }
+                app(BinLevels::class)->addAccepted($machine, $material,
+                    app(\App\Support\BinSimulation::class)->incrementFor($material), $eventKey);
             }
             app(DemoSources::class)->attach($source, $tx->id);
             $at = $at->copy()->addSeconds(mt_rand(45, 150));
@@ -625,8 +630,8 @@ class DemoDataGenerator
             $this->log('request_bin_collection', 'system', 0, "Collection requested for 1 machine(s)", $t);
             $t = $t->copy()->addMinutes(mt_rand(5, 30));
             if ($t->gt($close)) $t = $close->copy();
-            $m->forceFill(['aluminum_level' => 0, 'plastic_level' => 0, 'glass_level' => 0, 'paper_level' => 0])->saveQuietly();
-            $this->log('update_bin_levels', 'machine', $m->id, "Bin levels updated for {$m->name}", $t);
+            app(BinLevels::class)->set($m, array_fill_keys(BinLevels::FIELDS, 0), User::findOrFail($this->admin->id));
+            $this->stamp(AdminLog::where('action', 'update_bin_levels')->where('target_id', $m->id)->latest('id')->firstOrFail(), $t);
             $written += 2;
         }
 

@@ -16,7 +16,6 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class TransactionController extends Controller
@@ -24,7 +23,7 @@ class TransactionController extends Controller
     // Points per item come from RewardConfigService::pointsFor() (configured amount,
     // random 15-20 fallback), shared with the platform compactor.
 
-    const BIN_FULL_THRESHOLD = 90; // 90% = full
+    const BIN_FULL_THRESHOLD = 100; // 90..99.99% is collection due, with headroom.
 
     // Demo kiosk tiles (FrontEnd utils/kioskDemo.js DEMO_ITEMS); glass is shown as rejected.
     const DEMO_MATERIALS = ['plastic', 'aluminum', 'paper', 'glass'];
@@ -215,7 +214,7 @@ class TransactionController extends Controller
             $reason = 'not_recognised';
         } else {
             // The demo machine shows what the real kiosk does with glass: recognised, not taken.
-            $acceptedMaterials = $demo ? self::DEMO_ACCEPTED : ['aluminum', 'plastic', 'glass', 'paper'];
+            $acceptedMaterials = array_keys(\App\Support\BinSimulation::DEFAULTS);
             if (!$demo) {
                 $state = $this->ai->state();
                 if (($state['status'] ?? null) === 404) {
@@ -252,7 +251,7 @@ class TransactionController extends Controller
         });
     }
 
-    // Step 7: Weigh item
+    // Legacy route name: quote per-item points; no scale or weight estimate.
     public function weigh(Request $request, \App\Services\RewardConfigService $rewardConfig): JsonResponse
     {
         $request->validate([
@@ -264,23 +263,15 @@ class TransactionController extends Controller
 
         return $this->withLockedItem($request, function ($session, $item) use ($rewardConfig) {
             if ($item->status !== SessionItem::CLASSIFIED
-                || !in_array($item->material, ['aluminum', 'plastic', 'glass', 'paper'], true)) {
+                || !array_key_exists($item->material, \App\Support\BinSimulation::DEFAULTS)) {
                 return $this->itemStateError();
             }
             if ($item->quoted_points === null) {
                 $item->update(['quoted_points' => $rewardConfig->pointsFor($item->material)]);
             }
-            // No physical scale: retained solely for legacy bin-level tracking.
-            $weightGrams = match ($item->material) {
-                'aluminum', 'plastic' => rand(9, 49),
-                'glass', 'paper' => rand(50, 500),
-            };
-            // Weight is only an estimate for legacy bin tracking. Cache it per
-            // item; credit authority remains the durable classification/quote.
-            Cache::put("rvm:item_weight:{$item->id}", $weightGrams, now()->addMinutes(15));
             return response()->json([
                 'success' => true, 'item_id' => $item->id, 'quoted_points' => $item->quoted_points,
-                'weight_grams' => $weightGrams, 'points_earned' => $item->quoted_points,
+                'points_earned' => $item->quoted_points,
                 'material' => $item->material, 'message' => __('messages.item_quoted'), 'step' => 'weighed',
             ]);
         });
@@ -334,7 +325,6 @@ class TransactionController extends Controller
         });
         if ($result instanceof JsonResponse) return $result;
         $transaction = $result['transaction'];
-        Cache::forget("rvm:item_weight:{$transaction->item_id}");
 
         // External actuation is outside the retried transaction, once per reject.
         if ($result['sort']) {
@@ -370,7 +360,7 @@ class TransactionController extends Controller
             if ($data['accepted'] ?? false) {
                 $quote = $this->weigh($request, app(\App\Services\RewardConfigService::class));
                 if (!$quote->isSuccessful()) return $quote;
-                $data += array_intersect_key($quote->getData(true), array_flip(['quoted_points', 'weight_grams']));
+                $data += array_intersect_key($quote->getData(true), array_flip(['quoted_points']));
             }
             $data['carbon_saved'] = ($data['accepted'] ?? false)
                 ? \App\Services\CarbonService::forMaterial($data['material']) : 0.0;

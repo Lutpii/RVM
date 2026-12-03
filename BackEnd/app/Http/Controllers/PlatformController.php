@@ -17,13 +17,41 @@ class PlatformController extends Controller
 {
     public function locations(\Illuminate\Http\Request $request, PlatformTelemetry $telemetry): JsonResponse
     {
+        $request->validate(['schema' => 'sometimes|required|string|in:stations_v2'], [
+            'schema.required' => __('messages.discovery_schema_invalid'),
+            'schema.string' => __('messages.discovery_schema_invalid'),
+            'schema.in' => __('messages.discovery_schema_invalid'),
+        ]);
+        $canonical = $request->input('schema') === 'stations_v2';
         $now = now();
         // Already in admin display order, so every groupBy below keeps that order:
         // a station sits where its first machine is, a place where its first machine is.
         $machines = \App\Support\MachineAudience::machines(RvmMachine::query(), \App\Support\MachineAudience::viewer($request))
-            ->where('status', 'active')->whereNotNull('location_id')
+            ->where('status', 'active')->when(!$canonical, fn ($query) => $query->whereNotNull('location_id'))
             ->with('location')->orderByRaw('display_order IS NULL')->orderBy('display_order')->orderBy('id')
             ->get();
+
+        if ($canonical) {
+            $stations = $machines->groupBy(fn (RvmMachine $machine) => $machine->location_id === null
+                ? 'unassigned:'.$machine->id : 'location:'.$machine->location_id)
+                ->map(function ($group, $id) use ($telemetry, $now) {
+                    $machine = $group->first();
+                    $station = $machine->location;
+
+                    return [
+                        'id' => $id,
+                        'name' => $station ? $station->name : $machine->name,
+                        'spot' => $station ? $station->spot : $machine->location_name,
+                        // Only a canonical station can supply a v2 navigation pin.
+                        'latitude' => $station?->latitude === null ? null : (float) $station->latitude,
+                        'longitude' => $station?->longitude === null ? null : (float) $station->longitude,
+                        'machines' => $group->map(fn (RvmMachine $member) => $this->discoveryMachine($member, $telemetry, $now)
+                            + ['location_name' => $member->location_name])->values(),
+                    ];
+                })->values();
+
+            return response()->json(['success' => true, 'schema_version' => 2, 'stations' => $stations]);
+        }
 
         // One card per station name (e.g. "RVM UMPSA Gambang"); inside it one place per
         // location (Main Lobby, Library, ...) with that place's machines.
@@ -48,30 +76,33 @@ class PlatformController extends Controller
             // the shared Location row is only a fallback, since its name can repeat
             // across campuses (e.g. "Main Lobby").
             ...$this->placeCoordinates($group, $location),
-            'machines' => $group->map(function (RvmMachine $machine) use ($telemetry, $now) {
-                $row = [
-                    'id' => $machine->id,
-                    'machine_code' => $machine->machine_code,
-                    'name' => $machine->name,
-                    'machine_type' => $machine->machine_type,
-                    'status' => $telemetry->status($machine, $now),
-                    'fill_level' => $telemetry->fillLevel($machine, $now),
-                    'is_demo' => $machine->is_demo,
-                    'last_seen_at' => $machine->last_seen_at,
-                    'fault_active' => $machine->fault_active,
-                ];
-
-                if ($machine->machine_type === 'rvm') {
-                    $row['bins'] = [
-                        'aluminum' => (int) $machine->aluminum_level,
-                        'plastic' => (int) $machine->plastic_level,
-                        'paper' => (int) $machine->paper_level,
-                    ];
-                }
-
-                return $row;
-            })->values(),
+            'machines' => $group->map(fn (RvmMachine $machine) => $this->discoveryMachine($machine, $telemetry, $now))->values(),
         ];
+    }
+
+    private function discoveryMachine(RvmMachine $machine, PlatformTelemetry $telemetry, Carbon $now): array
+    {
+        $row = [
+            'id' => $machine->id,
+            'machine_code' => $machine->machine_code,
+            'name' => $machine->name,
+            'machine_type' => $machine->machine_type,
+            'status' => $telemetry->status($machine, $now),
+            'fill_level' => $telemetry->fillLevel($machine, $now),
+            'is_demo' => $machine->is_demo,
+            'last_seen_at' => $machine->last_seen_at,
+            'fault_active' => $machine->fault_active,
+        ];
+
+        if ($machine->machine_type === 'rvm') {
+            $row['bins'] = [
+                'aluminum' => (float) $machine->aluminum_level,
+                'plastic' => (float) $machine->plastic_level,
+                'paper' => (float) $machine->paper_level,
+            ];
+        }
+
+        return $row;
     }
 
     /** @return array{latitude: ?float, longitude: ?float} */

@@ -257,6 +257,7 @@ class CashOutService
             if ($beforeDelete) {
                 $beforeDelete($locked);
             }
+            // Alert acknowledgements detach via SET NULL; acknowledged_actor_id and durable audit retain attribution.
             $locked->delete();
         });
     }

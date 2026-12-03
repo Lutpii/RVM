@@ -12,6 +12,7 @@ class RvmMachine extends Model {
     // Show platform fields only in responses that explicitly opt in.
     protected $hidden = ['api_key_hash', 'machine_type', 'location_id'];
     protected $casts = [
+        'aluminum_level' => 'float', 'plastic_level' => 'float', 'glass_level' => 'float', 'paper_level' => 'float',
         'last_seen_at' => 'datetime',
         'fault_active' => 'boolean',
         'fault_since'  => 'datetime',

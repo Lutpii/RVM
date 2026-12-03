@@ -9,6 +9,73 @@ use Laravel\Sanctum\Sanctum;
 
 class MachineAudienceTest extends DemoMachineTestCase
 {
+    public function test_discovery_matrix(): void
+    {
+        config(['platform.enabled' => true]);
+        $hidden = Location::create(['name' => 'Demo only']);
+        $shared = Location::create(['name' => 'Shared', 'spot' => 'Shared spot', 'latitude' => 3.54, 'longitude' => 103.43]);
+        $demo = $this->machine(true, ['location_id' => $hidden->id]);
+        $real = $this->machine(false, ['location_id' => $shared->id]);
+        $mixed = $this->machine(true, ['location_id' => $shared->id]);
+        $realNull = $this->machine(false);
+        $demoNull = $this->machine(true);
+        $this->machine(false, ['status' => 'inactive', 'location_id' => $shared->id]);
+        foreach ([true, false] as $enabled) {
+            AppSetting::whereKey('demo_role')->update(['value' => ['enabled' => $enabled]]);
+            foreach ([null, 'user', 'demo', 'admin'] as $role) {
+                $this->app['auth']->forgetGuards();
+                if ($role) Sanctum::actingAs($this->member($role));
+                $ids = match ($role) {
+                    'demo' => [$demo->id, $mixed->id, $demoNull->id],
+                    'admin' => [$demo->id, $real->id, $mixed->id, $realNull->id, $demoNull->id],
+                    default => [$real->id, $realNull->id],
+                };
+                $v1 = $this->getJson('/api/platform/locations?scope=all&is_demo=1')->assertOk()->json('stations');
+                $v1Ids = collect($v1)->flatMap(fn ($s) => collect($s['places'])->flatMap(fn ($p) => $p['machines']))->pluck('id')->all();
+                $this->assertSame(array_values(array_diff($ids, [$realNull->id, $demoNull->id])), $v1Ids);
+                $response = $this->getJson('/api/platform/locations?schema=stations_v2&scope=all&is_demo=1')->assertOk()
+                    ->assertJsonPath('schema_version', 2);
+                $stations = $response->json('stations');
+                $this->assertSame($ids, collect($stations)->flatMap(fn ($s) => $s['machines'])->pluck('id')->all());
+                $stationIds = match ($role) {
+                    'demo' => ['location:'.$hidden->id, 'location:'.$shared->id, 'unassigned:'.$demoNull->id],
+                    'admin' => ['location:'.$hidden->id, 'location:'.$shared->id, 'unassigned:'.$realNull->id, 'unassigned:'.$demoNull->id],
+                    default => ['location:'.$shared->id, 'unassigned:'.$realNull->id],
+                };
+                $this->assertSame($stationIds, array_column($stations, 'id'));
+                $this->assertStringNotContainsString('api_key', $response->getContent());
+                $this->getJson('/api/machines?scope=all&is_demo=1')->assertOk()->assertJsonCount(count($ids), 'machines');
+            }
+        }
+        $this->withHeader('Authorization', 'Bearer invalid')->getJson('/api/platform/locations?schema=stations_v2')->assertUnauthorized();
+    }
+
+    public function test_machine_list_adds_nullable_station_without_changing_legacy_fields(): void
+    {
+        $station = Location::create(['name' => 'Canonical name', 'spot' => 'Station spot', 'latitude' => 3.54, 'longitude' => 103.43]);
+        $assigned = $this->machine(false, ['location_id' => $station->id, 'latitude' => 1.25, 'longitude' => 101.25]);
+        $assigned->forceFill(['api_key_hash' => 'private-machine-secret', 'display_order' => 1])->save();
+        $unassigned = $this->machine();
+        $this->machine(true, ['location_id' => $station->id]);
+        $this->machine(false, ['location_id' => $station->id, 'machine_type' => 'compactor']);
+        foreach ([false, true] as $platform) {
+            config(['platform.enabled' => $platform]);
+            $response = $this->getJson('/api/machines')->assertOk()->assertJsonCount(2, 'machines')
+                ->assertJsonPath('machines.0.id', $assigned->id)->assertJsonPath('machines.0.location_id', $station->id)
+                ->assertJsonPath('machines.0.name', 'Secret booth')->assertJsonPath('machines.0.location_name', 'Lobby')
+                ->assertJsonPath('machines.0.latitude', '1.2500000')->assertJsonPath('machines.0.longitude', '101.2500000')
+                ->assertJsonPath('machines.1.id', $unassigned->id)->assertJsonPath('machines.1.location_id', null)
+                ->assertJsonPath('machines.1.station', null);
+            $this->assertSame(['id' => $station->id, 'name' => 'Canonical name', 'spot' => 'Station spot',
+                'latitude' => 3.54, 'longitude' => 103.43], $response->json('machines.0.station'));
+            $this->assertEqualsCanonicalizing(['id', 'machine_code', 'name', 'location_name', 'latitude', 'longitude', 'status',
+                'aluminum_level', 'plastic_level', 'glass_level', 'paper_level', 'last_seen_at', 'fault_active', 'is_demo',
+                'location_id', 'station'], array_keys($response->json('machines.0')));
+            $this->assertStringNotContainsString('private-machine-secret', $response->getContent());
+            $response->assertJsonMissingPath('machines.0.location')->assertJsonMissingPath('machines.0.api_key_hash');
+        }
+    }
+
     public function test_ownerless_platform_activity_still_locks_machine_class_after_purge(): void
     {
         $admin = $this->member('admin');
@@ -77,25 +144,87 @@ class MachineAudienceTest extends DemoMachineTestCase
         $this->assertSame(0, (int) $cps->fresh()->activity_count);
     }
 
-    public function test_machine_edit_releases_machine_before_audit_takes_user_foreign_key_lock(): void
+    public function test_machine_edit_locks_user_before_machine_through_audit(): void
     {
         $admin = $this->member('admin'); $m = $this->machine();
+        $creditMachine = $this->machine(); $session = $this->makeSession($admin, $creditMachine);
+        $item = $session->items()->create(['machine_id' => $creditMachine->id, 'user_id' => $admin->id,
+            'status' => SessionItem::DROPPED, 'material' => 'plastic', 'confidence' => .95,
+            'quoted_points' => 5, 'is_mock' => false, 'deposit_job_id' => 'contended-credit', 'dropped_at' => now()]);
         config(['database.connections.audience_peer' => config('database.connections.mysql')]);
         $peer = DB::connection('audience_peer');
         $peer->statement('SET SESSION innodb_lock_wait_timeout = 1');
+        $timeout = DB::selectOne('SELECT @@innodb_lock_wait_timeout AS n')->n;
+        DB::statement('SET SESSION innodb_lock_wait_timeout = 1');
+        $queries = [];
+        DB::listen(function ($q) use (&$queries) { if ($q->connectionName === 'mysql') $queries[] = strtolower($q->sql); });
+        $peer->beginTransaction();
+        $peer->table('users')->where('id', $admin->id)->lockForUpdate()->first();
+        $this->withoutExceptionHandling();
+        try {
+            try { $this->editClass($admin, $m, true); $this->fail('Actor lock must block machine edit.'); }
+            catch (\Illuminate\Database\QueryException $e) { $this->assertSame(1205, (int) $e->errorInfo[1]); }
+            $this->assertFalse($m->fresh()->is_demo);
+            $this->assertSame([], array_values(array_filter($queries, fn ($sql) => str_contains($sql, '`rvm_machines`') && str_contains($sql, 'for update'))));
+        } finally { $peer->rollBack(); DB::statement('SET SESSION innodb_lock_wait_timeout = '.(int) $timeout); }
         $observed = false;
-        \App\Models\AdminLog::creating(function ($log) use ($peer, $m, &$observed) {
+        \App\Models\AdminLog::creating(function ($log) use ($peer, $m, $admin, $session, $item, $creditMachine, &$observed) {
             if ($log->action !== 'update_machine') return;
-            $peer->transaction(fn () => $peer->table('rvm_machines')->where('id', $m->id)->lockForUpdate()->first());
+            try {
+                $peer->transaction(fn () => $peer->table('rvm_machines')->where('id', $m->id)->lockForUpdate()->first());
+                $this->fail('Machine lock must remain held through audit.');
+            } catch (\Illuminate\Database\QueryException $e) { $this->assertSame(1205, (int) $e->errorInfo[1]); }
+            try {
+                $peer->transaction(fn () => $peer->table('users')->where('id', $admin->id)->update(['name' => 'Contended edit']));
+                $this->fail('User edits must serialize before machine mutation/audit.');
+            } catch (\Illuminate\Database\QueryException $e) { $this->assertSame(1205, (int) $e->errorInfo[1]); }
+            DB::setDefaultConnection('audience_peer');
+            try {
+                try {
+                    app(ItemCreditService::class)->credit($session, $item->id, $creditMachine);
+                    $this->fail('Credit must wait at the operations barrier before user/machine locks.');
+                } catch (\Illuminate\Database\QueryException $e) { $this->assertSame(1205, (int) $e->errorInfo[1]); }
+            } finally { DB::setDefaultConnection('mysql'); }
             $observed = true;
         });
         try {
+            $queries = [];
             $this->editClass($admin, $m, true)->assertOk();
             $this->assertTrue($observed);
+            $locks = array_values(array_filter($queries, fn ($sql) => str_contains($sql, 'for update')));
+            $userLocks = array_values(array_filter($locks, fn ($sql) => str_contains($sql, '`users`')));
+            $this->assertCount(1, $userLocks);
+            $this->assertStringContainsString('order by `id` asc', $userLocks[0]);
+            $machineLock = collect($locks)->first(fn ($sql) => str_contains($sql, '`rvm_machines`'));
+            $this->assertNotNull($machineLock);
+            $this->assertLessThan(array_search($machineLock, $locks), array_search($userLocks[0], $locks));
+            $this->assertSame('Visitor', $admin->fresh()->name);
+            $this->assertSame(20, (int) $admin->fresh()->total_points);
+            $this->assertDatabaseCount('transactions', 0);
+            $this->assertDatabaseCount('points_history', 0);
         } finally {
             \App\Models\AdminLog::flushEventListeners();
             DB::purge('audience_peer');
         }
+    }
+
+    public function test_machine_edit_audit_failure_rolls_back_station_and_class(): void
+    {
+        $admin = $this->member('admin'); $old = Location::create(['name' => 'Old']); $new = Location::create(['name' => 'New']);
+        $m = $this->machine(false, ['location_id' => $old->id]);
+        $this->withoutExceptionHandling();
+        \App\Models\AdminLog::creating(fn () => throw new \RuntimeException('audit unavailable'));
+        Sanctum::actingAs($admin);
+        try {
+            try {
+                $this->putJson('/api/admin/machines/'.$m->id, ['location_id' => $new->id, 'is_demo' => true]);
+                $this->fail('Audit failure must escape.');
+            } catch (\RuntimeException $e) { $this->assertSame('audit unavailable', $e->getMessage()); }
+            $this->assertSame($old->id, (int) $m->fresh()->location_id);
+            $this->assertFalse($m->fresh()->is_demo);
+            $this->assertDatabaseCount('admin_logs', 0);
+            $this->assertDatabaseCount('operational_audit_logs', 0);
+        } finally { \App\Models\AdminLog::flushEventListeners(); }
     }
 
     // Catch unscoped public queries and attempts to broaden them with input.

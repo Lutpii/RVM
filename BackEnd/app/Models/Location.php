@@ -7,7 +7,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Location extends Model
 {
-    protected $fillable = ['name', 'latitude', 'longitude'];
+    protected $fillable = ['name', 'spot', 'latitude', 'longitude'];
+
+    public function stationAttributes(?int $machinesCount = null): array
+    {
+        return $this->only(['id', 'name', 'spot', 'latitude', 'longitude'])
+            + ['machines_count' => (int) ($machinesCount ?? $this->machines_count ?? $this->machines()->count())];
+    }
 
     public function machines(): HasMany
     {

@@ -40,9 +40,20 @@ class PlatformTelemetryTest extends TestCase
     public function test_fill_thresholds(): void
     {
         $telemetry = app(PlatformTelemetry::class);
-        foreach ([79 => 'available', 80 => 'almost_full', 89 => 'almost_full', 90 => 'full'] as $fill => $status) {
+        foreach ([[79.99,'available'],[80,'almost_full'],[89.99,'almost_full'],[90,'collection_due'],[99.99,'collection_due'],[100,'full']] as [$fill,$status]) {
             $machine = new RvmMachine(['status' => 'active', 'plastic_level' => $fill, 'paper_level' => 20]);
             $this->assertSame($status, $telemetry->status($machine, now()));
+        }
+    }
+
+    public function test_capacity_alerts_survive_fault_offline_and_maintenance(): void
+    {
+        $telemetry=app(PlatformTelemetry::class);
+        foreach (['active','maintenance'] as $status) {
+            $machine=new RvmMachine(['status'=>$status,'plastic_level'=>90]);
+            $machine->fault_active=true;
+            $machine->last_seen_at=now()->subDay();
+            $this->assertContains(['level'=>'warning','code'=>'collection_due','material'=>'plastic'], $telemetry->alerts($machine,now()));
         }
     }
 

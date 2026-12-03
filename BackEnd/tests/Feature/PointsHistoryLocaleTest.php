@@ -53,7 +53,7 @@ class PointsHistoryLocaleTest extends TestCase
             ->getJson('/api/user/points-history')
             ->assertOk();
 
-        $response->assertJsonPath('history.data.0.description', 'Mengitar semula 15 g plastik');
+        $response->assertJsonPath('history.data.0.description', 'Mengitar semula 1 plastik');
     }
 
     public function test_points_history_description_defaults_to_english(): void
@@ -62,7 +62,7 @@ class PointsHistoryLocaleTest extends TestCase
 
         $response = $this->getJson('/api/user/points-history')->assertOk();
 
-        $response->assertJsonPath('history.data.0.description', 'Recycled 15 g of plastic');
+        $response->assertJsonPath('history.data.0.description', 'Recycled 1 plastic');
     }
 
     public function test_points_history_description_reflects_current_locale_not_the_one_stored_at(): void
@@ -74,9 +74,40 @@ class PointsHistoryLocaleTest extends TestCase
         $this->makeFixture();
 
         $this->withHeaders(['X-App-Locale' => 'en'])->getJson('/api/user/points-history')
-            ->assertJsonPath('history.data.0.description', 'Recycled 15 g of plastic');
+            ->assertJsonPath('history.data.0.description', 'Recycled 1 plastic');
 
         $this->withHeaders(['X-App-Locale' => 'my'])->getJson('/api/user/points-history')
-            ->assertJsonPath('history.data.0.description', 'Mengitar semula 15 g plastik');
+            ->assertJsonPath('history.data.0.description', 'Mengitar semula 1 plastik');
     }
+    public function test_points_history_description_is_localized_to_indonesian(): void
+    {
+        $this->makeFixture();
+        $this->withHeader('X-App-Locale', 'id')->getJson('/api/user/points-history')
+            ->assertOk()->assertJsonPath('history.data.0.description', 'Mendaur ulang 1 plastik');
+    }
+
+    public function test_historical_gram_description_fallbacks(): void
+    {
+        [$user, $tx] = $this->makeFixture();
+        foreach (['Recycled 15g of plastic', 'Mengitar semula 15 g plastik', 'Mendaur ulang 15g plastik',
+            'Recycled 15g of mystery'] as $copy) {
+            $entry = PointsHistory::create(['user_id' => $user->id, 'points_change' => 5, 'balance_after' => 100,
+                'type' => 'earned', 'description' => $copy]);
+            foreach (['en' => ['Recycled 1 plastic', 'Recycled 1 unknown'],
+                'my' => ['Mengitar semula 1 plastik', 'Mengitar semula 1 tidak diketahui'],
+                'id' => ['Mendaur ulang 1 plastik', 'Mendaur ulang 1 tidak dikenal']] as $locale => [$known, $unknown]) {
+                $rows = $this->withHeader('X-App-Locale', $locale)->getJson('/api/user/points-history')->assertOk()->json('history.data');
+                $row = collect($rows)->firstWhere('id', $entry->id);
+                $this->assertSame(str_contains($copy, 'mystery') ? $unknown : $known, $row['description']);
+            }
+            $this->assertSame($copy, $entry->fresh()->description);
+            $entry->delete();
+        }
+        $entry = PointsHistory::create(['user_id' => $user->id, 'points_change' => 5, 'balance_after' => 100,
+            'type' => 'earned', 'description' => 'Manual adjustment: 15g sample review']);
+        $this->withHeader('X-App-Locale', 'en')->getJson('/api/user/points-history')
+            ->assertJsonPath('history.data.0.description', 'Manual adjustment: 15g sample review');
+        $this->assertSame(15, (int) $tx->fresh()->weight_grams);
+    }
+
 }
