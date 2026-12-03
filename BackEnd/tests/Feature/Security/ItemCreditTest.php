@@ -154,7 +154,7 @@ class ItemCreditTest extends TestCase
         $this->assertSame('plastic', $tx->ai_detected_type);
         $this->assertEquals(0.9123, $tx->ai_confidence);
         $this->assertSame('captures/server.jpg', $tx->image_path);
-        $this->assertLessThan(9000, (int) $tx->weight_grams);
+        $this->assertSame(0, (int) $tx->weight_grams);
         $this->assertSame(1, (int) $this->session->fresh()->total_items);
         $this->assertSame(5, (int) $this->session->fresh()->points_earned);
     }
@@ -382,24 +382,62 @@ class ItemCreditTest extends TestCase
         $this->assertDatabaseCount('transactions', 1);
     }
 
-    public function test_completion_keeps_each_items_server_weight_and_replays_it(): void
+    public function test_completion_is_weight_free_and_replays_each_items_receipt(): void
     {
         $first = $this->item();
         $second = $this->item();
-        // Zero is a valid unknown weight. A different item's weight must never
-        // overwrite it, and complete must not invent another random estimate.
         Cache::put("rvm:item_weight:{$first->id}", 0);
         Cache::put("rvm:item_weight:{$second->id}", 23);
-        $this->complete($first)->assertOk()->assertJsonPath('weight_grams', 0);
-        $this->complete($second)->assertOk()->assertJsonPath('weight_grams', 23);
+        $a = $this->complete($first)->assertOk()->assertJsonMissingPath('weight_grams')->json();
+        $b = $this->complete($second)->assertOk()->assertJsonMissingPath('weight_grams')->json();
+        $this->assertNotSame($a['item_id'], $b['item_id']);
+        $this->assertNotSame($a['transaction_id'], $b['transaction_id']);
+        foreach ([$a, $b] as $receipt) {
+            $this->assertSame(5, $receipt['credited_points']);
+            $this->assertSame('plastic', $receipt['material']);
+            $this->assertSame(0.012, $receipt['carbon_saved']);
+        }
         Cache::flush();
-        $this->complete($second)->assertOk()->assertJsonPath('weight_grams', 23);
+        $this->complete($second)->assertOk()->assertExactJson($b);
+        $this->assertDatabaseCount('transactions', 2);
+        $this->assertDatabaseCount('points_history', 2);
+        $this->assertSame([0, 0], Transaction::orderBy('id')->pluck('weight_grams')->map(fn ($w) => (int) $w)->all());
+        $this->assertSame(1.0, $this->machine->fresh()->plastic_level);
     }
 
     public function test_lost_weight_cache_does_not_block_or_invent_credit_or_weight(): void
     {
-        $this->complete($this->item())->assertOk()->assertJsonPath('credited_points', 5)
-            ->assertJsonPath('weight_grams', 0);
+        $item = $this->item();
+        $this->complete($item)->assertOk()->assertJsonPath('credited_points', 5)->assertJsonMissingPath('weight_grams');
+        $this->complete($item)->assertOk()->assertJsonPath('credited_points', 5)->assertJsonMissingPath('weight_grams');
+        $this->assertDatabaseCount('transactions', 1);
+        $this->assertDatabaseCount('points_history', 1);
+        $this->assertSame(0, (int) Transaction::sole()->weight_grams);
+    }
+
+    public function test_quote_is_weight_free_and_does_not_create_a_weight_cache(): void
+    {
+        $item = $this->item(['quoted_points' => null]);
+        $this->postJson('/api/transactions/weigh', ['session_code' => $this->session->session_code,
+            'item_id' => $item->id, 'weight_grams' => 9000])->assertOk()
+            ->assertJsonPath('quoted_points', 5)->assertJsonMissingPath('weight_grams')->assertJsonMissingPath('weight');
+        $this->assertFalse(Cache::has("rvm:item_weight:{$item->id}"));
+        $this->assertDatabaseCount('transactions', 0);
+    }
+
+    public function test_unsupported_simulation_material_is_refused_without_credit(): void
+    {
+        $this->complete($this->item(['material' => 'glass']))->assertConflict();
+        $this->assertDatabaseCount('transactions', 0);
+        $this->assertDatabaseCount('points_history', 0);
+    }
+
+    public function test_demo_session_does_not_change_a_machine_that_is_now_real(): void
+    {
+        $this->session->forceFill(['is_demo' => true])->save();
+        $this->onDemoKiosk($this->session);
+        $this->complete($this->item(['is_mock' => true]))->assertOk()->assertJsonPath('credited_points', 0);
+        $this->assertSame(0.0, $this->machine->fresh()->plastic_level);
     }
 
     /** @dataProvider locales */

@@ -17,6 +17,119 @@ class PlatformPublicTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_discovery_matrix(): void
+    {
+        config(['platform.enabled' => true]);
+        $this->actingAsInventoryAdmin();
+        RvmMachine::query()->update(['status' => 'inactive']);
+        // Same station name, distinct identities; a pinless station must not borrow a machine pin.
+        $first = Location::create(['name' => 'Shared name', 'spot' => 'Station lobby', 'latitude' => 3.54, 'longitude' => 103.43]);
+        $second = Location::create(['name' => 'Shared name', 'spot' => null]);
+        Location::create(['name' => 'Empty station']);
+        $rvm = $this->machine('rvm', $first, 2, 'Old RVM name');
+        $rvm->forceFill(['location_name' => 'Machine spot', 'latitude' => 1.25, 'longitude' => 101.25,
+            'api_key_hash' => 'private-machine-secret', 'aluminum_level' => 20, 'plastic_level' => 85,
+            'paper_level' => 10, 'fault_active' => true, 'last_seen_at' => now()])->save();
+        $compactor = $this->machine('compactor', $first, 4, 'Different machine name');
+        $composter = $this->machine('composter', $second, 1, 'Old RVM name');
+        $composter->forceFill(['latitude' => 2.25, 'longitude' => 102.25])->save();
+        $unassigned = $this->machine('rvm', $first, 3, 'Old RVM name');
+        $unassigned->forceFill(['location_id' => null, 'location_name' => 'Legacy spot', 'latitude' => 4.5, 'longitude' => 104.5])->save();
+        $last = $this->machine('rvm', $first, 5, 'Old RVM name');
+        $last->forceFill(['location_id' => null, 'display_order' => null])->save();
+        $this->machine('rvm', $first, 6)->update(['status' => 'inactive']);
+
+        $response = $this->getJson('/api/platform/locations?schema=stations_v2')->assertOk()
+            ->assertJsonPath('schema_version', 2)->assertJsonCount(4, 'stations');
+        $stations = $response->json('stations');
+        $this->assertSame(['location:'.$second->id, 'location:'.$first->id, 'unassigned:'.$unassigned->id, 'unassigned:'.$last->id], array_column($stations, 'id'));
+        $this->assertSame(['Shared name', 'Shared name', 'Old RVM name', 'Old RVM name'], array_column($stations, 'name'));
+        $this->assertSame(['id', 'name', 'spot', 'latitude', 'longitude', 'machines'], array_keys($stations[0]));
+        $this->assertNull($stations[0]['spot']);
+        $this->assertNull($stations[0]['latitude']);
+        $this->assertNull($stations[0]['longitude']);
+        $this->assertSame('Station lobby', $stations[1]['spot']);
+        $this->assertSame(3.54, $stations[1]['latitude']);
+        $this->assertSame(103.43, $stations[1]['longitude']);
+        $this->assertSame([$rvm->id, $compactor->id], array_column($stations[1]['machines'], 'id'));
+        $this->assertSame('Legacy spot', $stations[2]['spot']);
+        $this->assertNull($stations[2]['latitude']);
+        $this->assertNull($stations[2]['longitude']);
+        $this->assertSame([$composter->id], array_column($stations[0]['machines'], 'id'));
+        $row = $stations[1]['machines'][0];
+        $this->assertEqualsCanonicalizing(['id', 'machine_code', 'name', 'location_name', 'machine_type', 'status',
+            'fill_level', 'bins', 'is_demo', 'last_seen_at', 'fault_active'], array_keys($row));
+        $this->assertSame('Machine spot', $row['location_name']);
+        $this->assertSame('fault', $row['status']);
+        $this->assertSame(85, $row['fill_level']);
+        $this->assertSame(['aluminum' => 20, 'plastic' => 85, 'paper' => 10], $row['bins']);
+        $this->assertFalse($row['is_demo']);
+        $this->assertTrue($row['fault_active']);
+        $this->assertSame($rvm->last_seen_at->toJSON(), $row['last_seen_at']);
+        $response->assertJsonMissingPath('stations.0.machines.0.bins');
+        $this->assertStringNotContainsString('private-machine-secret', $response->getContent());
+        $this->assertStringNotContainsString('api_key_hash', $response->getContent());
+        $this->assertNoItemKeys($response->json());
+
+        // A rename changes labels only, never canonical identity or order.
+        $first->update(['name' => 'Renamed station']);
+        $renamed = $this->getJson('/api/platform/locations?schema=stations_v2')->assertOk()->json('stations');
+        $this->assertSame(array_column($stations, 'id'), array_column($renamed, 'id'));
+        $this->assertSame('Renamed station', $renamed[1]['name']);
+    }
+
+    public function test_old_client_new_server_discovery_contract(): void
+    {
+        config(['platform.enabled' => true]);
+        RvmMachine::query()->update(['status' => 'inactive']);
+        $lobby = Location::create(['name' => 'Lobby', 'spot' => 'New station metadata', 'latitude' => 3.54, 'longitude' => 103.43]);
+        $library = Location::create(['name' => 'Library', 'latitude' => 4.54, 'longitude' => 104.43]);
+        $a = $this->machine('rvm', $lobby, 2, 'Legacy A');
+        $a->forceFill(['latitude' => 1.25, 'longitude' => 101.25, 'api_key_hash' => 'private-machine-secret'])->save();
+        $b = $this->machine('rvm', $library, 1, 'Legacy B');
+        $c = $this->machine('rvm', $library, 3, 'Legacy A');
+        $d = $this->machine('rvm', $lobby, 4, 'Legacy A');
+        $unassigned = $this->machine('rvm', $lobby, 5, 'Legacy A');
+        $unassigned->update(['location_id' => null]);
+        // Frozen v1 fields: neither new location_name nor station fields may leak into this contract.
+        $row = fn ($m) => ['id' => $m->id, 'machine_code' => $m->machine_code, 'name' => $m->name,
+            'machine_type' => 'rvm', 'status' => 'available', 'fill_level' => 0, 'is_demo' => false,
+            'last_seen_at' => null, 'fault_active' => false, 'bins' => ['aluminum' => 0, 'plastic' => 0, 'paper' => 0]];
+        $expected = ['success' => true, 'stations' => [
+            ['id' => 'Legacy B', 'name' => 'Legacy B', 'places' => [
+                ['id' => $library->id.':Legacy B', 'location' => 'Library', 'latitude' => 4.54, 'longitude' => 104.43, 'machines' => [$row($b)]],
+            ]],
+            ['id' => 'Legacy A', 'name' => 'Legacy A', 'places' => [
+                ['id' => $lobby->id.':Legacy A', 'location' => 'Lobby', 'latitude' => 1.25, 'longitude' => 101.25, 'machines' => [$row($a), $row($d)]],
+                ['id' => $library->id.':Legacy A', 'location' => 'Library', 'latitude' => 4.54, 'longitude' => 104.43, 'machines' => [$row($c)]],
+            ]],
+        ]];
+        $this->getJson('/api/platform/locations')->assertOk()->assertExactJson($expected);
+        $this->getJson('/api/platform/locations?schema=stations_v2')->assertOk()->assertJsonPath('schema_version', 2);
+        $this->getJson('/api/platform/locations')->assertOk()->assertExactJson($expected);
+    }
+
+    public function test_discovery_schema_validation(): void
+    {
+        config(['platform.enabled' => true]);
+        foreach (['stations_v1', 'stations_v3', '', 'stations_v2[]', ['stations_v2']] as $schema) {
+            $this->getJson('/api/platform/locations?'.http_build_query(['schema' => $schema]))
+                ->assertUnprocessable()->assertJsonValidationErrors('schema');
+        }
+        $this->getJson('/api/platform/locations')->assertOk()->assertJsonMissingPath('schema_version');
+        $this->getJson('/api/platform/locations?schema=stations_v2')->assertOk()->assertJsonPath('schema_version', 2);
+    }
+
+    public function test_discovery_schema_error_is_translated(): void
+    {
+        config(['platform.enabled' => true]);
+        foreach (['en', 'my', 'id'] as $locale) {
+            $this->assertTrue(app('translator')->has('messages.discovery_schema_invalid', $locale, false));
+            $this->withHeader('X-App-Locale', $locale)->getJson('/api/platform/locations?schema=unsupported')
+                ->assertUnprocessable()->assertJsonPath('errors.schema.0', __('messages.discovery_schema_invalid', [], $locale));
+        }
+    }
+
     public function test_locations_group_active_machines_in_display_order_without_item_counts(): void
     {
         config(['platform.enabled' => true]);

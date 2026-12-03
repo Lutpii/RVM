@@ -24,8 +24,10 @@ class AdminPlatformTest extends TestCase
 
     public function test_create_with_several_types_makes_one_machine_per_type_at_one_location(): void
     {
+        $location = Location::create(['name' => 'UMPSA Gambang']);
         $this->postJson('/api/admin/machines', [
             'machine_code' => 'GMB-01', 'name' => 'RVM UMPSA Gambang', 'location_name' => 'Main Lobby',
+            'location_id' => $location->id,
             'machine_types' => ['rvm', 'compactor'], 'status' => 'active',
         ])->assertCreated()->assertJsonCount(2, 'machines');
 
@@ -43,6 +45,7 @@ class AdminPlatformTest extends TestCase
     {
         $this->postJson('/api/admin/machines', [
             'machine_code' => 'GMB-02', 'name' => 'Composter Gambang', 'machine_types' => ['composter'],
+            'location_id' => null,
         ])->assertCreated();
 
         $this->assertDatabaseHas('rvm_machines', ['machine_code' => 'GMB-02', 'machine_type' => 'composter']);
@@ -54,6 +57,7 @@ class AdminPlatformTest extends TestCase
 
         $this->postJson('/api/admin/machines', [
             'machine_code' => 'GMB-03', 'name' => 'Station', 'machine_types' => ['rvm', 'compactor'],
+            'location_id' => null,
         ])->assertUnprocessable();
 
         $this->assertDatabaseMissing('rvm_machines', ['machine_code' => 'GMB-03-RVM']);
@@ -63,18 +67,20 @@ class AdminPlatformTest extends TestCase
     {
         $this->postJson('/api/admin/machines', [
             'machine_code' => 'GMB-04', 'name' => 'Station', 'machine_types' => ['rvm', 'shredder'],
+            'location_id' => null,
         ])->assertUnprocessable()->assertJsonValidationErrors('machine_types.1');
     }
 
-    public function test_update_with_blank_location_name_and_no_location_id_clears_location(): void
+    public function test_update_with_explicit_null_location_id_clears_location(): void
     {
         $location = \App\Models\Location::create(['name' => 'UMPSA Pekan Hub']);
         $machine = $this->machine('compactor');
         $machine->update(['location_id' => $location->id, 'location_name' => 'UMPSA Pekan Hub']);
 
-        // What the Edit Machine form now sends after "No location" (fields cleared).
+        // Clearing station selection must be explicit, including when spot text is blank.
         $this->putJson('/api/admin/machines/' . $machine->id, [
             'name' => 'compactor', 'location_name' => null, 'status' => 'active', 'machine_type' => 'compactor',
+            'location_id' => null,
         ])->assertOk();
 
         $this->assertNull($machine->fresh()->location_id);
@@ -148,12 +154,12 @@ class AdminPlatformTest extends TestCase
         $created = $this->postJson('/api/admin/machines', $data + ['machine_code' => 'NEW-TYPED'])->assertCreated();
         $this->assertDatabaseHas('rvm_machines', [
             'id' => $created->json('machine.id'), 'machine_type' => 'compactor',
-            'location_id' => $location->id, 'location_name' => 'Pekan', 'is_demo' => true,
+            'location_id' => $location->id, 'location_name' => null, 'is_demo' => true,
         ]);
 
         config(['platform.enabled' => false]);
         $created = $this->postJson('/api/admin/machines', $data + ['machine_code' => 'NEW-LEGACY'])->assertCreated();
-        $this->assertDatabaseHas('rvm_machines', ['id' => $created->json('machine.id'), 'machine_type' => 'rvm', 'location_id' => null]);
+        $this->assertDatabaseHas('rvm_machines', ['id' => $created->json('machine.id'), 'machine_type' => 'rvm', 'location_id' => $location->id]);
     }
 
     public function test_delete_machine_with_activity_returns_conflict(): void

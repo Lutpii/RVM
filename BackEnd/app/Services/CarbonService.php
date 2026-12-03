@@ -4,7 +4,7 @@ namespace App\Services;
 
 class CarbonService
 {
-    // Item masses are assumptions. Kiosk weight_grams may be simulated.
+    // Item masses are fixed carbon assumptions, independent of any RVM weight reading.
     public const SOURCES = [
         'aluminum' => [
             'mass_g' => 15,

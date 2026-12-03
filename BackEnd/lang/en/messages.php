@@ -1,6 +1,18 @@
 <?php
 
 return [
+    'bin_alert_title' => 'RVM capacity: :band%',
+    'bin_alert_reading' => ':material: :level% (estimated height)',
+    'bin_decrease_unverified' => 'Bin decrease cannot be verified while deposits or machine state are unresolved.',
+    'admin_station_mapping_applied' => 'Reviewed station mapping applied. Original assignments and station pins are retained in the audit.',
+    'admin_station_created' => 'Created station: :name',
+    'admin_station_updated' => 'Updated station: :name',
+    'admin_station_merged' => 'Merged station: :name into :target',
+    'admin_station_deleted' => 'Deleted station: :name',
+    'admin_station_form_outdated' => 'Reload this page and select a station, or choose no station, before saving.',
+    'admin_station_has_machines' => 'Move or unassign this station\'s machines before deleting it.',
+    'admin_station_merge_self' => 'Select a different station to merge into.',
+    'admin_station_pin_pair' => 'Enter both latitude and longitude, or clear both coordinates.',
     'reporting_scope_real' => 'Real only',
     'reporting_scope_demo' => 'Simulated',
     'reporting_scope_quarantine' => 'Needs review',
@@ -39,7 +51,7 @@ return [
 
     'history_compactor' => 'Compactor batch: :n items',
     'history_composter' => 'Composter: :kg kg food waste',
-    'recycled_item' => 'Recycled :weight g of :material',
+    'recycled_item' => 'Recycled 1 :material',
     'invalid_item'  => 'Invalid item: selected :selected, detected :detected',
 
     // AuthController
@@ -188,4 +200,5 @@ return [
     'kiosk_machine_mismatch' => 'This kiosk login belongs to another machine or session. Return to the kiosk and scan a new QR.',
     'platform_booth_skipped' => 'Booth skipped. Choose an active demo account in the booth settings.',
     'demo_generator_failed' => 'Demo data was not changed: :reason',
+    'discovery_schema_invalid' => 'This station list version is not supported. Reload the page and try again.',
 ];

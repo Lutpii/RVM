@@ -23,7 +23,7 @@ class TransactionControllerLocaleTest extends TestCase
         $machine = RvmMachine::create([
             'machine_code' => 'RVM-TEST-' . uniqid(), 'name' => 'Test Machine',
             'location_name' => 'Test Lobby', 'status' => 'active',
-            'plastic_level' => 95,
+            'plastic_level' => 100,
         ]);
         $session = RecyclingSession::create([
             'session_code' => 'SESS-' . uniqid(), 'user_id' => $user->id,

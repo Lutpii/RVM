@@ -99,7 +99,14 @@ class DemoRoleSchemaTest extends TestCase
         }
         foreach ($legacyIds as $table => $id) {
             $after = (array) DB::table($table)->find($id);
-            $this->assertSame($before[$table], array_intersect_key($after, $before[$table]), "Legacy {$table} changed");
+            $expected = $before[$table];
+            if ($table === 'rvm_machines') { // later migration widens bin levels to DECIMAL(5,2): same value, new representation
+                foreach (['aluminum_level', 'plastic_level', 'glass_level', 'paper_level'] as $level) {
+                    $expected[$level] = (float) $expected[$level];
+                    $after[$level] = (float) $after[$level];
+                }
+            }
+            $this->assertSame($expected, array_intersect_key($after, $expected), "Legacy {$table} changed");
         }
 
         $user = User::findOrFail($userId);

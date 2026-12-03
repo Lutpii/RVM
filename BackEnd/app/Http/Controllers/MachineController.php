@@ -12,12 +12,23 @@ class MachineController extends Controller
     public function index(Request $request): JsonResponse
     {
         $machines = MachineAudience::machines(RvmMachine::rvmOnly(), MachineAudience::viewer($request))->where('status', 'active')
-            ->select(['id','machine_code','name','location_name','latitude','longitude','status',
+            ->select(['id','machine_code','name','location_name','location_id','latitude','longitude','status',
                       'aluminum_level','plastic_level','glass_level','paper_level',
                       // heartbeat state for the recycler view (U06); the key hash stays hidden
                       'last_seen_at','fault_active','is_demo'])
+            ->with('location:id,name,spot,latitude,longitude')
             ->orderByRaw('display_order IS NULL')->orderBy('display_order')->orderBy('id')
-            ->get();
+            ->get()->map(function (RvmMachine $machine) {
+                $station = $machine->location;
+
+                return $machine->makeVisible('location_id')->attributesToArray() + ['station' => $station ? [
+                    'id' => $station->id,
+                    'name' => $station->name,
+                    'spot' => $station->spot,
+                    'latitude' => $station->latitude === null ? null : (float) $station->latitude,
+                    'longitude' => $station->longitude === null ? null : (float) $station->longitude,
+                ] : null];
+            });
 
         return response()->json(['success' => true, 'machines' => $machines]);
     }
@@ -44,12 +55,16 @@ class MachineController extends Controller
     public function heartbeat(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'fault'        => 'required|boolean',
+            'fault'        => 'present|nullable|boolean',
             'fault_reason' => 'nullable|string|max:255',
         ]);
 
         /** @var RvmMachine $machine */
         $machine = $request->attributes->get('machine');
+        // Unknown observations prove liveness only; the middleware stamped last_seen_at.
+        if ($validated['fault'] === null) {
+            return response()->json(['success' => true, 'server_time' => now()->toIso8601String()]);
+        }
         $fault = (bool) $validated['fault'];
 
         if ($fault) {

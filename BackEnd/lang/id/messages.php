@@ -1,6 +1,18 @@
 <?php
 
 return [
+    'bin_alert_title' => 'Kapasitas RVM: :band%',
+    'bin_alert_reading' => 'Perkiraan tinggi :material: :level%',
+    'bin_decrease_unverified' => 'Penurunan level wadah belum dapat diverifikasi selama setoran atau status mesin belum diselesaikan.',
+    'admin_station_mapping_applied' => 'Pemetaan stasiun yang ditinjau telah diterapkan. Penetapan awal dan pin stasiun disimpan dalam audit.',
+    'admin_station_created' => 'Stasiun dibuat: :name',
+    'admin_station_updated' => 'Stasiun diperbarui: :name',
+    'admin_station_merged' => 'Stasiun digabungkan: :name ke :target',
+    'admin_station_deleted' => 'Stasiun dihapus: :name',
+    'admin_station_form_outdated' => 'Muat ulang halaman ini dan pilih stasiun, atau pilih tanpa stasiun, sebelum menyimpan.',
+    'admin_station_has_machines' => 'Pindahkan atau lepaskan mesin dari stasiun ini sebelum menghapusnya.',
+    'admin_station_merge_self' => 'Pilih stasiun lain sebagai tujuan penggabungan.',
+    'admin_station_pin_pair' => 'Masukkan lintang dan bujur, atau kosongkan kedua koordinat.',
     'reporting_scope_real' => 'Data nyata saja',
     'reporting_scope_demo' => 'Simulasi',
     'reporting_scope_quarantine' => 'Perlu ditinjau',
@@ -39,7 +51,7 @@ return [
 
     'history_compactor' => 'Batch compactor: :n barang',
     'history_composter' => 'Composter: :kg kg sisa makanan',
-    'recycled_item' => 'Mendaur ulang :weight g :material',
+    'recycled_item' => 'Mendaur ulang 1 :material',
     'invalid_item'  => 'Barang tidak valid: dipilih :selected, terdeteksi :detected',
 
     // AuthController
@@ -188,4 +200,5 @@ return [
     'unauthenticated' => 'Sesi masuk Anda telah berakhir. Silakan masuk kembali.',
     'platform_booth_skipped' => 'Akun stan dilewati. Pilih akun demo yang aktif di pengaturan stan.',
     'demo_generator_failed' => 'Data demo tidak diubah: :reason',
+    'discovery_schema_invalid' => 'Versi daftar stasiun ini tidak didukung. Muat ulang halaman dan coba lagi.',
 ];

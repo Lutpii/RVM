@@ -34,6 +34,8 @@ use App\Services\RewardConfigService;
 use App\Services\AdminTableExport;
 use App\Support\RecordClass;
 use App\Support\ReportingScope;
+use App\Support\AdminAudit;
+use App\Support\OpsPause;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -124,10 +126,9 @@ class AdminController extends Controller
                 'started_at'    => $s->started_at,
             ]);
 
-        $fullBins = ReportingScope::machines(RvmMachine::rvmOnly(), $scope)->where(fn ($query) => $query->where('aluminum_level', '>=', 90)
-            ->orWhere('plastic_level', '>=', 90)
-            ->orWhere('glass_level', '>=', 90)
-            ->orWhere('paper_level', '>=', 90))
+        $fullBins = ReportingScope::machines(RvmMachine::rvmOnly(), $scope)->where(fn ($query) => $query->where('aluminum_level', '>=', 80)
+            ->orWhere('plastic_level', '>=', 80)
+            ->orWhere('paper_level', '>=', 80))
             ->get(['id','name','aluminum_level','plastic_level','glass_level','paper_level']);
 
         return [
@@ -388,14 +389,12 @@ class AdminController extends Controller
     {
         $query = RvmMachine::orderByRaw('display_order IS NULL')->orderBy('display_order')->orderBy('id');
         $allTypes = $this->includesAllMachineTypes($request);
-        $machines = $allTypes ? $query->with('location:id,name')->get() : $query->rvmOnly()->get();
-
-        if ($allTypes) {
-            $machines = $machines->map(function (RvmMachine $machine) {
-                return $machine->makeVisible(['machine_type', 'location_id'])->attributesToArray()
-                    + ['location' => $machine->location?->name];
-            });
-        }
+        $query->with(['location' => fn ($q) => $q->withCount('machines')]);
+        $machines = ($allTypes ? $query : $query->rvmOnly())->get()->map(function (RvmMachine $machine) use ($allTypes) {
+            $machine->makeVisible($allTypes ? ['machine_type', 'location_id'] : ['location_id']);
+            return $machine->attributesToArray() + ['station' => $machine->location?->stationAttributes()]
+                + ($allTypes ? ['location' => $machine->location?->name] : []);
+        });
 
         return response()->json(['success' => true, 'machines' => $machines]);
     }
@@ -438,6 +437,7 @@ class AdminController extends Controller
 
     public function createMachine(Request $request): JsonResponse
     {
+        if ($error = $this->stationSelectionError($request, true)) return $error;
         $types = config('platform.enabled') ? array_values(array_unique((array) $request->input('machine_types', []))) : [];
         $several = count($types) > 1;
 
@@ -450,6 +450,7 @@ class AdminController extends Controller
             'longitude'     => 'nullable|numeric',
             'status'        => 'nullable|in:active,inactive,maintenance',
             'is_demo'       => 'sometimes|boolean',
+            'location_id'   => 'present|nullable|integer|exists:locations,id',
         ] + $this->platformMachineRules());
 
         // [code => type]; a single type (or the OFF form) keeps the code as typed.
@@ -463,26 +464,30 @@ class AdminController extends Controller
             ]);
         }
 
-        $machines = DB::transaction(fn () => collect($plan)->map(function ($type, $code) use ($validated) {
-            $fields = $type ? ['machine_type' => $type] + $validated : $validated;
-            return RvmMachine::create($this->platformMachineAttributes($fields) + [
-                'machine_code'  => $code,
-                'name'          => $validated['name'],
-                'location_name' => $validated['location_name'] ?? null,
-                'latitude'      => isset($validated['latitude']) && $validated['latitude'] !== '' ? $validated['latitude'] : null,
-                'longitude'     => isset($validated['longitude']) && $validated['longitude'] !== '' ? $validated['longitude'] : null,
-                'status'        => $validated['status'] ?? 'active',
-                'is_demo'       => $validated['is_demo'] ?? false,
-                'aluminum_level'=> 0,
-                'plastic_level' => 0,
-                'glass_level'   => 0,
-                'paper_level'   => 0,
-            ]);
-        })->values());
-
-        foreach ($machines as $machine) {
-            $this->log($request->user(), 'create_machine', 'machine', $machine->id, "Created machine: {$machine->name}", [], ['createMachine', ['name' => $machine->name]]);
-        }
+        $machines = DB::transaction(function () use ($request, $plan, $validated) {
+            $admin = $this->lockMachineAdmin($request);
+            $this->lockSelectedStation($validated);
+            return collect($plan)->map(function ($type, $code) use ($validated, $admin) {
+                $fields = $type ? ['machine_type' => $type] + $validated : $validated;
+                $machine = RvmMachine::create($this->platformMachineAttributes($fields) + [
+                    'location_id'   => $validated['location_id'],
+                    'machine_code'  => $code,
+                    'name'          => $validated['name'],
+                    'location_name' => $validated['location_name'] ?? null,
+                    'latitude'      => isset($validated['latitude']) && $validated['latitude'] !== '' ? $validated['latitude'] : null,
+                    'longitude'     => isset($validated['longitude']) && $validated['longitude'] !== '' ? $validated['longitude'] : null,
+                    'status'        => $validated['status'] ?? 'active',
+                    'is_demo'       => $validated['is_demo'] ?? false,
+                    'aluminum_level'=> 0,
+                    'plastic_level' => 0,
+                    'glass_level'   => 0,
+                    'paper_level'   => 0,
+                ]);
+                AdminAudit::record($admin, 'create_machine', 'machine', $machine->id, "Created machine: {$machine->name}",
+                    ['before' => null, 'after' => $this->machineAuditSnapshot($machine)], ['createMachine', ['name' => $machine->name]]);
+                return $machine;
+            })->values();
+        }, 3);
         return response()->json(['success' => true, 'machine' => $machines->first(), 'machines' => $machines], 201);
     }
 
@@ -499,6 +504,7 @@ class AdminController extends Controller
 
     public function updateMachine(Request $request, int $id): JsonResponse
     {
+        if ($error = $this->stationSelectionError($request, false)) return $error;
         $validated = $request->validate([
             'name'          => 'sometimes|required|string|max:100',
             'location_name' => 'nullable|string|max:255',
@@ -506,11 +512,15 @@ class AdminController extends Controller
             'longitude'     => 'nullable|numeric',
             'status'        => 'nullable|in:active,inactive,maintenance',
             'is_demo'       => 'sometimes|boolean',
+            'location_id'   => 'sometimes|nullable|integer|exists:locations,id',
         ] + $this->platformMachineRules());
 
-        $response = DB::transaction(function () use ($request, $id, $validated) {
+        return DB::transaction(function () use ($request, $id, $validated) {
+            $admin = $this->lockMachineAdmin($request);
             $machine = RvmMachine::whereKey($id)->lockForUpdate()->first();
             if (!$machine) return response()->json(['success' => false, 'message' => __('messages.admin_machine_not_found')], 404);
+            $this->lockSelectedStation($validated);
+            $before = $this->machineAuditSnapshot($machine);
             $attributes = $this->platformMachineAttributes($validated, $machine) + $validated;
             $classChanged = (array_key_exists('is_demo', $validated) && (bool) $validated['is_demo'] !== $machine->is_demo)
                 || (array_key_exists('is_demo', $attributes) && (bool) $attributes['is_demo'] !== $machine->is_demo);
@@ -525,6 +535,7 @@ class AdminController extends Controller
             }
 
             $machine->update($this->platformMachineAttributes($validated, $machine) + [
+                'location_id'   => array_key_exists('location_id', $validated) ? $validated['location_id'] : $machine->location_id,
                 'name'          => $validated['name']          ?? $machine->name,
                 'location_name' => array_key_exists('location_name', $validated) ? $validated['location_name'] : $machine->location_name,
                 'latitude'      => array_key_exists('latitude',  $validated) && $validated['latitude']  !== '' ? $validated['latitude']  : $machine->latitude,
@@ -532,39 +543,68 @@ class AdminController extends Controller
                 'status'        => $validated['status'] ?? $machine->status,
                 'is_demo'       => $validated['is_demo'] ?? $machine->is_demo,
             ]);
-
+            AdminAudit::record($admin, 'update_machine', 'machine', $id, "Updated machine: {$machine->name}",
+                ['before' => $before, 'after' => $this->machineAuditSnapshot($machine)], ['updateMachine', ['name' => $machine->name]]);
             return response()->json(['success' => true, 'machine' => $machine->fresh()]);
         }, 3);
-        // AdminLog's user foreign key takes a user-row lock. Keep that write
-        // outside the machine-only edit transaction (starts lock user first).
-        if ($response->getStatusCode() === 200) {
-            $name = $response->getData()->machine->name;
-            $this->log($request->user(), 'update_machine', 'machine', $id, "Updated machine: {$name}", [], ['updateMachine', ['name' => $name]]);
+    }
+
+    private function stationSelectionError(Request $request, bool $creating): ?JsonResponse
+    {
+        $input = $request->all();
+        if (!array_key_exists('location_id', $input)
+            && ($creating || array_intersect(['location_name', 'latitude', 'longitude'], array_keys($input)))) {
+            $message = __('messages.admin_station_form_outdated');
+            return response()->json(['success' => false, 'code' => 'station_selection_required',
+                'message' => $message, 'errors' => ['location_id' => [$message]]], 422);
         }
-        return $response;
+        return null;
+    }
+
+    private function lockMachineAdmin(Request $request): User
+    {
+        OpsPause::assertOpen();
+        $admin = User::whereIn('id', [$request->user()->id])->orderBy('id')->lockForUpdate()->firstOrFail();
+        abort_unless($admin->isAdminRole() && $admin->account_status !== 'suspended', 403);
+        return $admin;
+    }
+
+    private function lockSelectedStation(array $validated): void
+    {
+        if (isset($validated['location_id']) && !Location::whereKey($validated['location_id'])->lockForUpdate()->first()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['location_id' => __('validation.exists', ['attribute' => 'location_id'])]);
+        }
+    }
+
+    private function machineAuditSnapshot(RvmMachine $machine): array
+    {
+        return array_diff_key($machine->getAttributes(), ['api_key_hash' => true]);
     }
 
     public function deleteMachine(Request $request, int $id): JsonResponse
     {
-        $machine = RvmMachine::find($id);
-        if (!$machine) return response()->json(['success' => false, 'message' => __('messages.admin_machine_not_found')], 404);
-        // Sessions and transactions cascade with the machine, so deleting one
-        // with history erases recycling records (RVM-DSME, 13 Nov 2026).
-        // Such a machine is set to Inactive instead.
-        if ($this->machineHasHistory($machine)) {
-            return response()->json(['success' => false, 'message' => __('messages.machine_has_history')], 409);
-        }
-        $this->log($request->user(), 'delete_machine', 'machine', $id, "Deleted machine: {$machine->name}", [], ['deleteMachine', ['name' => $machine->name]]);
-        $machine->delete();
-        return response()->json(['success' => true, 'message' => __('messages.machine_deleted')]);
+        return DB::transaction(function () use ($request,$id) {
+            $admin = $this->lockMachineAdmin($request);
+            $machine = RvmMachine::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($this->machineHasHistory($machine)) {
+                return response()->json(['success'=>false,'message'=>__('messages.machine_has_history')],409);
+            }
+            AdminAudit::record($admin,'delete_machine','machine',$id,"Deleted machine: {$machine->name}",
+                ['before'=>$this->machineAuditSnapshot($machine)],['deleteMachine',['name'=>$machine->name]]);
+            $machine->delete();
+            return response()->json(['success'=>true,'message'=>__('messages.machine_deleted')]);
+        },3);
     }
 
     private function machineHasHistory(RvmMachine $machine): bool
     {
-        return $machine->sessions()->exists()
-            || $machine->transactions()->exists()
-            || CompactorBatch::where('machine_id', $machine->id)->exists()
-            || ComposterDeposit::where('machine_id', $machine->id)->exists();
+        // Locked current reads after the machine barrier, including closed alert proof.
+        return $machine->sessions()->lockForUpdate()->first(['id']) !== null
+            || $machine->transactions()->lockForUpdate()->first(['id']) !== null
+            || CompactorBatch::where('machine_id',$machine->id)->lockForUpdate()->first(['id']) !== null
+            || ComposterDeposit::where('machine_id',$machine->id)->lockForUpdate()->first(['id']) !== null
+            || DB::table('bin_alert_states')->where('machine_id',$machine->id)->lockForUpdate()->first(['id']) !== null
+            || DB::table('bin_alert_episodes')->where('machine_id',$machine->id)->lockForUpdate()->first(['id']) !== null;
     }
 
     private function platformMachineRules(): array
@@ -577,7 +617,6 @@ class AdminController extends Controller
             'machine_type' => 'sometimes|required|in:' . implode(',', RvmMachine::TYPES),
             'machine_types' => 'sometimes|array|min:1|max:' . count(RvmMachine::TYPES),
             'machine_types.*' => 'in:' . implode(',', RvmMachine::TYPES),
-            'location_id' => 'sometimes|nullable|integer|exists:locations,id',
         ];
     }
 
@@ -591,20 +630,6 @@ class AdminController extends Controller
         $attributes = ['machine_type' => $type];
         if ($type !== 'rvm') {
             $attributes['is_demo'] = true;
-        }
-
-        if (array_key_exists('location_id', $validated)) {
-            $location = Location::find($validated['location_id']);
-            $attributes['location_id'] = $location?->id;
-            if ($location) {
-                $attributes += ['location_name' => $location->name, 'latitude' => $location->latitude, 'longitude' => $location->longitude];
-            }
-        } elseif (array_key_exists('location_name', $validated)) {
-            $name = $validated['location_name'];
-            $attributes['location_id'] = $name ? Location::firstOrCreate(['name' => $name], [
-                'latitude' => $validated['latitude'] ?? $existing?->latitude,
-                'longitude' => $validated['longitude'] ?? $existing?->longitude,
-            ])->id : null;
         }
 
         return $attributes;
@@ -720,15 +745,7 @@ class AdminController extends Controller
         $machine = RvmMachine::rvmOnly()->find($id);
         if (!$machine) return response()->json(['success' => false, 'message' => __('messages.admin_machine_not_found')], 404);
 
-        $request->validate([
-            'aluminum_level' => 'sometimes|integer|min:0|max:100',
-            'plastic_level'  => 'sometimes|integer|min:0|max:100',
-            'glass_level'    => 'sometimes|integer|min:0|max:100',
-            'paper_level'    => 'sometimes|integer|min:0|max:100',
-        ]);
-
-        $machine->update($request->only(['aluminum_level', 'plastic_level', 'glass_level', 'paper_level']));
-        $this->log($request->user(), 'update_bin_levels', 'machine', $machine->id, "Bin levels updated for {$machine->name}", [], ['binLevels', ['name' => $machine->name]]);
+        app(\App\Services\BinLevels::class)->set($machine, $request->only(\App\Services\BinLevels::FIELDS), $request->user());
         return response()->json(['success' => true, 'machine' => $machine]);
     }
 
@@ -1590,10 +1607,8 @@ class AdminController extends Controller
 
     // Notify that a physical collection has been requested for full bins —
     // deliberately does NOT touch bin levels. A bin isn't actually empty just
-    // because someone was asked to come empty it; only updateBinLevels() (once
-    // a bin has genuinely been emptied) should zero it out. The dashboard's
-    // "Dismiss Alerts" button is UI-only for the same reason and has no
-    // backend endpoint at all.
+    // because someone was asked to come empty it. The selected reset endpoint
+    // confirms emptying; alert acknowledgement changes only the episode.
     public function requestBinCollection(Request $request): JsonResponse
     {
         $machines = RvmMachine::rvmOnly()->where('is_demo', false)->where(fn ($query) => $query->where('aluminum_level', '>=', 90)

@@ -1,0 +1,182 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Support\MigrationGuards;
+use Illuminate\Support\Facades\{DB, Schema};
+use Tests\TestCase;
+
+class PostDemoMigrationRecoveryTest extends TestCase
+{
+    public static function recoverableMigrations(): array
+    {
+        return ['station_spot' => ['2026_12_03_000001_add_spot_to_locations_table.php'],
+            'fractional_bins' => ['2026_12_06_000001_change_bin_levels_to_decimal.php'],
+            'bin_alerts' => ['2026_12_06_000002_create_bin_alert_episodes_table.php']];
+    }
+
+    /** @dataProvider recoverableMigrations */
+    public function test_completed_ddl_without_ledger_row_recovers(string $file): void
+    {
+        $this->recover($file, false);
+    }
+
+    /** @dataProvider recoverableMigrations */
+    public function test_partial_ddl_recovers(string $file): void
+    {
+        $this->recover($file, true);
+    }
+
+    private function recover(string $file, bool $partial): void
+    {
+        $this->assertSame('127.0.0.1', config('database.connections.mysql.host'));
+        $this->assertContains(config('database.connections.mysql.database'), ['rvm_db_test_demo_codex', 'rvm_db_test_demo_claude']);
+        if (str_contains($file, 'create_bin_alert_episodes')) {
+            $this->recoverAlerts($file, $partial);
+            return;
+        }
+        if (str_contains($file, 'change_bin_levels_to_decimal')) {
+            $this->recoverBins($file, $partial);
+            return;
+        }
+        $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
+        $name = basename($file, '.php');
+        $original = DB::table('migrations')->where('migration', $name)->first();
+        $this->assertNotNull($original, 'Every recovery case must have a real migration.');
+        $id = DB::table('locations')->insertGetId(['name' => 'Recovery snapshot', 'spot' => 'Keep spot', 'latitude' => '1.1234567', 'longitude' => '100.7654321']);
+        $auditId = DB::table('operational_audit_logs')->insertGetId(['principal' => 'migration-recovery',
+            'actor_id' => null, 'action' => 'recovery_fixture', 'created_at' => now(),
+            'details' => json_encode(['original_actor_id' => 123, 'before' => ['name' => 'Original station'],
+                'after' => ['id' => $id, 'latitude' => '1.1234567'], 'operation_id' => 'preserve-snapshot'], JSON_THROW_ON_ERROR)]);
+        $auditBefore = DB::table('operational_audit_logs')->where('id', $auditId)->first();
+        $metadata = $this->metadata();
+        try {
+            DB::table('migrations')->where('migration', $name)->delete();
+            if ($partial) Schema::table('locations', fn ($table) => $table->dropColumn('spot'));
+            $this->artisan('migrate', ['--path' => 'database/migrations/'.$file, '--force' => true])->assertExitCode(0);
+            $this->assertSame(1, DB::table('migrations')->where('migration', $name)->count());
+            $this->assertEquals($metadata, $this->metadata());
+            $row = DB::table('locations')->where('id', $id)->first();
+            $this->assertSame('Recovery snapshot', $row->name);
+            $this->assertSame('1.1234567', $row->latitude);
+            $this->assertSame('100.7654321', $row->longitude);
+            $this->assertSame($partial ? null : 'Keep spot', $row->spot);
+            $this->assertEquals($auditBefore, DB::table('operational_audit_logs')->where('id', $auditId)->first());
+            DB::table('locations')->where('id', $id)->update(['spot' => 'Writable after recovery']);
+            $this->assertSame('Writable after recovery', DB::table('locations')->where('id', $id)->value('spot'));
+            $this->assertTrue(MigrationGuards::hasForeignKey('rvm_machines', 'rvm_machines_location_id_foreign'));
+            $this->assertFalse(MigrationGuards::hasForeignKey('rvm_machines', 'missing_fk'));
+            $this->assertFalse(MigrationGuards::hasForeignKey('locations', 'rvm_machines_location_id_foreign'));
+            $this->assertFalse(MigrationGuards::hasForeignKey('locations', 'PRIMARY'));
+        } finally {
+            if (!Schema::hasColumn('locations', 'spot')) (require database_path('migrations/'.$file))->up();
+            DB::table('locations')->where('id', $id)->delete();
+            DB::table('operational_audit_logs')->where('id', $auditId)->delete();
+            DB::table('migrations')->where('migration', $name)->delete();
+            DB::table('migrations')->insert((array) $original);
+        }
+    }
+
+    private function recoverBins(string $file, bool $partial): void
+    {
+        $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
+        $name = basename($file, '.php');
+        $original = DB::table('migrations')->where('migration', $name)->first();
+        $this->assertNotNull($original);
+        $ids = [];
+        foreach ([0, 1, 79, 90, 100] as $level) {
+            $ids[] = DB::table('rvm_machines')->insertGetId(['machine_code' => uniqid('RECOVERY-'), 'name' => 'Retained bin',
+                'aluminum_level' => $level, 'plastic_level' => $level, 'glass_level' => $level, 'paper_level' => $level]);
+        }
+        $snapshot = ['original_actor_id' => 123, 'operation_id' => 'fractional-recovery', 'increment' => 0.25];
+        $auditId = DB::table('operational_audit_logs')->insertGetId(['principal' => 'test', 'actor_id' => null,
+            'action' => 'recovery_fixture', 'details' => json_encode($snapshot), 'created_at' => now()]);
+        $auditBefore = DB::table('operational_audit_logs')->where('id', $auditId)->first();
+        $metadata = $this->metadata();
+        try {
+            DB::table('migrations')->where('migration', $name)->delete();
+            if ($partial) {
+                // Interrupted native ALTER: two old columns, two completed decimal columns.
+                DB::statement('ALTER TABLE rvm_machines MODIFY plastic_level TINYINT UNSIGNED NOT NULL DEFAULT 0, MODIFY paper_level TINYINT UNSIGNED NOT NULL DEFAULT 0');
+            }
+            $this->artisan('migrate', ['--path' => 'database/migrations/'.$file, '--force' => true])->assertExitCode(0);
+            $this->assertSame(1, DB::table('migrations')->where('migration', $name)->count());
+            $this->assertEquals($metadata, $this->metadata());
+            foreach ($ids as $i => $id) {
+                foreach (['aluminum_level', 'plastic_level', 'glass_level', 'paper_level'] as $column) {
+                    $this->assertEquals([0, 1, 79, 90, 100][$i], DB::table('rvm_machines')->where('id', $id)->value($column));
+                    DB::table('rvm_machines')->where('id', $id)->update([$column => 0.25]);
+                    $this->assertSame('0.25', DB::table('rvm_machines')->where('id', $id)->value($column));
+                }
+            }
+            $this->assertEquals($auditBefore, DB::table('operational_audit_logs')->where('id', $auditId)->first());
+        } finally {
+            (require database_path('migrations/'.$file))->up();
+            DB::table('rvm_machines')->whereIn('id', $ids)->delete();
+            DB::table('operational_audit_logs')->where('id', $auditId)->delete();
+            DB::table('migrations')->where('migration', $name)->delete();
+            DB::table('migrations')->insert((array) $original);
+        }
+    }
+
+    private function recoverAlerts(string $file, bool $partial): void
+    {
+        $this->artisan('migrate', ['--force'=>true])->assertExitCode(0);
+        $name=basename($file,'.php');
+        $original=DB::table('migrations')->where('migration',$name)->sole();
+        $machine=DB::table('rvm_machines')->insertGetId(['machine_code'=>uniqid('ALERT-RECOVERY-'),'name'=>'Recovery','location_name'=>'Lobby','plastic_level'=>90]);
+        $episode=DB::table('bin_alert_episodes')->insertGetId(['machine_id'=>$machine,'material'=>'plastic','highest_band'=>90,'opened_at'=>'2026-12-03 04:00:00','acknowledged_actor_id'=>123]);
+        $state=DB::table('bin_alert_states')->insertGetId(['machine_id'=>$machine,'material'=>'plastic','current_episode_id'=>$episode]);
+        $delivery=DB::table('bin_alert_notifications')->insertGetId(['episode_id'=>$episode,'band'=>90,'slot'=>0,'next_attempt_at'=>'2026-12-03 04:00:00','attempts'=>3,'status'=>'sent','telegram_message_id'=>987]);
+        $metadata=$this->metadata();
+        $before=(array) DB::table('bin_alert_notifications')->find($delivery);
+        try {
+            DB::table('migrations')->where('migration',$name)->delete();
+            if ($partial) {
+                Schema::table('bin_alert_notifications', function ($t) { $t->dropForeign('ban_episode_fk'); $t->dropUnique('ban_delivery_uq'); $t->dropColumn('last_error'); });
+                Schema::table('bin_alert_states', fn ($t) => $t->dropForeign('bas_episode_fk'));
+                Schema::table('bin_alert_episodes', fn ($t) => $t->dropForeign('bae_ack_user_fk'));
+            }
+            $this->artisan('migrate',['--path'=>'database/migrations/'.$file,'--force'=>true])->assertExitCode(0);
+            $this->assertSame(1,DB::table('migrations')->where('migration',$name)->count());
+            // Recovery restores the same schema (physical column order may change after ADD).
+            $after=$this->metadata();
+            $columns = function ($rows) {
+                $normalized=[];
+                foreach ($rows as $row) {
+                    $column=(array) $row;
+                    unset($column['ORDINAL_POSITION']);
+                    $normalized[$row->TABLE_NAME.'.'.$row->COLUMN_NAME]=$column;
+                }
+                ksort($normalized);
+                return $normalized;
+            };
+            $this->assertEquals($columns($metadata[0]),$columns($after[0]));
+            foreach ([1,2,3] as $i) $this->assertEquals($metadata[$i],$after[$i]);
+            $this->assertEquals($before,(array) DB::table('bin_alert_notifications')->find($delivery));
+            $this->assertSame(123,DB::table('bin_alert_episodes')->find($episode)->acknowledged_actor_id);
+            foreach ([0,1,79,90,100,0.25] as $level) {
+                DB::table('rvm_machines')->where('id',$machine)->update(['plastic_level'=>$level]);
+                $this->assertEquals($level,DB::table('rvm_machines')->where('id',$machine)->value('plastic_level'));
+            }
+        } finally {
+            (require database_path('migrations/'.$file))->up();
+            DB::table('bin_alert_notifications')->where('id',$delivery)->delete();
+            DB::table('bin_alert_states')->where('id',$state)->delete();
+            DB::table('bin_alert_episodes')->where('id',$episode)->delete();
+            DB::table('rvm_machines')->where('id',$machine)->delete();
+            DB::table('migrations')->where('migration',$name)->delete();
+            DB::table('migrations')->insert((array) $original);
+        }
+    }
+
+    private function metadata(): array
+    {
+        return [
+            DB::select('SELECT TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, CHARACTER_SET_NAME, COLLATION_NAME FROM information_schema.columns WHERE table_schema = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION'),
+            DB::select('SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME, COLLATION, SUB_PART, INDEX_TYPE FROM information_schema.statistics WHERE table_schema = DATABASE() ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX'),
+            DB::select('SELECT TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.key_column_usage WHERE table_schema = DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION'),
+            DB::select('SELECT TABLE_NAME, CONSTRAINT_NAME, REFERENCED_TABLE_NAME, UPDATE_RULE, DELETE_RULE FROM information_schema.referential_constraints WHERE constraint_schema = DATABASE() ORDER BY TABLE_NAME, CONSTRAINT_NAME'),
+        ];
+    }
+}

@@ -34,6 +34,31 @@ class DemoDataGeneratorTest extends TestCase
     private Carbon $now;
     private array $realLocationIds;
 
+    public function test_fractional_generator_events_and_reset_are_weight_free_and_demo_scoped(): void
+    {
+        $generator = app(DemoDataGenerator::class);
+        $generator->generate(1, $this->now, 42, 'fractional-generator');
+        $this->assertGreaterThan(0, Transaction::count());
+        $this->assertSame(0, Transaction::where('weight_grams', '<>', 0)->count());
+        foreach (RvmMachine::where('is_demo', true)->where('machine_type', 'rvm')->get() as $machine) {
+            $events = DB::table('operational_audit_logs')->where('action', 'bin_accepted')
+                ->where('details->machine_id', $machine->id)->get();
+            foreach (['plastic' => 0.5, 'aluminum' => 0.25, 'paper' => 0.75] as $material => $increment) {
+                $count = $events->filter(fn ($event) => json_decode($event->details, true)['material'] === $material)->count();
+                $this->assertEquals(min(100, $increment * $count), $machine->{$material.'_level'});
+            }
+        }
+        $dsme = RvmMachine::where('machine_code', 'DEMO-RVM-DSME')->firstOrFail();
+        $dsme->update(['plastic_level' => 95]);
+        $generator->generate(1, $this->now->copy()->addDay(), 42, 'fractional-generator');
+        $this->assertSame(0, AdminLog::where('action', 'update_bin_levels')->where('target_id', $dsme->id)
+            ->where(fn ($q) => $q->whereNull('details->demo')->orWhere('details->demo', false))->count());
+        $this->assertSame(1, AdminLog::where('action', 'update_bin_levels')->where('target_id', $dsme->id)->count());
+        $before = DB::table('app_settings')->where('key', 'like', 'bin:%')->count();
+        $generator->generate(1, $this->now->copy()->addDay(), 42, 'fractional-generator');
+        $this->assertSame($before, DB::table('app_settings')->where('key', 'like', 'bin:%')->count());
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -341,10 +366,13 @@ class DemoDataGeneratorTest extends TestCase
         ])->getStatusCode());
     }
 
-    public function test_purge_removes_only_demo_rows(): void
+    public function test_purge_removes_only_demo_rows_except_retained_alert_graph(): void
     {
         $this->gen();
         $ids = $this->demoUserIds();
+        $alertMachineIds = DB::table('bin_alert_episodes')->distinct()->pluck('machine_id');
+        $this->assertNotEmpty($alertMachineIds);
+        $retainedLogIds = AdminLog::where('target_type', 'machine')->whereIn('target_id', $alertMachineIds)->where('details->demo', true)->pluck('id');
         $res = app(DemoDataGenerator::class)->purge();
         $this->assertSame(9, $res['users']);
         $this->assertSame(0, Transaction::whereIn('user_id', $ids)->count());
@@ -354,10 +382,12 @@ class DemoDataGeneratorTest extends TestCase
 
         $this->assertSame(0, User::where('email', 'like', '%@demo.rvm')->count());
         $this->assertSame(0, RecyclingSession::where('session_code', 'like', 'DEMO-%')->count());
-        $this->assertSame(0, AdminLog::where('details->demo', true)->count());
+        $this->assertSame(0, AdminLog::where('details->demo', true)->whereNotIn('id', $retainedLogIds)->count());
+        $this->assertSame($retainedLogIds->count(), AdminLog::whereIn('id', $retainedLogIds)->count());
         $this->assertNotNull(User::find($this->realUser->id));
         $this->assertSame(1, AdminLog::where('action', 'update_user')->count());
-        $this->assertFalse(RvmMachine::where('machine_code', 'DEMO-RVM-DSME')->exists());
+        $this->assertTrue(RvmMachine::where('machine_code', 'DEMO-RVM-DSME')->exists());
+        $this->assertGreaterThan(0, DB::table('bin_alert_episodes')->count());
     }
 
     public function test_demo_maintenance_records_are_closed_labelled_and_not_duplicated(): void
@@ -383,7 +413,7 @@ class DemoDataGeneratorTest extends TestCase
         $this->assertSame(3, MaintenanceRecord::count());
     }
 
-    public function test_purge_removes_demo_maintenance_records_only(): void
+    public function test_purge_preserves_demo_maintenance_for_retained_alert_machines(): void
     {
         $this->gen();
         $real = RvmMachine::create(['machine_code' => 'RVM-REAL', 'name' => 'Real', 'location_name' => 'X', 'status' => 'active']);
@@ -391,8 +421,8 @@ class DemoDataGeneratorTest extends TestCase
 
         $res = app(DemoDataGenerator::class)->purge();
 
-        $this->assertSame(3, $res['maintenance_records']);
-        $this->assertSame(0, MaintenanceRecord::where('technician_name', 'like', 'Demo Technician%')->count());
+        $this->assertSame(0, $res['maintenance_records']);
+        $this->assertSame(3, MaintenanceRecord::where('technician_name', 'like', 'Demo Technician%')->count());
         $this->assertSame(1, MaintenanceRecord::where('machine_id', $real->id)->count());
     }
 

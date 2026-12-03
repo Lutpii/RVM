@@ -91,6 +91,7 @@ class DemoFlagTest extends TestCase
 
         $res = $this->postJson('/api/admin/machines', [
             'machine_code' => 'DEMO-1', 'name' => 'Demo', 'is_demo' => true,
+            'location_id' => null,
         ])->assertStatus(201);
         $id = $res->json('machine.id');
         $this->assertDatabaseHas('rvm_machines', ['id' => $id, 'is_demo' => 1]);

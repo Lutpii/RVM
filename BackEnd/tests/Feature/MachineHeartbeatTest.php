@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -71,8 +72,38 @@ class MachineHeartbeatTest extends TestCase
         $this->assertNull($m->fault_since);
     }
 
+    public function test_heartbeat_with_unknown_fault_keeps_existing_fault(): void
+    {
+        $this->heartbeat(['fault' => true, 'fault_reason' => 'flap_jam'], $this->key)->assertOk();
+        $before = $this->machine->fresh();
+        Log::spy();
+
+        $this->travel(2)->minutes();
+        $this->heartbeat(['fault' => null, 'fault_reason' => 'unavailable'], $this->key)
+            ->assertOk()->assertJsonPath('success', true);
+        $after = $this->machine->fresh();
+        $this->assertSame($before->fault_active, $after->fault_active);
+        $this->assertSame($before->fault_reason, $after->fault_reason);
+        $this->assertTrue($before->fault_since->equalTo($after->fault_since));
+        $this->assertTrue($after->last_seen_at->greaterThan($before->last_seen_at));
+        Log::shouldNotHaveReceived('warning');
+    }
+
+    public function test_unknown_fault_keeps_healthy_machine_healthy(): void
+    {
+        Log::spy();
+        $this->heartbeat(['fault' => null], $this->key)->assertOk();
+        $machine = $this->machine->fresh();
+        $this->assertFalse($machine->fault_active);
+        $this->assertNull($machine->fault_reason);
+        $this->assertNull($machine->fault_since);
+        $this->assertNotNull($machine->last_seen_at);
+        Log::shouldNotHaveReceived('warning');
+    }
+
     public function test_heartbeat_validates_body(): void
     {
+        $this->heartbeat([], $this->key)->assertStatus(422);
         $this->heartbeat(['fault' => 'maybe'], $this->key)->assertStatus(422);
         $this->heartbeat(['fault' => true, 'fault_reason' => str_repeat('x', 256)], $this->key)->assertStatus(422);
     }

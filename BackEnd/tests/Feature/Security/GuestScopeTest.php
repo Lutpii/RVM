@@ -127,16 +127,16 @@ class GuestScopeTest extends TestCase
             ->assertOk()->json('session_code');
         $id = $this->postJson('/api/hardware/capture', ['session_code' => $code])
             ->assertOk()->json('item_id');
-        $payload = ['session_code' => $code, 'item_id' => $id];
+        $payload = ['session_code' => $code, 'item_id' => $id, 'demo_material' => 'plastic'];
         $this->postJson('/api/hardware/classify', $payload)->assertOk();
         $item = SessionItem::findOrFail($id);
         $this->assertSame(SessionItem::CLASSIFIED, $item->status);
         $this->postJson('/api/hardware/session/complete', $payload)->assertOk()
-            ->assertJsonPath('credited_points', 0)->assertJsonPath('simulated_points', 5);
+            ->assertJsonMissingPath('weight_grams')->assertJsonMissingPath('weight')->assertJsonPath('credited_points', 0)->assertJsonPath('simulated_points', 5);
         $this->postJson('/api/hardware/session/end', ['session_code' => $code])->assertOk();
         $this->assertSame(0, User::guest()->total_points);
         $this->assertDatabaseCount('points_history', 0);
-        $this->assertDatabaseHas('transactions', ['item_id' => $id, 'points_earned' => 0, 'is_demo' => true]);
+        $this->assertDatabaseHas('transactions', ['item_id' => $id, 'points_earned' => 0, 'is_demo' => true, 'weight_grams' => 0]);
         Http::assertNothingSent();
     }
 

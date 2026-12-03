@@ -195,19 +195,24 @@ class UserController extends Controller
         return response()->json(['success' => true, 'history' => $history]);
     }
 
-    private function describeHistoryEntry(PointsHistory $entry): string
+    public function describeHistoryEntry(PointsHistory $entry): string
     {
         $t = $entry->transaction;
-        if (!$t) {
-            return $entry->description ?? ''; // fallback for any orphaned/legacy row
+        if ($entry->type === 'earned' && $entry->source === null) {
+            $material = $t?->material_selected;
+            if (!$t && preg_match('/^(?:Recycled\s+[\d.]+\s*g\s+of|Mengitar semula\s+[\d.]+\s*g|Mendaur ulang\s+[\d.]+\s*g)\s+(.+)$/iu', $entry->description ?? '', $match)) {
+                $legacy = mb_strtolower(trim($match[1]));
+                $material = match ($legacy) {
+                    'plastic', 'plastik' => 'plastic', 'aluminum', 'aluminium' => 'aluminum',
+                    'paper', 'kertas' => 'paper', 'glass', 'kaca' => 'glass', default => 'unknown',
+                };
+            }
+            if ($t || $material !== null) {
+                if (!in_array($material, ['plastic', 'aluminum', 'paper', 'glass'], true)) $material = 'unknown';
+                return __('messages.recycled_item', ['material' => __('messages.materials.'.$material)]);
+            }
         }
-
-        if ($entry->type === 'earned') {
-            return __('messages.recycled_item', [
-                'weight'   => $t->weight_grams,
-                'material' => __('messages.materials.' . $t->material_selected),
-            ]);
-        }
+        if (!$t) return $entry->description ?? '';
 
         return __('messages.invalid_item', [
             'selected' => __('messages.materials.' . $t->material_selected),

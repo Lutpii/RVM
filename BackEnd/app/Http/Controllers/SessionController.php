@@ -216,7 +216,6 @@ class SessionController extends Controller
                     'material'       => $t->material_selected === 'reject' && $t->ai_detected_type
                         && !in_array($t->ai_detected_type, ['unknown', 'reject'], true)
                         ? $t->ai_detected_type : $t->material_selected,
-                    'weight'         => $t->weight_grams,
                     'points_earned'  => $t->points_earned,
                     'demo_points_earned' => (int) $t->demo_points_earned,
                     'points_deducted'=> $t->points_deducted,

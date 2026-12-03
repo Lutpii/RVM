@@ -11,7 +11,6 @@ use App\Models\User;
 use App\Support\DemoRoleFlag;
 use App\Support\RecordClass;
 use Illuminate\Http\Exceptions\HttpResponseException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class ItemCreditService
@@ -99,15 +98,12 @@ class ItemCreditService
             $points = $currency !== 'real' || $limitReached ? 0 : $item->quoted_points;
             $demoPoints = $currency === 'demo' ? $item->quoted_points : 0;
             $simulated = $session->is_demo ? $item->quoted_points : 0;
-            // A missing server estimate is unknown (0), never another item's
-            // weight. Neither the estimate nor the cache authorizes points.
-            $weight = (int) Cache::get("rvm:item_weight:{$item->id}", 0);
             $tx = Transaction::create([
                 'item_id' => $item->id, 'session_id' => $session->id,
                 'user_id' => $user->id, 'machine_id' => $session->machine_id,
                 'material_selected' => $item->material, 'ai_detected_type' => $item->material,
                 'ai_confidence' => $item->confidence, 'image_path' => $item->image_path,
-                'is_valid' => 1, 'weight_grams' => $weight, 'points_earned' => $points, 'points_deducted' => 0,
+                'is_valid' => 1, 'weight_grams' => 0, 'points_earned' => $points, 'points_deducted' => 0,
             ]);
             // The session's persisted demo flag survives later machine edits.
             $tx->forceFill(['is_demo' => $session->is_demo, 'demo_points_earned' => $demoPoints])->save();
@@ -121,13 +117,15 @@ class ItemCreditService
                 PointsHistory::create([
                     'user_id' => $user->id, 'transaction_id' => $tx->id, 'session_id' => $session->id,
                     'points_change' => $points, 'balance_after' => $user->total_points,
-                    'type' => 'earned', 'description' => "Recycled {$weight}g of {$item->material}",
+                    'type' => 'earned', 'description' => "Recycled 1 {$item->material}",
                 ]);
             }
-            if (!$session->is_demo) {
-                $bin = RvmMachine::whereKey($session->machine_id)->lockForUpdate()->firstOrFail();
-                $field = $item->material . '_level';
-                $bin->update([$field => min(100, $bin->$field + (int) ($weight / 50))]);
+            $increment = app(\App\Support\BinSimulation::class)->incrementFor($item->material);
+            $bin = RvmMachine::whereKey($session->machine_id)->lockForUpdate()->firstOrFail();
+            // A retained demo session may outlive an audience edit. Its simulated
+            // item must never change a machine that now belongs to real operations.
+            if ((bool) $bin->is_demo === (bool) $session->is_demo) {
+                app(BinLevels::class)->addAccepted($bin, $item->material, $increment, "item:{$item->id}");
             }
             $item->update(['status' => SessionItem::CREDITED, 'credited_points' => $points,
                 'simulated_points' => $simulated, 'credited_at' => now(),
@@ -184,7 +182,7 @@ class ItemCreditService
     {
         if ($item->status === SessionItem::NEEDS_CHECK) $this->refuse('deposit_needs_check');
         if (!in_array($item->status, [SessionItem::CLASSIFIED, SessionItem::DEPOSIT_PENDING, SessionItem::DROPPED], true)
-            || !in_array($item->material, ['plastic', 'aluminum', 'glass', 'paper'], true)
+            || !array_key_exists($item->material, \App\Support\BinSimulation::DEFAULTS)
             || $item->quoted_points === null || $item->quoted_points < 0
             || (!$session->is_demo && $item->is_mock)) {
             $this->refuse('item_state_conflict');
@@ -205,7 +203,7 @@ class ItemCreditService
             'demo_total_points' => (int) $user->demo_total_points,
             'code' => $code, 'message' => __('messages.' . $code),
             'transaction_id' => $tx->id, 'points_earned' => $item->credited_points,
-            'weight_grams' => (int) $tx->weight_grams, 'material' => $tx->material_selected,
+            'material' => $tx->material_selected,
             'carbon_saved' => CarbonService::forMaterial($tx->material_selected), 'step' => 'complete',
         ];
     }

@@ -11,6 +11,7 @@ use App\Http\Controllers\QrController;
 use App\Http\Controllers\RewardController;
 use App\Http\Controllers\CashOutController;
 use App\Http\Controllers\Admin\CashOutAdminController;
+use App\Http\Controllers\Admin\LocationAdminController;
 
 /*
 |--------------------------------------------------------------------------
@@ -146,6 +147,13 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
 
     // Admin only routes
     Route::middleware('admin')->prefix('admin')->group(function () {
+        Route::get('/bin-simulation', [\App\Http\Controllers\Admin\BinSimulationController::class, 'show']);
+        Route::put('/bin-simulation', [\App\Http\Controllers\Admin\BinSimulationController::class, 'update']);
+        Route::get('/locations', [LocationAdminController::class, 'index']);
+        Route::post('/locations', [LocationAdminController::class, 'store']);
+        Route::put('/locations/{id}', [LocationAdminController::class, 'update'])->whereNumber('id');
+        Route::delete('/locations/{id}', [LocationAdminController::class, 'destroy'])->whereNumber('id');
+        Route::post('/locations/{id}/merge', [LocationAdminController::class, 'merge'])->whereNumber('id');
         Route::middleware('platform')->prefix('platform')->group(function () {
             Route::get('/settings', [AdminController::class, 'platformSettings']);
             Route::put('/settings', [AdminController::class, 'updatePlatformSettings']);
@@ -175,6 +183,9 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
         Route::put('/machines/{id}', [AdminController::class, 'updateMachine']);
         Route::delete('/machines/{id}', [AdminController::class, 'deleteMachine']);
         Route::put('/machines/{id}/bin-levels', [AdminController::class, 'updateBinLevels']);
+        Route::get('/bin-alerts', [\App\Http\Controllers\Admin\BinAlertAdminController::class, 'index']);
+        Route::post('/bin-alerts/{id}/ack', [\App\Http\Controllers\Admin\BinAlertAdminController::class, 'acknowledge'])->whereNumber('id');
+        Route::post('/machines/{id}/bins/reset', [\App\Http\Controllers\Admin\BinAlertAdminController::class, 'reset'])->whereNumber('id');
         Route::post('/machines/{id}/maintenance', [AdminController::class, 'maintainMachine']);
         Route::get('/machines/{id}/maintenance-records', [AdminController::class, 'maintenanceRecords'])->whereNumber('id');
         Route::post('/machines/{id}/maintenance-records', [AdminController::class, 'createMaintenanceRecord'])->whereNumber('id');

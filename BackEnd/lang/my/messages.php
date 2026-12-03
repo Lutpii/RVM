@@ -1,6 +1,18 @@
 <?php
 
 return [
+    'bin_alert_title' => 'Kapasiti RVM: :band%',
+    'bin_alert_reading' => 'Anggaran ketinggian :material: :level%',
+    'bin_decrease_unverified' => 'Pengurangan aras tong tidak dapat disahkan semasa deposit atau keadaan mesin belum diselesaikan.',
+    'admin_station_mapping_applied' => 'Pemetaan stesen yang disemak telah digunakan. Penetapan asal dan pin stesen disimpan dalam audit.',
+    'admin_station_created' => 'Stesen dicipta: :name',
+    'admin_station_updated' => 'Stesen dikemas kini: :name',
+    'admin_station_merged' => 'Stesen digabungkan: :name ke :target',
+    'admin_station_deleted' => 'Stesen dipadam: :name',
+    'admin_station_form_outdated' => 'Muat semula halaman ini dan pilih stesen, atau pilih tiada stesen, sebelum menyimpan.',
+    'admin_station_has_machines' => 'Pindahkan atau nyahkaitkan mesin stesen ini sebelum memadamkannya.',
+    'admin_station_merge_self' => 'Pilih stesen lain sebagai destinasi penggabungan.',
+    'admin_station_pin_pair' => 'Masukkan latitud dan longitud, atau kosongkan kedua-dua koordinat.',
     'reporting_scope_real' => 'Data sebenar sahaja',
     'reporting_scope_demo' => 'Simulasi',
     'reporting_scope_quarantine' => 'Perlu semakan',
@@ -39,7 +51,7 @@ return [
 
     'history_compactor' => 'Kelompok pemadat: :n barang',
     'history_composter' => 'Pengompos: :kg kg sisa makanan',
-    'recycled_item' => 'Mengitar semula :weight g :material',
+    'recycled_item' => 'Mengitar semula 1 :material',
     'invalid_item'  => 'Item tidak sah: dipilih :selected, dikesan :detected',
 
     // AuthController
@@ -188,4 +200,5 @@ return [
     'unauthenticated' => 'Sesi log masuk anda telah tamat. Log masuk semula.',
     'platform_booth_skipped' => 'Akaun reruai dilangkau. Pilih akaun demo yang aktif dalam tetapan reruai.',
     'demo_generator_failed' => 'Data demo tidak diubah: :reason',
+    'discovery_schema_invalid' => 'Versi senarai stesen ini tidak disokong. Muat semula halaman dan cuba lagi.',
 ];
