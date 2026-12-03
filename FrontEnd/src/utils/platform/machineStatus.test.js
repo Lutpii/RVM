@@ -18,7 +18,12 @@ describe('statusPill', () => {
   )
 
   it('uses the fullest Ultra RVM bin', () => {
-    expect(statusPill({ machine_type: 'rvm', bins: { plastic: 10, aluminum: 93, paper: 30 } })).toBe('full')
+    expect(statusPill({ machine_type: 'rvm', bins: { plastic: 10, aluminum: 93, paper: 30 } })).toBe('collection_due')
+  })
+
+  it.each([[79.99,'available'],[80,'almost_full'],[89.99,'almost_full'],[90,'collection_due'],[99.99,'collection_due'],[100,'full']])('RVM capacity parity at %s', (level, expected) => {
+    expect(statusPill({ status: 'active', bins: { plastic: level } })).toBe(expected)
+    expect(pillTone('collection_due')).toBe('warn')
   })
 
   it('gives maintenance, faults, and stale RVM heartbeats precedence over fill', () => {

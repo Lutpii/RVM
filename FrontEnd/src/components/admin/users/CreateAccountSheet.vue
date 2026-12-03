@@ -2,12 +2,13 @@
 import { reactive, ref, inject, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/services/api'
+import PasswordInput from '@/components/PasswordInput.vue'
 import AccountSheet from './AccountSheet.vue'
 const props=defineProps({demoEnabled:Boolean})
 const emit=defineEmits(['close','created'])
 const {t}=useI18n(), toast=inject('showToast',()=>{})
 const form=reactive({name:'',email:'',phone:'',password:'',password_confirmation:'',role:'user'})
-const errors=ref({}), inputs={}, busy=ref(false), shown=reactive({password:false,password_confirmation:false})
+const errors=ref({}), inputs={}, busy=ref(false)
 const fields=['name','email','phone','password','password_confirmation']
 function errorText(key) { const e=errors.value[key]; return Array.isArray(e)?e[0]:e }
 async function submit() {
@@ -29,10 +30,8 @@ async function submit() {
   <form :aria-busy="busy" novalidate @submit.prevent="submit">
    <div v-for="key in fields" :key="key">
     <label :for="'create-'+key">{{ $t('adminAccounts.'+key) }}</label>
-    <div :class="{'password-row':key.startsWith('password')}">
-     <input :id="'create-'+key" :ref="el=>inputs[key]=el" v-model="form[key]" :type="key.startsWith('password') ? (shown[key]?'text':'password') : key==='email'?'email':key==='phone'?'tel':'text'" :autocomplete="key.startsWith('password')?'new-password':key==='name'?'name':key==='phone'?'tel':'email'" :aria-invalid="!!errors[key]" :aria-describedby="errors[key]?'create-'+key+'-error':undefined" />
-     <button v-if="key.startsWith('password')" type="button" :aria-label="$t('adminAccounts.'+(shown[key]?'hide':'show'),{field:$t('adminAccounts.'+key)})" @click="shown[key]=!shown[key]">{{ $t('adminAccounts.'+(shown[key]?'hide':'show'),{field:$t('adminAccounts.'+key)}) }}</button>
-    </div>
+    <PasswordInput v-if="key.startsWith('password')" :id="'create-'+key" :ref="el=>inputs[key]=el" v-model="form[key]" :label="$t('adminAccounts.'+key)" autocomplete="new-password" :invalid="!!errors[key]" :describedby="errors[key]?'create-'+key+'-error':undefined" />
+    <input v-else :id="'create-'+key" :ref="el=>inputs[key]=el" v-model="form[key]" :type="key==='email'?'email':key==='phone'?'tel':'text'" :autocomplete="key==='name'?'name':key==='phone'?'tel':'email'" :aria-invalid="!!errors[key]" :aria-describedby="errors[key]?'create-'+key+'-error':undefined" />
     <p v-if="errors[key]" :id="'create-'+key+'-error'" class="error">{{ errorText(key) }}</p>
    </div>
    <fieldset :aria-describedby="errors.role?'create-role-error':undefined"><legend>{{ $t('adminAccounts.role') }}</legend>

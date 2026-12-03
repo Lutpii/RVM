@@ -43,6 +43,7 @@
             </div>
             <StepperInput :disabled="saving" v-for="m in rvmFields" :id="ids.field + 'rvm-' + m.key" :key="m.key" v-model="edited.rvm[m.key]"
               :label="m.label" unit="pts" :min="0" :max="9999" :was="wasValue('rvm', m.key)" />
+            <BinSimulationSettings @saved="emit('saved')" />
           </div>
 
           <div class="settings-group">
@@ -153,6 +154,7 @@ import { useI18n } from 'vue-i18n'
 import { PhCaretDown, PhCaretUp, PhLock, PhSlidersHorizontal, PhWarning } from '@phosphor-icons/vue'
 import api from '@/services/api'
 import StepperInput from './StepperInput.vue'
+import BinSimulationSettings from './BinSimulationSettings.vue'
 import { toForm, changedFields, isValidForm, buildSettingsSaves, settingsSummary, draftAfterSave } from '@/utils/admin/machineSettings'
 
 const props = defineProps({ platformMode: { type: Boolean, default: false } })

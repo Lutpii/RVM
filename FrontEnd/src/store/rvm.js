@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import api from '@/services/api'
 import { getHardwareState } from '@/services/compactor'
+import { rvmProjection } from '@/utils/rvmProjection'
 import { receiptOutcome } from '@/utils/kioskReceipt'
 
 const KIOSK_STATE_STORAGE_KEY = 'rvm_kiosk_state'
@@ -11,6 +12,7 @@ const HARDWARE_PROFILE_STORAGE_KEY = 'rvm_hardware_profile'
 // Project server snapshots into the session's display currency. Keep the
 // explicit currency and DEMO fields for receipts, persistence and wallet writes.
 function displaySession(value) {
+  value = rvmProjection(value)
   if (value?.credit_currency !== 'demo') return value
   return { ...value, start_points: value.demo_start_points ?? 0,
     current_points: value.current_demo_points ?? value.demo_end_points ?? value.demo_start_points ?? 0,
@@ -31,7 +33,7 @@ function readStoredProfile() {
 function readKioskState() {
   if (typeof sessionStorage === 'undefined') return null
   try {
-    return JSON.parse(sessionStorage.getItem(KIOSK_STATE_STORAGE_KEY) || 'null')
+    return rvmProjection(JSON.parse(sessionStorage.getItem(KIOSK_STATE_STORAGE_KEY) || 'null'))
   } catch {
     return null
   }
@@ -150,10 +152,11 @@ export const useRvmStore = defineStore('rvm', () => {
   // The list contains only saved server receipts; replay replaces the same
   // item instead of adding it twice. Pending/unknown attempts never enter it.
   function recordReceipt(receipt) {
+    receipt = rvmProjection(receipt)
     const outcome = receiptOutcome(receipt)
     if (outcome.kind === 'pending' || !receipt?.transaction_id || !receipt?.item_id) return outcome
     const txn = { ...receipt, material: receipt.material ?? receipt.ai_detected ?? receipt.material_selected,
-      weight: receipt.weight_grams ?? 0, points_earned: outcome.creditedPoints,
+      points_earned: outcome.creditedPoints,
       simulated_points: outcome.simulatedPoints, points_deducted: 0,
       is_valid: outcome.kind !== 'rejected', carbon_saved: receipt.carbon_saved ?? 0 }
     const index = localSummary.value.transactions.findIndex(t => t.item_id === receipt.item_id)
@@ -245,6 +248,7 @@ export const useRvmStore = defineStore('rvm', () => {
     const data = { ...payload, session_code: session.value.session_code }
     if (stepName !== 'capture') data.item_id = currentItem.value?.item_id ?? payload.item_id
     const res = await api.post(endpoint, data)
+    res.data = rvmProjection(res.data)
     if (session.value?.session_code !== data.session_code) throw new Error('Session changed')
     if (stepName === 'capture') {
       if (!Number.isInteger(res.data?.item_id)) throw new Error('Item unavailable')

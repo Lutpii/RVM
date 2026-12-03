@@ -10,8 +10,7 @@
       <!-- Today, same layout as the Ultra RVM dashboard -->
       <div class="overview-cards">
         <div v-for="card in todayCards" :key="card.key" class="overview-card">
-          <svg v-if="card.material" class="ov-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"
-            :data-material-icon="card.material" aria-hidden="true" v-html="materialIconSvg(card.material)"></svg>
+          <MaterialIcon v-if="card.material" :material="card.material" size="lg" class="ov-svg" />
           <component :is="card.icon" v-else class="ov-icon" :style="{ color: card.color }" weight="regular" aria-hidden="true" />
           <div class="ov-label">{{ card.label }}</div>
           <div class="ov-count">{{ card.value }}</div>
@@ -107,11 +106,12 @@ import { useI18n } from 'vue-i18n'
 import { Bar, Doughnut } from 'vue-chartjs'
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend } from 'chart.js'
 import {
-  PhStack, PhBowlFood, PhTray, PhThermometer, PhRobot, PhWarningOctagon,
+  PhStack, PhTray, PhThermometer, PhRobot, PhWarningOctagon,
   PhFactory, PhLeaf, PhGauge, PhListNumbers, PhProhibit, PhArrowsClockwise, PhDrop, PhFlask,
 } from '@phosphor-icons/vue'
 import { intlLocale } from '@/composables/useLanguage'
-import { materialIconSvg } from '@/utils/materialIcons'
+import MaterialIcon from '@/components/MaterialIcon.vue'
+import { MATERIAL_COLORS } from '@/utils/materialColors'
 import api from '@/services/api'
 import PlatformRows from './PlatformRows.vue'
 
@@ -181,7 +181,7 @@ const todayCards = computed(() => (isCompactor.value
       { key: 'batches', icon: PhStack, color: '#7c3aed', label: t('adminUi.platform.dash.batchesToday'), value: nf(sumOf('batches_today')), sub: across.value },
     ]
   : [
-      { key: 'food', icon: PhBowlFood, color: '#0891b2', label: t('adminUi.platform.dash.foodToday'), value: nf(sumOf('kg_today'), 2) + ' kg', sub: t('adminUi.platform.dash.receivedToday') },
+      { key: 'food', material: 'food_waste', label: t('adminUi.platform.dash.foodToday'), value: nf(sumOf('kg_today'), 2) + ' kg', sub: t('adminUi.platform.dash.receivedToday') },
       { key: 'deposits', icon: PhTray, color: '#16a34a', label: t('adminUi.platform.dash.depositsToday'), value: nf(todayRows.value.length), sub: across.value },
       { key: 'temp', icon: PhThermometer, color: '#dc2626', label: t('adminUi.platform.dash.avgTemp'), value: avgOf('temperature_c') == null ? '—' : nf(avgOf('temperature_c'), 1) + ' °C', sub: t('adminUi.platform.dash.rightNow') },
     ]))
@@ -238,7 +238,7 @@ const donutData = computed(() => {
     if (!plastic && !aluminium && !rejected) return null
     return {
       labels: [t('adminUi.platform.dash.plastic'), t('adminUi.platform.dash.aluminium'), t('adminUi.platform.dash.rejected')],
-      datasets: [{ data: [plastic, aluminium, rejected], backgroundColor: ['#4e6ef2', '#f59e0b', '#ef4444'], borderWidth: 0 }],
+      datasets: [{ data: [plastic, aluminium, rejected], backgroundColor: [MATERIAL_COLORS.plastic, MATERIAL_COLORS.aluminum, '#ef4444'], borderWidth: 0 }],
     }
   }
   const fill = avgOf('fill_level')
@@ -270,7 +270,7 @@ function shownValue(field, value) {
 .overview-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
 .overview-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 20px 22px; }
 .ov-icon { font-size: 36px; margin-bottom: 10px; display: block; }
-.ov-svg { width: 36px; height: 36px; stroke-width: 2; margin-bottom: 10px; display: block; }
+.ov-svg { margin-bottom: 10px; display: block; }
 .ov-label { font-size: 11px; font-weight: 600; color: var(--text-muted); letter-spacing: .06em; margin-bottom: 8px; text-transform: uppercase; }
 .ov-count { font-size: 36px; font-weight: 800; color: var(--text-primary); line-height: 1; margin-bottom: 4px; }
 .ov-sub { font-size: 12px; color: var(--text-muted); }

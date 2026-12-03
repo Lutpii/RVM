@@ -149,7 +149,7 @@
           <p class="step-sub">{{ $t('session.selected') }}: {{ rvm.selectedMaterial }}</p>
           <p class="step-sub">
             {{ $t('session.classified') }}:
-            <svg v-if="materialIconSvg(aiDetected)" class="mat-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="aiDetected?.toLowerCase()" v-html="materialIconSvg(aiDetected)"></svg>
+            <MaterialIcon :material="aiDetected" size="sm" class="mat-inline-icon" />
             {{ aiDetected }}
           </p>
           <p class="step-sub" v-if="aiConfidence > 0">{{ $t('session.confidence', { percent: (aiConfidence * 100).toFixed(1) }) }}</p>
@@ -370,7 +370,7 @@ import SessionEndedScreen from '@/components/SessionEndedScreen.vue'
 import LanguageSwitch from '@/components/LanguageSwitch.vue'
 import IdleOverlay from '@/components/IdleOverlay.vue'
 import { PhGlobe } from '@phosphor-icons/vue'
-import { materialIconSvg } from '@/utils/materialIcons'
+import MaterialIcon from '@/components/MaterialIcon.vue'
 import { getHardwareState, depositItem, flushChamber, isFlapEmpty } from '@/services/compactor'
 import KioskReceiptNotice from '@/components/KioskReceiptNotice.vue'
 import { receiptOutcome } from '@/utils/kioskReceipt'
@@ -395,7 +395,6 @@ const outcome = computed(() => rvm.currentStep === 'receipt_limit'
 const checkingReceipt = ref(false)
 // Seed start_points for local summary tracking
 rvm.localSummary.start_points = rvm.session?.start_points ?? auth.displayBalance ?? 0
-const itemWeight     = ref(0)
 const itemPoints     = ref(0)
 const itemCarbon     = ref(0)
 const aiDetected     = ref('')
@@ -454,7 +453,6 @@ function showPending(error = null, data = null) {
   if (unmounted) return
   rvm.currentTransaction = { ...data, status: 'needs_check', code: error?.response?.data?.code ?? data?.code ?? null }
   itemPoints.value = 0
-  itemWeight.value = 0
   itemCarbon.value = 0
   rvm.setStep('receipt_pending')
 }
@@ -749,7 +747,6 @@ function applyReceipt(receipt) {
   const result = receiptOutcome(receipt)
   if (result.kind === 'pending') { showPending(null, receipt); return }
   itemPoints.value = result.creditedPoints
-  itemWeight.value = receipt.weight_grams ?? 0
   itemCarbon.value = receipt.carbon_saved ?? 0
   if (result.totalPoints !== null) displayPoints.value = result.totalPoints
   rvm.setStep(result.kind === 'limit' ? 'receipt_limit' : result.kind === 'rejected' ? 'receipt_rejected' : 'complete')
@@ -1336,7 +1333,7 @@ onMounted(() => {
 .points-value { display: block; font-size: 40px; font-weight: 800; color: var(--accent-green); }
 .points-preview { color: var(--text-secondary); font-size: 16px; font-weight: 600; }
 
-.mat-inline-icon { width: 16px; height: 16px; vertical-align: -3px; margin: 0 2px; }
+.mat-inline-icon { vertical-align: -3px; margin: 0 2px; }
 
 .simulate-btn {
   margin-top: 16px;

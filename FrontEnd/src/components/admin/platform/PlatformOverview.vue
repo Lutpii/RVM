@@ -24,8 +24,10 @@
         <h3>{{ t('adminUi.platform.alerts') }}</h3>
         <p v-if="!overview.alerts.length">{{ t('adminUi.platform.noAlerts') }}</p>
         <ul v-else class="platform-alerts">
-          <li v-for="alert in overview.alerts" :key="alert.machine_id + '-' + alert.code">
-            <strong>{{ alert.machine_name }}</strong> {{ t('adminUi.platform.alert.' + alert.code) }}
+          <li v-for="alert in overview.alerts" :key="alert.machine_id + '-' + alert.code + '-' + (alert.material || '')">
+            <strong>{{ alert.machine_name }}</strong>
+            <span v-if="alert.material">{{ t('session.' + alert.material) }} · {{ t('platform.status.' + alert.code) }}</span>
+            <span v-else>{{ t('adminUi.platform.alert.' + alert.code) }}</span>
             <span v-if="alert.machine_type !== 'rvm'" class="platform-admin-sim">{{ t('platform.simulated') }}</span>
           </li>
         </ul>

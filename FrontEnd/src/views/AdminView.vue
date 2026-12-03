@@ -17,6 +17,7 @@
             @click="switchTab(item.id)">
             <component :is="item.icon" class="nav-icon" weight="regular" aria-hidden="true" />
             <span class="nav-label">{{ item.label }}</span>
+            <span v-if="item.id === 'machines' && capacityCount" class="nav-count" data-capacity-count :aria-label="$t('binAlerts.count', { n: capacityCount })">{{ capacityCount }}</span>
             <span v-if="item.id === 'cashout' && cashOutPending" class="nav-count" aria-hidden="true">{{ cashOutPending }}</span>
           </button>
         </div>
@@ -27,6 +28,7 @@
           @click="switchTab(item.id)">
           <component :is="item.icon" class="nav-icon" weight="regular" aria-hidden="true" />
           <span class="nav-label">{{ item.id === 'detection' ? $t('admin.detectionReview.title') : item.label }}</span>
+          <span v-if="item.id === 'machines' && capacityCount" class="nav-count" data-capacity-count :aria-label="$t('binAlerts.count', { n: capacityCount })">{{ capacityCount }}</span>
           <span v-if="item.id === 'cashout' && cashOutPending" class="nav-count" aria-hidden="true">{{ cashOutPending }}</span>
         </button>
       </nav>
@@ -62,6 +64,7 @@
 
     <!-- Main content -->
     <p class="sr-only" role="status">{{ $t('adminAccounts.realPending',{n:cashOutPending}) }}</p>
+    <p class="sr-only" role="status">{{ $t('binAlerts.count', { n: capacityCount }) }}</p>
     <main class="admin-main">
       <div class="admin-topbar">
         <div style="display:flex;align-items:center;gap:10px">
@@ -95,6 +98,8 @@
         </button>
       </div>
 
+      <BinAlertsPanel v-if="['dashboard', 'machines', 'platform-overview'].includes(activeTab)" :alerts="capacityAlerts" :loading="capacityLoading" :busy="capacityBusy" :error="capacityError" @acknowledge="ackCapacity" @reset="resetCapacityBins" @retry="fetchCapacityAlerts" />
+
       <PlatformOverview v-if="platformMode && activeTab === 'platform-overview'" class="tab-content" :scope="dataScope" :refresh="platformRefresh" />
       <CompactorMonitor v-if="platformMode && activeTab === 'compactor'" class="tab-content" :scope="dataScope" :refresh="platformRefresh" />
       <ComposterMonitor v-if="platformMode && activeTab === 'composter'" class="tab-content" :scope="dataScope" :refresh="platformRefresh" />
@@ -112,7 +117,7 @@
           <!-- Waste overview cards -->
           <div class="overview-cards">
             <div class="overview-card" v-for="mat in overviewMaterials" :key="mat.key">
-              <svg v-if="materialIconSvg(mat.key)" class="ov-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="mat.key?.toLowerCase()" v-html="materialIconSvg(mat.key)"></svg>
+              <MaterialIcon :material="mat.key" size="lg" class="ov-material-icon" />
               <div class="ov-label">{{ mat.label }}</div>
               <div class="ov-count">{{ (overviewData[mat.key]?.today ?? 0).toLocaleString() }}</div>
               <div class="ov-sub">{{ $t('adminUi.collectedToday') }}</div>
@@ -197,22 +202,6 @@
             </div>
           </div>
 
-          <!-- Bin alerts -->
-          <div class="section-card" v-if="fullBins.length">
-            <h3 class="card-title-bar"><span class="title-sq title-sq-red"></span> {{ $t('adminUi.binAlerts') }}</h3>
-            <div class="alert-list">
-              <div v-for="machine in fullBins" :key="machine.id" class="alert-item">
-                <PhWarningOctagon class="alert-icon" weight="regular" aria-hidden="true" />
-                <strong>{{ machine.name }}</strong>
-                <div class="alert-bins">
-                  <span v-if="machine.aluminum_level >= 90" class="bin-tag">{{ $t('session.aluminum') }} {{ machine.aluminum_level }}%</span>
-                  <span v-if="machine.plastic_level >= 90" class="bin-tag">{{ $t('session.plastic') }} {{ machine.plastic_level }}%</span>
-                  <span v-if="machine.paper_level >= 90" class="bin-tag">{{ $t('session.paper') }} {{ machine.paper_level }}%</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
           <!-- Material stats + System Status -->
           <div class="breakdown-status-row">
             <div class="section-card" style="margin-bottom:0">
@@ -230,7 +219,7 @@
                   <tbody>
                     <tr v-for="mat in materialStats" :key="mat.material_selected">
                       <td>
-                        <svg v-if="materialIconSvg(mat.material_selected)" class="material-icon-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" :data-material-icon="mat.material_selected?.toLowerCase()" v-html="materialIconSvg(mat.material_selected)"></svg>
+                        <MaterialIcon :material="mat.material_selected" size="sm" class="material-icon-inline" />
                         {{ materialName(mat.material_selected) }}
                       </td>
                       <td>{{ mat.count }}</td>
@@ -284,10 +273,6 @@
           <div class="section-card">
             <h3 class="card-title-bar"><span class="title-sq"></span> {{ $t('adminUi.adminControls') }}</h3>
             <div class="controls-grid">
-              <button class="ctrl-card" @click="resetAllAlerts">
-                <PhBellSlash class="ctrl-card-icon ctrl-yellow" weight="regular" aria-hidden="true" />
-                <span class="ctrl-card-label">{{ $t('adminUi.dismissAlerts') }}</span>
-              </button>
               <button class="ctrl-card" @click="switchTab('machines')">
                 <PhFactory class="ctrl-card-icon ctrl-purple" weight="regular" aria-hidden="true" />
                 <span class="ctrl-card-label">{{ $t('adminUi.viewMachineReport') }}</span>
@@ -539,6 +524,8 @@
             <h3 class="card-title-bar"><span class="title-sq"></span>{{ $t(platformMode ? 'adminUi.navMachines' : 'adminUi.rvmMachines') }}</h3>
             <button class="add-btn" @click="openAddMachine">{{ $t('adminUi.addMachine') }}</button>
           </div>
+          <button type="button" class="action-btn station-service-action" :disabled="!stationsReady" @click="stationFormOwner = null; stationSheetOpen = true">{{ $t('adminStations.manage') }}</button>
+          <p v-if="!stationsReady" role="status">{{ $t('adminStations.unavailable') }} <button type="button" class="action-btn station-service-action" :disabled="loadingStations" @click="loadStations">{{ $t('adminStations.retry') }}</button></p>
           <MachineListToolbar ref="machineToolbar" v-model:query="machineQuery" v-model:chip="machineChip" :counts="machineChipCounts" />
           <p v-if="machineTelemetryError" class="machine-telemetry-warning" role="status">{{ $t('adminUi.stationCards.telemetryError') }}</p>
           <div v-if="machineOrderDirty" class="machine-order-actions">
@@ -550,10 +537,10 @@
           <MachineListStates v-if="loadingMachines || !filteredStations.length" :state="loadingMachines ? 'loading' : adminMachines.length ? 'no-results' : 'empty'" :query="machineQuery" @add="openAddMachine" @clear="clearMachineFilters" />
           <div v-else class="station-columns" :style="{ '--machine-columns': machineColumnCount }">
             <div v-for="(column, index) in stationColumns" :key="index" class="station-column">
-              <StationCard v-for="station in column" :key="station.name" :station="station" :selected-id="selectedMachineId" :can-up="stationIndex(station.name) > 0" :can-down="stationIndex(station.name) < machineStations.length - 1" :busy="savingMachineOrder" @open="openMachineDetails" @move="direction => moveMachineStation(station.name, direction)" />
+              <StationCard v-for="station in column" :key="station.id" :station="station" :selected-id="selectedMachineId" :can-up="stationIndex(station.id) > 0" :can-down="stationIndex(station.id) < machineStations.length - 1" :busy="savingMachineOrder" @open="openMachineDetails" @move="direction => moveMachineStation(station.id, direction)" />
             </div>
           </div>
-          <MachineDetailPanel :row="selectedMachineRow" :open="selectedMachineId !== null" :deleting="deletingMachine" :suspended="confirmState.show" @close="closeMachineDetails" @edit="machine => openMachineAction('edit', machine)" @maintenance="machine => openMachineAction('maintenance', machine)" @reset="resetBins" @history="machine => openMachineAction('history', machine)" @copy="copyKioskLink" @delete="deleteMachine" />
+          <MachineDetailPanel :row="selectedMachineRow" :open="selectedMachineId !== null" :deleting="deletingMachine" :capacity-busy="capacityBusy" :capacity-error="capacityError" :suspended="confirmState.show" @close="closeMachineDetails" @edit="machine => openMachineAction('edit', machine)" @maintenance="machine => openMachineAction('maintenance', machine)" @reset="resetBins" @history="machine => openMachineAction('history', machine)" @copy="copyKioskLink" @delete="deleteMachine" />
         </div>
       </div>
 
@@ -736,10 +723,10 @@
                     {{ log.ground_truth_correct ? $t('admin.detectionReview.correct') : $t('admin.detectionReview.incorrect') }}
                   </span>
                 </div>
-                <p class="detection-result">{{ log.ai_detected_type ? materialName(log.ai_detected_type) : $t('adminUi.unknownMaterial') }} — {{ Math.round((log.ai_confidence || 0) * 100) }}%</p>
+                <p class="detection-result"><MaterialIcon :material="log.ai_detected_type" size="sm" /> {{ log.ai_detected_type ? materialName(log.ai_detected_type) : $t('adminUi.unknownMaterial') }} — {{ Math.round((log.ai_confidence || 0) * 100) }}%</p>
                 <p class="detection-time">{{ formatDate(log.created_at) }}</p>
                 <div v-if="detectionView === 'history'" class="review-history-meta">
-                  <p><span>{{ $t('admin.detectionReview.actualMaterial') }}:</span> {{ materialLabel(log.ground_truth_label) }}</p>
+                  <p><span>{{ $t('admin.detectionReview.actualMaterial') }}:</span> <MaterialIcon :material="log.ground_truth_label" size="sm" /> {{ materialLabel(log.ground_truth_label) }}</p>
                   <p><span>{{ $t('admin.detectionReview.reviewedBy') }}:</span> {{ log.reviewer?.name || '—' }}</p>
                   <p><span>{{ $t('admin.detectionReview.reviewedAt') }}:</span> {{ formatDate(log.reviewed_at) }}</p>
                 </div>
@@ -956,6 +943,7 @@
             {{ $t('adminUi.platform.willCreate', { codes: plannedMachineCodes.join(', ') }) }}
           </p>
         </fieldset>
+        <StationPicker id="new-machine-station" v-model="newMachine.location_id" :stations="adminStations" :ready="stationsReady" :loading="loadingStations" @retry="loadStations" @manage="stationFormOwner = 'newMachine'; stationSheetOpen = true" />
         <MapsLinkField id="newMachine-maps" @resolved="applyMapsLocation(newMachine, $event)" />
         <div class="form-group">
           <label>{{ $t('adminUi.location') }}</label>
@@ -977,7 +965,7 @@
         </div>
         <p v-if="machineError" class="form-error">{{ machineError }}</p>
         <div class="modal-actions">
-          <button class="action-btn edit-btn" @click="addMachine" :disabled="savingMachine">
+          <button class="action-btn edit-btn" @click="addMachine" :disabled="savingMachine || !stationsReady">
             {{ savingMachine ? $t('adminUi.adding') : $t('adminUi.addMachineBtn') }}
           </button>
         </div>
@@ -1122,6 +1110,7 @@
     </div>
 
     <!-- ── Edit Machine Modal ── -->
+    <StationSheet v-if="stationSheetOpen" :stations="adminStations" :ready="stationsReady" :initial-id="stationFormOwner ? (stationFormOwner === 'newMachine' ? newMachine.location_id : editingMachine?.location_id) : null" @close="stationSheetOpen = false" @selected="selectManagedStation" @changed="refreshStationAssignments" />
     <div v-if="editingMachine" class="modal-overlay" @click.self="editingMachine = null">
       <div class="modal">
         <button class="modal-close-btn" :aria-label="$t('adminUi.closeModal')" @click="editingMachine = null">
@@ -1140,6 +1129,7 @@
           <label for="editingMachine-type">{{ $t('adminUi.platform.machineType') }}</label>
           <AppSelect id="editingMachine-type" v-model="editingMachine.machine_type" :options="platformTypes.map(type => ({ value: type, label: $t('platform.machine.' + type) }))" />
         </div>
+        <StationPicker id="edit-machine-station" v-model="editingMachine.location_id" :stations="adminStations" :ready="stationsReady" :loading="loadingStations" @retry="loadStations" @manage="stationFormOwner = 'editingMachine'; stationSheetOpen = true" />
         <MapsLinkField id="editingMachine-maps" @resolved="applyMapsLocation(editingMachine, $event)" />
         <div class="form-group">
           <label>{{ $t('adminUi.location') }}</label>
@@ -1165,7 +1155,7 @@
         </div>
         <p v-if="machineError" class="form-error">{{ machineError }}</p>
         <div class="modal-actions">
-          <button class="action-btn edit-btn" @click="saveMachine" :disabled="savingMachine">
+          <button class="action-btn edit-btn" @click="saveMachine" :disabled="savingMachine || !stationsReady">
             {{ savingMachine ? $t('adminUi.saving') : $t('adminUi.saveChanges') }}
           </button>
         </div>
@@ -1281,7 +1271,8 @@ import api from '@/services/api'
 import { userEditRequests } from '@/utils/adminUserEdit'
 import jsQR from 'jsqr'
 import { extractQrToken } from '@/utils/qrToken'
-import { materialIconSvg } from '@/utils/materialIcons'
+import MaterialIcon from '@/components/MaterialIcon.vue'
+import { MATERIAL_COLORS } from '@/utils/materialColors'
 import AdminPagination from '@/components/admin/AdminPagination.vue'
 import CashOutTab from '@/components/admin/cashout/CashOutTab.vue'
 import AccountSheet from '@/components/admin/users/AccountSheet.vue'
@@ -1323,7 +1314,11 @@ import { intlLocale } from '@/composables/useLanguage'
 import { resolveLoadingFlag } from '@/utils/admin/tabLoading.js'
 import { formatAuditLog } from '@/utils/admin/auditLog.js'
 import { validateMachineName } from '@/utils/admin/validateMachine.js'
+import StationPicker from '@/components/admin/stations/StationPicker.vue'
+import StationSheet from '@/components/admin/stations/StationSheet.vue'
 import StationCard from '@/components/admin/machines/StationCard.vue'
+import BinAlertsPanel from '@/components/admin/machines/BinAlertsPanel.vue'
+import { useBinAlerts } from '@/composables/useBinAlerts.js'
 import MachineListToolbar from '@/components/admin/machines/MachineListToolbar.vue'
 import MachineListStates from '@/components/admin/machines/MachineListStates.vue'
 import MachineDetailPanel from '@/components/admin/machines/MachineDetailPanel.vue'
@@ -1374,6 +1369,7 @@ const deletingMachine = ref(false)
 const machineColumnCount = ref(window.innerWidth >= 1100 ? 3 : window.innerWidth >= 700 ? 2 : 1)
 const transactionType = ref('rvm')
 const dataScope = ref(readDataScope())
+const { alerts: capacityAlerts, warningCount: capacityCount, loading: capacityLoading, busy: capacityBusy, error: capacityError, refresh: fetchCapacityAlerts, acknowledge: ackCapacity, reset: resetCapacity } = useBinAlerts(dataScope)
 const sidebarCollapsed = ref(false)
 const mobileSidebarOpen = ref(false)
 
@@ -1691,7 +1687,7 @@ const filteredStations = computed(() => filterStations(machineStations.value, { 
 const machineChipCounts = computed(() => chipCounts(filterStations(machineStations.value, { query: machineQuery.value })))
 const stationColumns = computed(() => balanceColumns(filteredStations.value, machineColumnCount.value))
 const selectedMachineRow = computed(() => machineStations.value.flatMap(station => station.places.flatMap(place => place.machines)).find(row => row.machine.id === selectedMachineId.value) || null)
-const stationIndex = name => machineStations.value.findIndex(station => station.name === name)
+const stationIndex = id => machineStations.value.findIndex(station => station.id === id)
 function clearMachineFilters() { machineQuery.value = ''; machineChip.value = 'all'; nextTick(() => machineToolbar.value?.focus()) }
 function openMachineDetails(row) { selectedMachineId.value = row.machine.id }
 function closeMachineDetails() { selectedMachineId.value = null }
@@ -1708,13 +1704,13 @@ const machineOrderDirty = computed(() =>
   orderedMachines.value.some((machine, index) => machine.id !== adminMachines.value[index].id)
 )
 
-function moveMachineStation(name, direction) {
+function moveMachineStation(id, direction) {
   if (savingMachineOrder.value) return
-  draftMachineOrder.value = moveStation(orderedMachines.value, name, direction).map(machine => machine.id)
+  draftMachineOrder.value = moveStation(orderedMachines.value, id, direction).map(machine => machine.id)
   machineOrderSaved.value = false
   machineOrderError.value = false
   nextTick(() => {
-    const card = [...document.querySelectorAll('[data-station-name]')].find(element => element.dataset.stationName === name)
+    const card = [...document.querySelectorAll('[data-station-id]')].find(element => element.dataset.stationId === id)
     card?.querySelector('button[aria-haspopup=menu]')?.focus()
   })
 }
@@ -1749,7 +1745,6 @@ const sessions = ref([])
 const transactions = ref([])
 const materialStats = ref([])
 const recentSessions = ref([])
-const fullBins = ref([])
 const collectionCandidates = ref([])
 const requestingCollection = ref(false)
 
@@ -1776,12 +1771,6 @@ const overviewData = ref({})
 const liveTime = ref('')
 let clockTimer = null
 
-const CHART_COLORS = {
-  plastic:  '#5B8FF9',
-  aluminum: '#F6AD3C',
-  paper:    '#4BC5A3',
-  glass:    '#A78BFA',
-}
 
 const barChartOptions = computed(() => ({
   responsive: true, maintainAspectRatio: false,
@@ -1817,7 +1806,7 @@ const donutChartOptions = {
 }
 
 const newMachine = ref({
-  machine_code: '', name: '', location_name: '', status: 'active', latitude: '', longitude: '', is_demo: false,
+  machine_code: '', name: '', location_id: null, location_name: '', status: 'active', latitude: '', longitude: '', is_demo: false,
 })
 
 let refreshTimer = null
@@ -1910,7 +1899,7 @@ const systemStatusItems = computed(() => {
 
   const binLevel = (key) => machines.length
     ? Math.max(...machines.map(m => m[key] ?? 0)) : 0
-  const binColor = (pct) => pct >= 90 ? 'red' : pct >= 70 ? 'yellow' : 'green'
+  const binColor = (pct) => pct >= 100 ? 'red' : pct >= 80 ? 'yellow' : 'green'
   const binLabel = (pct, color) => `${pct}% ${color === 'green' ? t('adminUi.statusOk') : t('adminUi.statusWarn')}`
 
   const plastic  = binLevel('plastic_level')
@@ -2001,6 +1990,7 @@ function txUserName(user) {
 
 // ── Data fetching ──
 async function fetchTabData(tab, showSpinner = false) {
+  if (tab === activeTab.value) fetchCapacityAlerts()
   const scope = dataScope.value // responses from an older data scope are dropped below
   lastUpdated.value = fmtTime(new Date(), true)
   tabError.value = ''
@@ -2019,9 +2009,7 @@ async function fetchTabData(tab, showSpinner = false) {
       // Only bins for accepted materials count (glass is not accepted).
       const binsNeedingCollection = (res.data.stats?.full_bins || [])
         .filter(m => ['aluminum', 'plastic', 'paper'].some(t => Number(m[`${t}_level`]) >= 90))
-      fullBins.value = binsNeedingCollection
-      // Keep eligibility separate from the dismissible alert list. Dismissing
-      // a warning does not change the physical bin level.
+      // Collection requests do not alter capacity or acknowledge episodes.
       collectionCandidates.value = binsNeedingCollection
     } else if (tab === 'transactions') {
       if (showSpinner) loadingTransactions.value = true
@@ -2059,6 +2047,7 @@ async function fetchTabData(tab, showSpinner = false) {
       if (showSpinner) loadingMachines.value = true
       const res = await requestAdminMachines()
       adminMachines.value = (res.data.machines || []).map(normalizeMachine)
+      await loadStations()
     } else if (tab === 'sessions') {
       if (showSpinner) loadingSessions.value = true
       const res = await api.get('/admin/sessions', { params: {
@@ -2428,9 +2417,9 @@ async function fetchChartData() {
     barChartData.value = {
       labels: labels.map((d) => weekdayLabel(d, intl())),
       datasets: [
-        { label: t('session.plastic'),  data: datasets.plastic,  backgroundColor: CHART_COLORS.plastic  },
-        { label: t('session.aluminum'), data: datasets.aluminum, backgroundColor: CHART_COLORS.aluminum },
-        { label: t('session.paper'),    data: datasets.paper,    backgroundColor: CHART_COLORS.paper    },
+        { label: t('session.plastic'),  data: datasets.plastic,  backgroundColor: MATERIAL_COLORS.plastic  },
+        { label: t('session.aluminum'), data: datasets.aluminum, backgroundColor: MATERIAL_COLORS.aluminum },
+        { label: t('session.paper'),    data: datasets.paper,    backgroundColor: MATERIAL_COLORS.paper    },
       ],
     }
 
@@ -2438,7 +2427,7 @@ async function fetchChartData() {
       labels: [t('session.plastic'), t('session.aluminum'), t('session.paper')],
       datasets: [{
         data: [breakdown.plastic, breakdown.aluminum, breakdown.paper],
-        backgroundColor: [CHART_COLORS.plastic, CHART_COLORS.aluminum, CHART_COLORS.paper],
+        backgroundColor: [MATERIAL_COLORS.plastic, MATERIAL_COLORS.aluminum, MATERIAL_COLORS.paper],
         borderWidth: 0,
       }],
     }
@@ -2729,19 +2718,6 @@ async function sendReportEmail() {
   }
 }
 
-// Dismisses the warning list only — deliberately does NOT touch bin levels.
-// A bin doesn't become empty just because the dashboard notice was cleared;
-// only actually emptying it (Machines tab → Reset Bins) should do that. The
-// dismissal is local to this session: since the underlying levels are
-// untouched, the next natural refresh (30s timer, tab revisit) will show the
-// alert again for any bin that's still genuinely ≥90% — that's intentional,
-// not a bug, the same way a "disk full" warning shouldn't stay dismissed
-// forever while the disk is still full.
-function resetAllAlerts() {
-  fullBins.value = []
-  showToast(t('adminUi.alertsDismissed'))
-}
-
 async function requestBinCollection() {
   if (!collectionCandidates.value.length || requestingCollection.value) {
     showToast(t('adminUi.noBinsToast'), 'error')
@@ -2821,10 +2797,47 @@ async function deleteUser(id) {
 
 // ── Machine management ──
 function openAddMachine() {
-  newMachine.value = { machine_code: '', name: '', location_name: '', status: 'active', latitude: '', longitude: '', is_demo: false }
+  newMachine.value = { machine_code: '', name: '', location_id: null, location_name: '', status: 'active', latitude: '', longitude: '', is_demo: false }
   if (platformMode) newMachine.value.machine_types = ['rvm']
   machineError.value = ''
   showAddMachine.value = true
+}
+
+const adminStations = ref([])
+const stationsReady = ref(false)
+const loadingStations = ref(false)
+const stationSheetOpen = ref(false)
+const stationFormOwner = ref(null)
+async function loadStations() {
+  if (loadingStations.value) return
+  loadingStations.value = true
+  stationsReady.value = false
+  try {
+    const { data } = await api.get('/admin/locations')
+    if (data.success !== true || !Array.isArray(data.locations)) throw new Error('Invalid station response')
+    adminStations.value = data.locations
+    stationsReady.value = true
+  } catch { stationsReady.value = false }
+  finally { loadingStations.value = false }
+}
+function selectManagedStation(id) {
+  if (stationFormOwner.value === 'newMachine') newMachine.value.location_id = id
+  else if (stationFormOwner.value === 'editingMachine' && editingMachine.value) editingMachine.value.location_id = id
+}
+async function refreshStationAssignments(change) {
+  // A merge moves every assigned draft and machine to the surviving identity.
+  if (change?.sourceId != null) {
+    for (const draft of [newMachine.value, editingMachine.value]) {
+      if (draft?.location_id === change.sourceId) draft.location_id = change.targetId
+    }
+    adminMachines.value = adminMachines.value.map(machine => machine.location_id === change.sourceId
+      ? { ...machine, location_id: change.targetId, station: change.location || null } : machine)
+  }
+  if (change?.location) {
+    adminMachines.value = adminMachines.value.map(machine => machine.location_id === change.location.id
+      ? { ...machine, station: change.location } : machine)
+  }
+  await loadStations()
 }
 
 // Codes the Add Machine form will create, shown under the type chips.
@@ -2838,11 +2851,12 @@ function applyMapsLocation(form, { latitude, longitude, place }) {
 }
 
 function openEditMachine(machine) {
-  editingMachine.value = { ...machine }
+  editingMachine.value = { ...machine, location_id: machine.location_id ?? null }
   machineError.value = ''
 }
 
 async function addMachine() {
+  if (!stationsReady.value || savingMachine.value) { machineError.value = t('adminStations.unavailable'); return }
   if (!newMachine.value.machine_code?.trim() || validateMachineName(newMachine.value.name)) {
     machineError.value = t('adminUi.machineRequired')
     return
@@ -2857,6 +2871,7 @@ async function addMachine() {
     const payload = {
       machine_code:  newMachine.value.machine_code.trim(),
       name:          newMachine.value.name.trim(),
+      location_id: newMachine.value.location_id,
       location_name: newMachine.value.location_name?.trim() || null,
       status:        newMachine.value.status || 'active',
       latitude:      newMachine.value.latitude !== '' ? newMachine.value.latitude : null,
@@ -2882,6 +2897,7 @@ async function addMachine() {
 }
 
 async function saveMachine() {
+  if (!stationsReady.value || savingMachine.value) { machineError.value = t('adminStations.unavailable'); return }
   const nameError = validateMachineName(editingMachine.value.name)
   if (nameError) {
     machineError.value = nameError
@@ -2892,6 +2908,7 @@ async function saveMachine() {
   try {
     const payload = {
       name:          editingMachine.value.name.trim(),
+      location_id: editingMachine.value.location_id,
       location_name: editingMachine.value.location_name?.trim() || null,
       status:        editingMachine.value.status,
       latitude:      editingMachine.value.latitude !== '' ? editingMachine.value.latitude : null,
@@ -3209,15 +3226,12 @@ async function deleteRewardItem(id) {
   } catch { showToast(t('adminUi.deleteRewardFailed'), 'error') }
 }
 
-async function resetBins(machine) {
-  if (!(await askConfirm(t('adminUi.confirmResetBins', { name: machine.name }), 'warning'))) return
-  try {
-    await api.put(`/admin/machines/${machine.id}/bin-levels`, {
-      aluminum_level: 0, plastic_level: 0, glass_level: 0, paper_level: 0,
-    })
-    machine.aluminum_level = machine.plastic_level = machine.glass_level = machine.paper_level = 0
-    showToast(t('adminUi.binsReset', { name: machine.name }))
-  } catch { showToast(t('adminUi.resetBinsFailed'), 'error') }
+async function resetCapacityBins(payload) {
+  if (await resetCapacity(payload)) await fetchTabData('machines')
+}
+
+async function resetBins({ machine, materials }) {
+  await resetCapacityBins({ machine_id: machine.id, materials })
 }
 
 async function handleLogout() {
@@ -3274,6 +3288,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.station-service-action { min-height: 44px; }
 .account-actions {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;}
 .sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
 .scope-switch .scope-btn {min-height:44px;min-width:44px;}
@@ -3540,11 +3555,7 @@ onUnmounted(() => {
   background: var(--bg-card); border: 1px solid var(--border);
   border-radius: 10px; padding: 20px 22px;
 }
-/* stroke-width overrides the template's stroke-width="1.5" attribute (a CSS
-   property always wins over a presentation attribute) — at 26px the thin
-   stroke read as faint/small next to the 36px count below it; bumping size
-   alone without thickening the stroke would leave it looking just as frail. */
-.ov-icon { width: 36px; height: 36px; stroke-width: 2; margin-bottom: 10px; }
+.ov-material-icon { margin-bottom: 10px; }
 .ov-label { font-size: 11px; font-weight: 600; color: var(--text-muted); letter-spacing: .06em; margin-bottom: 8px; }
 .ov-count { font-size: 36px; font-weight: 800; color: var(--text-primary); line-height: 1; margin-bottom: 4px; }
 .ov-sub { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
@@ -3727,7 +3738,7 @@ onUnmounted(() => {
 }
 
 .item-cell { display: flex; align-items: center; gap: 6px; }
-.material-icon-inline { width: 1em; height: 1em; vertical-align: -0.125em; flex-shrink: 0; }
+.material-icon-inline { vertical-align: -0.125em; flex-shrink: 0; }
 
 .filter-select {
   padding: 7px 10px; background: var(--bg-hover);

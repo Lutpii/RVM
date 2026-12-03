@@ -9,7 +9,7 @@
       <p v-else-if="error" role="status">{{ t('platform.sources.error') }}</p>
       <dl v-else>
         <template v-for="(source, material) in sources" :key="material">
-          <dt>{{ t(material === 'food_waste' ? 'platform.sources.food_waste' : 'session.' + material) }}</dt>
+          <dt><MaterialIcon :material="material" size="sm" /> {{ t(material === 'food_waste' ? 'platform.sources.food_waste' : 'session.' + material) }}</dt>
           <dd>{{ formatSourceLine(displayedSource(material, source), t) }}</dd>
         </template>
       </dl>
@@ -18,6 +18,7 @@
 </template>
 
 <script setup>
+import MaterialIcon from '@/components/MaterialIcon.vue'
 import { ref } from 'vue'
 import { PhInfo } from '@phosphor-icons/vue'
 import { useI18n } from 'vue-i18n'

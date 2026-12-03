@@ -40,15 +40,8 @@
             <input v-model="form.email" type="email" :placeholder="$t('auth.email')" autocomplete="username" required />
           </div>
           <div class="form-group">
-            <label>{{ $t('auth.password') }}</label>
-            <div class="password-wrap">
-              <input v-model="form.password" :type="showPwd ? 'text' : 'password'" :placeholder="$t('auth.password')"
-                autocomplete="current-password" required />
-              <button type="button" class="pwd-toggle" @click="showPwd = !showPwd" :aria-label="showPwd ? $t('auth.hidePassword') : $t('auth.showPassword')">
-                <PhEyeSlash v-if="showPwd" weight="regular" aria-hidden="true" />
-                <PhEye v-else weight="regular" aria-hidden="true" />
-              </button>
-            </div>
+            <label for="login-password">{{ $t('auth.password') }}</label>
+            <PasswordInput id="login-password" v-model="form.password" :label="$t('auth.password')" :placeholder="$t('auth.password')" autocomplete="current-password" required />
           </div>
           <div v-if="error" class="error-msg" role="alert">{{ error }}</div>
           <button type="submit" class="submit-btn" :disabled="loading">
@@ -122,7 +115,7 @@ import { useI18n } from 'vue-i18n'
 import { loginQueryErrorKey } from '@/utils/loginQueryError'
 import { useAuthStore } from '@/store/auth'
 import { googleLoginEnabled } from '@/utils/featureFlags'
-import { PhEye, PhEyeSlash } from '@phosphor-icons/vue'
+import PasswordInput from '@/components/PasswordInput.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -137,7 +130,6 @@ const error = ref('')
 const queryErrorKey = loginQueryErrorKey(route.query.error)
 if (queryErrorKey) error.value = t(queryErrorKey)
 const otpSent = ref(false)
-const showPwd = ref(false)
 
 // Mandatory-OTP step, only reached when login() responds needs_verification —
 // a correct password on an unverified account (see AuthController::login()).
@@ -407,22 +399,6 @@ onUnmounted(() => clearInterval(resendTimer))
 
 .form-group input:focus {
   border-color: var(--accent-blue);
-}
-
-.password-wrap {
-  position: relative;
-}
-
-.pwd-toggle {
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 16px;
-  color: var(--text-secondary);
 }
 
 .error-msg {

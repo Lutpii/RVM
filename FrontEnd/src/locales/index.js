@@ -1,3 +1,7 @@
+import { binAlerts } from './binAlerts.js'
+import { binSimulation } from './binSimulation.js'
+import { adminStations } from './adminStations.js'
+import { gpsMessages } from './gps.js'
 // src/locales/index.js
 import id from './id.js'
 import { demoRole } from './demoRole.js'
@@ -1423,10 +1427,16 @@ pwDifferent: "Berbeza daripada kata laluan semasa",pwMatches: "Pengesahan sepada
 // Admin panel text lives in adminUi.js (one file, three languages).
 for (const lang of ['en', 'my', 'id']) {
   messages[lang].demoRole = demoRole[lang]
+  messages[lang].adminStations = adminStations[lang]
+  messages[lang].binAlerts = binAlerts[lang]
+  messages[lang].binSimulation = binSimulation[lang]
+  messages[lang].gps = gpsMessages[lang]
   messages[lang].adminAccounts = adminAccounts[lang]
   messages[lang].session.insertBtn = demoRole[lang].insert
   messages[lang].receipt = kioskReceipt[lang]
-  messages[lang].adminUi = { ...adminUi[lang], cashOut: adminCashOut[lang] }
+  messages[lang].adminUi = { ...adminUi[lang], cashOut: adminCashOut[lang],
+    audit_bin_simulation_updated: binSimulation[lang].auditLabel, auditMsg_binSimulation: binSimulation[lang].auditMessage }
+  Object.assign(messages[lang].adminUi, { audit_bin_alert_acknowledged: binAlerts[lang].auditAck, audit_bin_pickup: binAlerts[lang].auditPickup, auditMsg_binAlertAck: binAlerts[lang].auditAckMessage, auditMsg_binPickup: binAlerts[lang].auditPickupMessage })
   messages[lang].platform = platformMessages[lang]
   messages[lang].cashOut = cashOutMessages[lang]
 }

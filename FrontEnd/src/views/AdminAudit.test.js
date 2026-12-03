@@ -32,3 +32,9 @@ it('voucher scope selection has a selected class and visible non-colour indicato
  const group=html.slice(html.indexOf(messages.en.adminUi.redemptionHistory))
  expect(group).toMatch(/class="(?:scope-btn active|active scope-btn)"[^>]*aria-pressed="true"[^>]*>[\s\S]*?<svg[\s\S]*?Demo/)
 })
+it('bin alerts and detection review show material icons',async()=>{
+ const bins=await render('en',state=>{state.activeTab='dashboard';state.fullBins=[{id:1,name:'Test',aluminum_level:95,plastic_level:95,paper_level:95}]})
+ for(const material of ['aluminum','plastic','paper'])expect(bins).toContain('data-material-icon="'+material+'"')
+ const detection=await render('en',state=>{state.activeTab='detection';state.loadingDetectionLogs=false;state.detectionLogs=[{id:1,ai_detected_type:'glass',ai_confidence:.9}]})
+ expect(detection).toContain('data-material-icon="glass"')
+})

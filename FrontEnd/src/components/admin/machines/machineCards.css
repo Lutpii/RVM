@@ -573,3 +573,8 @@
     animation: none;
   }
 }
+
+.machine-capacity { color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font-weight: 600; }
+
+.machine-detail-bin > .machine-bin-confirm { flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+.machine-bin-confirm p { flex-basis: 100%; overflow-wrap: anywhere; }

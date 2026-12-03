@@ -10,6 +10,7 @@ import RvmSessionView from './RvmSessionView.vue'
 import DemoKioskSessionView from './DemoKioskSessionView.vue'
 import KioskQrView from './KioskQrView.vue'
 import SessionSummaryView from './SessionSummaryView.vue'
+import '@/test-utils/materialIcon'
 import { depositItem, getHardwareState } from '@/services/compactor'
 
 vi.mock('@/services/api', () => ({ default: { post: vi.fn(), get: vi.fn() }, setKioskToken: vi.fn() }))
