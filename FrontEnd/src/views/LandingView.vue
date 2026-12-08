@@ -56,13 +56,15 @@
               <span class="co2-value">{{ kg(stats.month.carbon_saved_kg) }}</span>
               <CarbonSourcesNote />
             </div>
+            <span v-if="showcase" class="showcase-split">{{ splitText(['month', 'carbon_saved_kg'], kg) }}<PublicDemoTag /></span>
             <div v-for="m in monthMachineTypes" :key="m.type" class="platform-carbon-row">
               <div class="platform-carbon-label">
                 <span>{{ $t('platform.machine.' + m.type) }}</span>
-                <strong>{{ kg(m.carbon) }}</strong>
+                <strong>{{ kg(m.carbon) }}<PublicDemoTag v-if="m.demo > 0" class="row-demo-tag" /></strong>
               </div>
               <div class="platform-carbon-bar" aria-hidden="true"><span :class="'seg-type-' + m.type" :style="{ width: m.share + '%' }"></span></div>
             </div>
+            <span v-if="showcase" class="live-note showcase-note"><PhFlask :size="15" weight="bold" aria-hidden="true" />{{ $t('landingShowcase.notice') }}</span>
           </section>
           <section v-else class="co2-card" :aria-label="$t('landing.co2Month')">
             <div class="co2-head">
@@ -76,6 +78,7 @@
               <span class="co2-value">{{ kg(stats.month.carbon_saved_kg) }}</span>
               <span class="co2-items">{{ $t('landing.fromItems', { n: num(stats.month.items_recycled) }) }}</span>
             </div>
+            <span v-if="showcase" class="showcase-split">{{ splitText(['month', 'carbon_saved_kg'], kg) }}<PublicDemoTag /></span>
             <div class="co2-bar" role="img" :aria-label="barLabel">
               <span v-for="m in monthMaterials" :key="m.key" :class="`seg-${m.key}`" :style="{ width: m.share + '%' }"></span>
             </div>
@@ -85,7 +88,8 @@
                 <span class="legend-kg">{{ itemsText(m.items) }}</span>
               </div>
             </div>
-            <span class="live-note"><span class="live-dot"></span>{{ $t('landing.liveNote') }}</span>
+            <span v-if="showcase" class="live-note showcase-note"><PhFlask :size="15" weight="bold" aria-hidden="true" />{{ $t('landingShowcase.notice') }}</span>
+            <span v-else class="live-note"><span class="live-dot"></span>{{ $t('landing.liveNote') }}</span>
           </section>
         </div>
       </div>
@@ -98,10 +102,12 @@
           <div v-if="!platformMode" class="impact-tile">
             <strong class="big-num"><CountUp :value="toNum(stats.items_recycled)" :format="num" /></strong>
             <span class="impact-label">{{ $t('landing.statItems') }}</span>
+            <span v-if="showcase" class="showcase-split">{{ splitText(['items_recycled'], num) }}<PublicDemoTag /></span>
           </div>
           <div class="impact-tile">
             <strong class="big-num"><CountUp :value="toNum(stats.carbon_saved_kg)" :format="kg" /></strong>
             <span class="impact-label">{{ $t('landing.statCo2') }}</span>
+            <span v-if="showcase" class="showcase-split">{{ splitText(['carbon_saved_kg'], kg) }}<PublicDemoTag /></span>
           </div>
           <div class="impact-tile">
             <template v-if="platformMode">
@@ -110,12 +116,14 @@
               <span class="impact-sub">
                 <span v-for="type in machineTypes" :key="type" class="platform-machine-count">
                   {{ $t('platform.machine.' + type) }} <b>{{ num(stats.machines?.[type]) }}</b>
+                  <span v-if="demoPart(['machines', type]) > 0" class="machine-demo-part">({{ num(demoPart(['machines', type])) }} <PublicDemoTag />)</span>
                 </span>
               </span>
             </template>
             <template v-else>
               <strong class="big-num"><CountUp :value="toNum(stats.machines)" :format="num" /></strong>
               <span class="impact-label">{{ $t('landing.statMachines') }}</span>
+              <span v-if="showcase" class="showcase-split">{{ splitText(['machines'], num) }}<PublicDemoTag /></span>
             </template>
           </div>
           <div v-if="platformMode" class="impact-tile">
@@ -124,7 +132,11 @@
             <span class="impact-sub">{{ $t('landing.statAccountsSub') }}</span>
           </div>
         </div>
-        <span v-if="!platformMode" class="impact-foot"><span class="live-dot"></span>{{ $t('landing.liveAll') }}</span>
+        <p v-if="showcase" class="impact-foot showcase-foot" role="note">
+          <PhFlask :size="16" weight="bold" aria-hidden="true" />
+          <span><strong>{{ $t('landingShowcase.notice') }}</strong> {{ $t('landingShowcase.noticeText') }}</span>
+        </p>
+        <span v-else-if="!platformMode" class="impact-foot"><span class="live-dot"></span>{{ $t('landing.liveAll') }}</span>
       </div>
     </section>
 
@@ -261,7 +273,8 @@ import PlatformMachinesSection from '@/components/platform/PlatformMachinesSecti
 import { platformMode } from '@/utils/featureFlags'
 import { intlLocale as toIntlLocale } from '@/composables/useLanguage'
 import api from '@/services/api'
-import { PhSun, PhMoon, PhRecycle, PhLeaf, PhScan, PhCheck, PhCaretRight } from '@phosphor-icons/vue'
+import { PhSun, PhMoon, PhRecycle, PhLeaf, PhScan, PhCheck, PhCaretRight, PhFlask } from '@phosphor-icons/vue'
+import PublicDemoTag from '@/components/PublicDemoTag.vue'
 import logoDsme from '@/assets/dsme-logo.png'
 import logoTng from '@/assets/ewallet/tng.png'
 import logoGrab from '@/assets/ewallet/grabpay.png'
@@ -357,6 +370,15 @@ onMounted(async () => {
   } catch { /* numbers stay as "—" */ }
 })
 
+// Showcase (admin switch): totals are real + demo, parts.demo is the simulated share.
+const showcase = computed(() => stats.value.showcase === true && !!stats.value.parts?.demo && !!stats.value.parts?.real)
+function pick(obj, path) { return path.reduce((o, k) => (o == null ? o : o[k]), obj) }
+function demoPart(path) { return showcase.value ? Number(pick(stats.value.parts.demo, path)) || 0 : 0 }
+function splitParts(path, format) {
+  return { real: format(pick(stats.value.parts.real, path) ?? 0), demo: format(pick(stats.value.parts.demo, path) ?? 0) }
+}
+function splitText(path, format) { return t('landingShowcase.split', splitParts(path, format)) }
+
 const intlLocale = computed(() => toIntlLocale(locale.value))
 function num(n) { return n == null ? '—' : Math.round(Number(n)).toLocaleString('en-MY') }
 function toNum(n) { return n == null || Number.isNaN(Number(n)) ? null : Number(n) }
@@ -382,6 +404,7 @@ const monthMachineTypes = computed(() => {
   return machineTypes.map(type => ({
     type,
     carbon: breakdown?.[type] ?? null,
+    demo: demoPart(['month', 'carbon_by_machine_kg', type]),
     share: total ? (Number(breakdown?.[type]) || 0) * 100 / total : 0,
   }))
 })
@@ -417,6 +440,17 @@ const barLabel = computed(() => monthMaterials.value.map(m => `${m.label} ${item
 .seg-type-rvm { background: #16a34a; }
 .seg-type-compactor { background: #d97706; }
 .seg-type-composter { background: #0891b2; }
+.showcase-split { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--text-muted); }
+.co2-card .showcase-split { justify-content: flex-start; margin-top: -8px; }
+.row-demo-tag { margin-left: 6px; }
+.machine-demo-part { white-space: nowrap; }
+.live-note.showcase-note { color: #92400e; }
+.showcase-note svg { flex-shrink: 0; }
+[data-theme="dark"] .live-note.showcase-note { color: #fcd34d; }
+.showcase-foot { margin: 0; text-align: left; line-height: 1.45; color: var(--text-secondary); }
+.showcase-foot svg { flex-shrink: 0; color: #b45309; }
+.showcase-foot strong { color: #92400e; }
+[data-theme="dark"] .showcase-foot strong, [data-theme="dark"] .showcase-foot svg { color: #fcd34d; }
 .platform-machine-count { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: center; }
 /* 10px corners for cards and buttons, pills fully round (same as the Account page). */
 .landing { min-height: 100vh; min-height: 100dvh; background: var(--bg-primary); color: var(--text-primary); }

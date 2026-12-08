@@ -100,6 +100,8 @@
 
       <BinAlertsPanel v-if="['dashboard', 'machines', 'platform-overview'].includes(activeTab)" :alerts="capacityAlerts" :loading="capacityLoading" :busy="capacityBusy" :error="capacityError" @acknowledge="ackCapacity" @reset="resetCapacityBins" @retry="fetchCapacityAlerts" />
 
+      <div v-if="['dashboard', 'platform-overview'].includes(activeTab)" class="showcase-slot"><LandingShowcaseCard /></div>
+
       <PlatformOverview v-if="platformMode && activeTab === 'platform-overview'" class="tab-content" :scope="dataScope" :refresh="platformRefresh" />
       <CompactorMonitor v-if="platformMode && activeTab === 'compactor'" class="tab-content" :scope="dataScope" :refresh="platformRefresh" />
       <ComposterMonitor v-if="platformMode && activeTab === 'composter'" class="tab-content" :scope="dataScope" :refresh="platformRefresh" />
@@ -1318,6 +1320,7 @@ import StationPicker from '@/components/admin/stations/StationPicker.vue'
 import StationSheet from '@/components/admin/stations/StationSheet.vue'
 import StationCard from '@/components/admin/machines/StationCard.vue'
 import BinAlertsPanel from '@/components/admin/machines/BinAlertsPanel.vue'
+import LandingShowcaseCard from '@/components/admin/LandingShowcaseCard.vue'
 import { useBinAlerts } from '@/composables/useBinAlerts.js'
 import MachineListToolbar from '@/components/admin/machines/MachineListToolbar.vue'
 import MachineListStates from '@/components/admin/machines/MachineListStates.vue'
@@ -3489,6 +3492,7 @@ onUnmounted(() => {
 }
 
 .tab-content { padding: 20px 24px; }
+.showcase-slot { padding: 20px 24px 0; }
 
 /* ── Stats grid ── */
 .stats-grid {
