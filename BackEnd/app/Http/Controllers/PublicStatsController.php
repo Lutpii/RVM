@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\RvmMachine;
 use App\Models\Transaction;
 use App\Services\CarbonService;
+use App\Support\LandingShowcase;
 use App\Support\ReportingScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -22,40 +23,51 @@ class PublicStatsController extends Controller
 
     public function show(): JsonResponse
     {
-        $stats = Cache::remember('rvm:public_stats:real:v2', now()->addMinutes(5), function () {
-            $allTime = $this->countsByMaterial(null);
-            $month = $this->countsByMaterial(now()->startOfMonth());
+        $mode = LandingShowcase::mode();
+        $stats = Cache::remember("rvm:public_stats:$mode:v3", now()->addMinutes(5), function () use ($mode) {
+            $real = $this->figures('real');
+            if ($mode === 'real') return $real;
 
-            $monthByMaterial = [];
-            $monthItems = [];
-            foreach (self::MATERIALS as $m) {
-                $monthByMaterial[$m] = round(($month[$m] ?? 0) * CarbonService::forMaterial($m), 2);
-                $monthItems[$m] = (int) ($month[$m] ?? 0);
-            }
-
-            return [
-                'items_recycled'  => array_sum($allTime),
-                'carbon_saved_kg' => $this->carbon($allTime),
-                'machines'        => RvmMachine::rvmOnly()->where('is_demo', false)->count(),
-                'month' => [
-                    'year'            => (int) now()->year,
-                    'month'           => (int) now()->month,
-                    'items_recycled'  => array_sum($month),
-                    'carbon_saved_kg' => $this->carbon($month),
-                    'carbon_by_material_kg' => $monthByMaterial,
-                    // The legacy landing page bar shows items by material.
-                    'items_by_material'     => $monthItems,
-                ],
-            ];
+            // Showcase: totals are real + demo; the parts let the page tag the demo share.
+            $demo = $this->figures('demo');
+            return LandingShowcase::sum($real, $demo, 2) + ['showcase' => true, 'parts' => ['real' => $real, 'demo' => $demo]];
         });
 
         return response()->json(['success' => true, 'stats' => $stats]);
     }
 
-    /** @return array<string, int> accepted items per material */
-    private function countsByMaterial($since): array
+    private function figures(string $scope): array
     {
-        $q = ReportingScope::transactions(Transaction::query(), 'real')->where('is_valid', 1)->whereIn('material_selected', self::MATERIALS)
+        $allTime = $this->countsByMaterial($scope, null);
+        $month = $this->countsByMaterial($scope, now()->startOfMonth());
+
+        $monthByMaterial = [];
+        $monthItems = [];
+        foreach (self::MATERIALS as $m) {
+            $monthByMaterial[$m] = round(($month[$m] ?? 0) * CarbonService::forMaterial($m), 2);
+            $monthItems[$m] = (int) ($month[$m] ?? 0);
+        }
+
+        return [
+            'items_recycled'  => array_sum($allTime),
+            'carbon_saved_kg' => $this->carbon($allTime),
+            'machines'        => ReportingScope::machines(RvmMachine::rvmOnly(), $scope)->count(),
+            'month' => [
+                'year'            => (int) now()->year,
+                'month'           => (int) now()->month,
+                'items_recycled'  => array_sum($month),
+                'carbon_saved_kg' => $this->carbon($month),
+                'carbon_by_material_kg' => $monthByMaterial,
+                // The legacy landing page bar shows items by material.
+                'items_by_material'     => $monthItems,
+            ],
+        ];
+    }
+
+    /** @return array<string, int> accepted items per material */
+    private function countsByMaterial(string $scope, $since): array
+    {
+        $q = ReportingScope::transactions(Transaction::query(), $scope)->where('is_valid', 1)->whereIn('material_selected', self::MATERIALS)
             ->whereHas('machine', fn ($machine) => $machine->rvmOnly());
         if ($since) $q->where('created_at', '>=', $since);
 

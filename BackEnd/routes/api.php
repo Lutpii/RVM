@@ -149,6 +149,8 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
     Route::middleware('admin')->prefix('admin')->group(function () {
         Route::get('/bin-simulation', [\App\Http\Controllers\Admin\BinSimulationController::class, 'show']);
         Route::put('/bin-simulation', [\App\Http\Controllers\Admin\BinSimulationController::class, 'update']);
+        Route::get('/landing-showcase', [\App\Http\Controllers\Admin\LandingShowcaseController::class, 'show']);
+        Route::put('/landing-showcase', [\App\Http\Controllers\Admin\LandingShowcaseController::class, 'update']);
         Route::get('/locations', [LocationAdminController::class, 'index']);
         Route::post('/locations', [LocationAdminController::class, 'store']);
         Route::put('/locations/{id}', [LocationAdminController::class, 'update'])->whereNumber('id');

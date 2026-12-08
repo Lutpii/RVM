@@ -272,6 +272,7 @@ class DemoDataGenerator
     {
         Cache::forget('rvm:public_stats');
         Cache::forget('platform:public_stats');
+        \App\Support\LandingShowcase::forgetCaches();
         foreach (['all', 'real', 'demo'] as $scope) {
             Cache::forget("admin:dashboard:stats:{$scope}");
             Cache::forget("admin:dashboard:chart-data:{$scope}");

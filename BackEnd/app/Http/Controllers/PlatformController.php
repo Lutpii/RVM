@@ -119,33 +119,44 @@ class PlatformController extends Controller
 
     public function stats(): JsonResponse
     {
-        $stats = Cache::remember('platform:public_stats:real:v2', now()->addMinutes(5), function () {
-            $counts = RvmMachine::where('is_demo', false)->selectRaw('machine_type, COUNT(*) AS total')
-                ->groupBy('machine_type')->pluck('total', 'machine_type');
-            $machines = [];
-            foreach (RvmMachine::TYPES as $type) {
-                $machines[$type] = (int) ($counts[$type] ?? 0);
-            }
+        $mode = \App\Support\LandingShowcase::mode();
+        $stats = Cache::remember("rvm:platform_stats:$mode:v1", now()->addMinutes(5), function () use ($mode) {
+            $real = $this->figures('real');
+            if ($mode === 'real') return $real;
 
-            $month = $this->carbonByType(now()->startOfMonth());
-
-            return [
-                'carbon_saved_kg' => round(array_sum($this->carbonByType()), 3),
-                'machines' => $machines,
-                'month' => [
-                    'carbon_saved_kg' => round(array_sum($month), 3),
-                    'carbon_by_machine_kg' => $month,
-                ],
-            ];
+            // Showcase: totals are real + demo; the parts let the page tag the demo share.
+            $demo = $this->figures('demo');
+            return \App\Support\LandingShowcase::sum($real, $demo) + ['showcase' => true, 'parts' => ['real' => $real, 'demo' => $demo]];
         });
 
         return response()->json(['success' => true, 'stats' => $stats]);
     }
 
-    private function carbonByType(?Carbon $since = null): array
+    private function figures(string $scope): array
+    {
+        $counts = ReportingScope::machines(RvmMachine::query(), $scope)->selectRaw('machine_type, COUNT(*) AS total')
+            ->groupBy('machine_type')->pluck('total', 'machine_type');
+        $machines = [];
+        foreach (RvmMachine::TYPES as $type) {
+            $machines[$type] = (int) ($counts[$type] ?? 0);
+        }
+
+        $month = $this->carbonByType($scope, now()->startOfMonth());
+
+        return [
+            'carbon_saved_kg' => round(array_sum($this->carbonByType($scope)), 3),
+            'machines' => $machines,
+            'month' => [
+                'carbon_saved_kg' => round(array_sum($month), 3),
+                'carbon_by_machine_kg' => $month,
+            ],
+        ];
+    }
+
+    private function carbonByType(string $scope, ?Carbon $since = null): array
     {
         $rvm = CarbonService::forCounts(
-            ReportingScope::transactions(Transaction::query(), 'real')->where('is_valid', true)->whereIn('material_selected', ['aluminum', 'plastic', 'paper'])
+            ReportingScope::transactions(Transaction::query(), $scope)->where('is_valid', true)->whereIn('material_selected', ['aluminum', 'plastic', 'paper'])
                 ->whereHas('machine', fn ($machine) => $machine->rvmOnly())
                 ->when($since, fn ($query) => $query->where('created_at', '>=', $since))
                 ->selectRaw('material_selected, COUNT(*) AS total')->groupBy('material_selected')
@@ -154,8 +165,8 @@ class PlatformController extends Controller
 
         return [
             'rvm' => round($rvm, 3),
-            'compactor' => (float) ReportingScope::platformBatches(CompactorBatch::query(), 'real')->when($since, fn ($query) => $query->where('created_at', '>=', $since))->sum('carbon_kg'),
-            'composter' => (float) ReportingScope::platformDeposits(ComposterDeposit::query(), 'real')->when($since, fn ($query) => $query->where('created_at', '>=', $since))->sum('carbon_kg'),
+            'compactor' => round((float) ReportingScope::platformBatches(CompactorBatch::query(), $scope)->when($since, fn ($query) => $query->where('created_at', '>=', $since))->sum('carbon_kg'), 3),
+            'composter' => round((float) ReportingScope::platformDeposits(ComposterDeposit::query(), $scope)->when($since, fn ($query) => $query->where('created_at', '>=', $since))->sum('carbon_kg'), 3),
         ];
     }
 }
