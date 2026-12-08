@@ -14,6 +14,10 @@ class Kernel extends ConsoleKernel
     {
         $schedule->command('rvm:bin-alerts')->everyFifteenMinutes()->withoutOverlapping();
         $schedule->command('sessions:expire-stale')->everyFiveMinutes();
+        // Demo RVM activity for every day of the last 30 (fills days missed while the free
+        // server slept, tops today up gradually; idle runs are quick). No simulated admin audit entries.
+        $schedule->command('rvm:demo-data --days=30 --continuous --no-admin-logs')->everyFifteenMinutes()->withoutOverlapping(30)
+            ->when(fn () => \App\Support\DemoRoleFlag::enabled() && \App\Support\DemoRoleFlag::ticksEnabled() && !\App\Support\OpsPause::active());
         $schedule->command('platform:tick')->everyTenMinutes()->when(fn () => config('platform.enabled') && \App\Support\DemoRoleFlag::ticksEnabled());
     }
 

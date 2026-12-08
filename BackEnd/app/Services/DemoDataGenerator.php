@@ -40,6 +40,9 @@ class DemoDataGenerator
     // Classes of the deployed model (best_rs.pt) that no machine accepts.
     private const NON_TARGET = ['bricks', 'glass', 'metal', 'wooden'];
 
+    /** Demo machines a real kiosk screen uses; scheduled generation leaves them alone. */
+    private const KIOSK_DEMO_CODES = ['RVM-DEMO'];
+
     // [name, activity weight 1-5]
     private const USERS = [
         ['Nurul Aina', 5], ['Muhammad Haziq', 4], ['Tan Wei Jie', 3], ['Siti Nur Aisyah', 3],
@@ -54,6 +57,9 @@ class DemoDataGenerator
     private ?User $admin = null;
     private array $rates;
     private ?Carbon $windowStart = null;
+    /** Scheduled mode: days already filled by any earlier run count as filled, never refilled. */
+    private bool $continuous = false;
+    private bool $adminLogs = true;
 
     public function __construct(private RewardConfigService $rewards, private PlatformSimulation $platform)
     {
@@ -67,8 +73,15 @@ class DemoDataGenerator
     private string $runKey;
     private int $runId;
 
-    public function generate(int $days, CarbonInterface $now, ?int $seed = null, ?string $runKey = null): array
+    /**
+     * $options: admin_logs (bool, default true) writes the simulated admin audit entries;
+     * continuous (bool, default false) is the scheduled mode: a fixed run key, no fixed
+     * seed, and a day that already holds generated items from any run is left alone.
+     */
+    public function generate(int $days, CarbonInterface $now, ?int $seed = null, ?string $runKey = null, array $options = []): array
     {
+        $this->adminLogs = ($options['admin_logs'] ?? true) === true;
+        $this->continuous = ($options['continuous'] ?? false) === true;
         $runKey ??= 'cli-'.Carbon::instance($now)->utc()->format('Ymd');
         if (!preg_match('/^[A-Za-z0-9_-]{1,80}$/D', $runKey) || $days < 1 || $days > 365) {
             throw new \InvalidArgumentException('Invalid run key or days (1-365).');
@@ -87,7 +100,7 @@ class DemoDataGenerator
             if (DB::table('demo_source_keys')->where('run_id', $this->runId)->whereNull('entity_id')->lockForUpdate()->first()) {
                 return ['days_filled' => 0, 'transactions' => 0, 'admin_logs' => 0, 'today' => 'skipped', 'maintenance_records' => 0];
             }
-            $result = $this->generateWindow($days, $now, (int) $run->seed);
+            $result = $this->generateWindow($days, $now, $this->continuous ? null : (int) $run->seed);
             $this->invalidateCaches();
             return $result;
         }, 3);
@@ -111,9 +124,11 @@ class DemoDataGenerator
             $isToday = $i === 0;
             // Deterministic per-date quota, independent of what already exists.
             $quota = $this->quotaFor($day);
-            $existing = $this->demoItemCount($day);
+            $existing = $this->existingItems($day);
 
             if (!$isToday) {
+                // Scheduled mode: a day another run already generated stays exactly as it is.
+                if ($this->continuous && !$this->dayFilled($day) && $existing > 0) continue;
                 if ($this->dayFilled($day)) {
                     // Complete a day that was first generated as a partial "today".
                     $missing = $quota - $existing;
@@ -128,7 +143,7 @@ class DemoDataGenerator
                 }
                 $n = DB::transaction(function () use ($day, $quota) {
                     $count = $this->generateItems($day, $quota, $day->copy()->addSeconds(self::DAY_START), $day->copy()->addSeconds(self::DAY_END));
-                    return [$count, $this->generateAdminLogs($day, null)];
+                    return [$count, $this->adminLogs ? $this->generateAdminLogs($day, null) : 0];
                 });
                 $result['transactions'] += $n[0];
                 $result['admin_logs'] += $n[1];
@@ -154,7 +169,7 @@ class DemoDataGenerator
             $from = $this->lastDemoItemTime($day) ?? $open;
             $added = DB::transaction(function () use ($day, $missing, $from, $now, $hadSessions) {
                 $count = $this->generateItems($day, $missing, $from, $now);
-                return [$count, $hadSessions ? 0 : $this->generateAdminLogs($day, $now)];
+                return [$count, $hadSessions || !$this->adminLogs ? 0 : $this->generateAdminLogs($day, $now)];
             });
             $result['transactions'] += $added[0];
             $result['admin_logs'] += $added[1];
@@ -162,10 +177,12 @@ class DemoDataGenerator
             if (!$hadSessions) $result['days_filled']++;
         }
 
-        $result['maintenance_records'] = $this->generateMaintenanceRecords($windowStart, $now);
+        $result['maintenance_records'] = $this->continuous ? 0 : $this->generateMaintenanceRecords($windowStart, $now);
 
         if (config('platform.enabled')) {
-            $result += $this->platform->generate($windowStart, $now, $this->machines['dsme'], $this->runId);
+            // Scheduled mode fills the Compactor/Composter days the 10-minute tick missed
+            // (it only looks back one day), on the existing demo machines, like a tick.
+            $result += $this->platform->generate($windowStart, $now, $this->machines['dsme'], $this->continuous ? null : $this->runId);
         }
 
         return $result;
@@ -337,6 +354,13 @@ class DemoDataGenerator
         foreach (self::USERS as $i => [$name, $weight]) {
             $email = Str::slug($name, '.') . self::EMAIL_SUFFIX;
             $user = User::where('email', $email)->lockForUpdate()->first();
+            if ($user && !$user->isDemo()) {
+                // The first generator accounts stayed ordinary accounts after the demo-role
+                // release (unused vouchers blocked conversion). Leave them untouched and use a
+                // second, demo-role address for the same person.
+                $email = Str::slug($name, '.') . '.2' . self::EMAIL_SUFFIX;
+                $user = User::where('email', $email)->lockForUpdate()->first();
+            }
             if ($user && !$user->isDemo()) throw new \RuntimeException('Email collision with non-demo account: '.$email);
             $key = 'gen-user:'.$this->runKey.':'.$i;
             $previous = DB::table('demo_source_keys')->where('source_key', $key)->lockForUpdate()->first();
@@ -357,6 +381,18 @@ class DemoDataGenerator
             if (DemoRoleFlag::allows($user) && $user->account_status === 'active') $this->users[$email] = ['model' => $user, 'weight' => $weight];
         }
         if (!$this->users) return;
+        if ($this->continuous) {
+            // Scheduled mode never creates or claims machines: it uses the demo RVMs that
+            // exist, except the interactive demo kiosk, whose bins must stay usable.
+            $rvms = RvmMachine::rvmOnly()->where('is_demo', true)->where('status', 'active')
+                ->whereNotIn('machine_code', self::KIOSK_DEMO_CODES)->orderBy('id')->get()->all();
+            if (!$rvms) { $this->users = []; return; }
+            // The first takes plastic and aluminium (2-bin); all of them share the paper.
+            $this->machines = ['dsme' => $rvms[0], 'others' => $rvms];
+            $this->rewardItems = RewardItem::where('is_active', true)->where('points_cost', '>', 0)->orderBy('points_cost')->get()->all();
+            $this->admin = User::query()->effectiveRole('admin')->orderBy('id')->first();
+            return;
+        }
         $dsme = $this->ownedMachine('DEMO-RVM-DSME', 'RVM DSME', 'rvm');
         $others = [$this->ownedMachine('DEMO-RVM-001', 'RVM One', 'rvm'), $this->ownedMachine('DEMO-RVM-002', 'RVM Two', 'rvm')];
         $this->machines = ['dsme' => $dsme, 'others' => $others];
@@ -435,14 +471,27 @@ class DemoDataGenerator
         return [$day->copy()->startOfDay(), $day->copy()->endOfDay()];
     }
 
+    /** True when THIS run already generated items on the day. */
     private function dayFilled(Carbon $day): bool
     {
         return DB::table('demo_source_keys')->where('run_id', $this->runId)->where('source_key', 'like', 'gen:'.$this->runKey.':'.$day->format('Ymd').'%')->exists();
     }
 
+    /** Items THIS run generated on the day (also numbers the next item key). */
     private function demoItemCount(Carbon $day): int
     {
         return DB::table('demo_source_keys')->where('run_id', $this->runId)->where('source_key', 'like', 'gen:'.$this->runKey.':'.$day->format('Ymd').'%')->count();
+    }
+
+    /**
+     * Items already on the day for the fill decision. Scheduled mode counts every item of
+     * every generator account (@demo.rvm), including data from before source keys existed.
+     */
+    private function existingItems(Carbon $day): int
+    {
+        if (!$this->continuous) return $this->demoItemCount($day);
+        return Transaction::whereBetween('created_at', $this->dayBounds($day))
+            ->whereIn('user_id', User::where('email', 'like', '%'.self::EMAIL_SUFFIX)->select('id'))->count();
     }
 
     private function lastDemoItemTime(Carbon $day): ?Carbon

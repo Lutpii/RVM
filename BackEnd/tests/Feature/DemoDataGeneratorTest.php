@@ -499,7 +499,10 @@ class DemoDataGeneratorTest extends TestCase
 
     public function test_email_collision_with_real_account_stops_run(): void
     {
-        $this->realUser->update(['email' => 'nurul.aina@demo.rvm']);
+        // Both the generator address and its demo twin are taken by ordinary accounts.
+        User::create(['name' => 'Old generator', 'email' => 'nurul.aina@demo.rvm', 'phone' => '0122222222',
+            'password_hash' => bcrypt('password'), 'role' => 'user', 'is_verified' => 1]);
+        $this->realUser->update(['email' => 'nurul.aina.2@demo.rvm']);
         $before = $this->fingerprints();
         try {
             app(DemoDataGenerator::class)->generate(2, $this->now, 42, 'collision');
@@ -509,6 +512,90 @@ class DemoDataGeneratorTest extends TestCase
         }
         $this->assertSame($before, $this->fingerprints());
         $this->assertDatabaseCount('transactions', 0);
+    }
+
+    public function test_retired_generator_account_stays_untouched_and_a_demo_twin_is_used(): void
+    {
+        // Live state after the demo-role release: the first generator accounts are ordinary accounts.
+        $this->realUser->update(['email' => 'nurul.aina@demo.rvm', 'name' => 'Nurul Aina']);
+        $before = $this->fingerprints();
+        app(DemoDataGenerator::class)->generate(2, $this->now, 42, 'twin', ['admin_logs' => false]);
+
+        $this->assertSame($before, $this->fingerprints());
+        $this->assertSame(0, Transaction::where('user_id', $this->realUser->id)->count());
+        $twin = User::where('email', 'nurul.aina.2@demo.rvm')->firstOrFail();
+        $this->assertTrue($twin->isDemo());
+        $this->assertSame('Nurul Aina', $twin->name);
+        $this->assertSame(9, User::where('email', 'like', '%@demo.rvm')->effectiveRole('demo')->count());
+        $this->assertGreaterThan(0, Transaction::where('is_demo', true)->count());
+    }
+
+    public function test_scheduled_mode_keeps_older_runs_fills_gaps_and_writes_no_admin_logs(): void
+    {
+        $gen = app(DemoDataGenerator::class);
+        // An older manual run filled 6-8 Nov (with its own admin logs).
+        $gen->generate(3, Carbon::parse('2026-11-08 21:00', self::TZ), 42, 'cli-20261108');
+        // Data generated before the demo-role release has no source keys at all.
+        DB::table('demo_source_keys')->where('entity_type', 'transactions')->delete();
+        $older = $this->dailyCounts();
+        $this->assertSame(['2026-11-06', '2026-11-07', '2026-11-08'], array_keys($older));
+        $logs = AdminLog::count();
+        $audits = DB::table('operational_audit_logs')->where('principal', 'like', 'admin:%')->count();
+
+        $options = ['continuous' => true, 'admin_logs' => false];
+        $gen->generate(7, Carbon::parse('2026-11-11 12:00', self::TZ), null, 'scheduled', $options);
+        $counts = $this->dailyCounts();
+        foreach ($older as $date => $n) $this->assertSame($n, $counts[$date], "older day $date changed");
+        foreach (['2026-11-05', '2026-11-09', '2026-11-10'] as $date) $this->assertGreaterThanOrEqual(6, $counts[$date] ?? 0, "gap $date not filled");
+        $this->assertGreaterThanOrEqual(1, $counts['2026-11-11'] ?? 0);
+        $this->assertSame($logs, AdminLog::count());
+        $this->assertSame($audits, DB::table('operational_audit_logs')->where('principal', 'like', 'admin:%')->count());
+
+        // Same moment again: nothing new. Later the same day: only today grows.
+        $gen->generate(7, Carbon::parse('2026-11-11 12:00', self::TZ), null, 'scheduled', $options);
+        $this->assertSame($counts, $this->dailyCounts());
+        $gen->generate(7, Carbon::parse('2026-11-11 18:00', self::TZ), null, 'scheduled', $options);
+        $later = $this->dailyCounts();
+        $this->assertGreaterThan($counts['2026-11-11'], $later['2026-11-11']);
+        unset($later['2026-11-11'], $counts['2026-11-11']);
+        $this->assertSame($counts, $later);
+
+        // Next day: yesterday is completed, older days stay, the new day starts.
+        $gen->generate(7, Carbon::parse('2026-11-12 12:00', self::TZ), null, 'scheduled', $options);
+        $next = $this->dailyCounts();
+        foreach ($older as $date => $n) $this->assertSame($n, $next[$date]);
+        $this->assertGreaterThanOrEqual(6, $next['2026-11-11']);
+        $this->assertGreaterThanOrEqual(1, $next['2026-11-12'] ?? 0);
+        $this->assertSame($logs, AdminLog::count());
+        $this->assertSame(1, DB::table('demo_generation_runs')->where('run_key', 'scheduled')->count());
+    }
+
+    public function test_scheduled_command_and_schedule_entry(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-10 15:00', self::TZ));
+        // Live has no generator-owned machines: scheduled mode uses the existing demo RVMs,
+        // never the interactive demo kiosk, and creates no machines.
+        $kiosk = RvmMachine::create(['machine_code' => 'RVM-DEMO', 'name' => 'Booth', 'machine_type' => 'rvm', 'status' => 'active', 'is_demo' => true]);
+        $hub = RvmMachine::create(['machine_code' => 'RVM-PEKAN', 'name' => 'Hub', 'machine_type' => 'rvm', 'status' => 'active', 'is_demo' => true]);
+        $machines = RvmMachine::count();
+        $this->artisan('rvm:demo-data', ['--days' => 2, '--continuous' => true, '--no-admin-logs' => true])->assertSuccessful();
+        $this->assertSame(1, DB::table('demo_generation_runs')->where('run_key', 'scheduled')->count());
+        $this->assertSame(0, AdminLog::where('details->demo', true)->count());
+        $this->assertGreaterThan(0, Transaction::where('is_demo', true)->where('machine_id', $hub->id)->count());
+        $this->assertSame(0, Transaction::where('machine_id', $kiosk->id)->count());
+        $this->assertEquals([0, 0, 0], [$kiosk->fresh()->plastic_level, $kiosk->fresh()->aluminum_level, $kiosk->fresh()->paper_level]);
+        $this->assertSame($machines, RvmMachine::count());
+        $this->assertSame(0, MaintenanceRecord::count());
+
+        $event = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())
+            ->first(fn ($e) => str_contains($e->command, 'rvm:demo-data'));
+        $this->assertNotNull($event);
+        $this->assertStringContainsString('--days=30 --continuous --no-admin-logs', $event->command);
+        $this->assertSame('*/15 * * * *', $event->expression);
+        \App\Support\DemoRoleFlag::set(['enabled' => true, 'ticks_enabled' => false], null, 'test');
+        $this->assertFalse($event->filtersPass($this->app));
+        \App\Support\DemoRoleFlag::set(['enabled' => true, 'ticks_enabled' => true], null, 'test');
+        $this->assertTrue($event->filtersPass($this->app));
     }
 
     public function test_purge_then_rerun_never_recredits_tombstoned_sources(): void

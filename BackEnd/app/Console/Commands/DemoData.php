@@ -8,7 +8,9 @@ use Illuminate\Support\Facades\Cache;
 
 class DemoData extends Command
 {
-    protected $signature = 'rvm:demo-data {--days=30} {--seed=} {--purge} {--run-key=}';
+    protected $signature = 'rvm:demo-data {--days=30} {--seed=} {--purge} {--run-key=}
+        {--no-admin-logs : Do not write simulated admin audit entries}
+        {--continuous : Scheduled mode: fixed run key, keep days earlier runs already filled}';
     protected $description = 'Generate (or --purge) realistic demo data for presentations';
 
     public function handle(DemoDataGenerator $generator): int
@@ -20,8 +22,11 @@ class DemoData extends Command
                 $summary = $generator->purge();
             } else {
                 $seed = $this->option('seed');
-                $summary = $generator->generate((int) $this->option('days'), now(), $seed === null ? null : (int) $seed, $this->option('run-key'));
-                if ($summary['admin_logs'] === 0) {
+                $continuous = (bool) $this->option('continuous');
+                $summary = $generator->generate((int) $this->option('days'), now(), $seed === null ? null : (int) $seed,
+                    $this->option('run-key') ?? ($continuous ? 'scheduled' : null),
+                    ['admin_logs' => !$this->option('no-admin-logs'), 'continuous' => $continuous]);
+                if ($summary['admin_logs'] === 0 && !$this->option('no-admin-logs')) {
                     $this->warn('No admin logs written (no admin user exists, or the days were already filled).');
                 }
             }
