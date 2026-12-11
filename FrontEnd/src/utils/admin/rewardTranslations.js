@@ -10,3 +10,11 @@ export function rewardTranslationFields(source) {
     REWARD_TRANSLATION_FIELDS.map((key) => [key, String(source?.[key] ?? '').trim()]),
   )
 }
+
+// Absence preserves legacy text; an explicitly emptied FormData FK clears it.
+export function rewardCategoryFormFields(source) {
+  if (source?.reward_category_id != null && source.reward_category_id !== '') {
+    return { reward_category_id: String(source.reward_category_id) }
+  }
+  return source?._categoryChanged ? { reward_category_id: '' } : {}
+}

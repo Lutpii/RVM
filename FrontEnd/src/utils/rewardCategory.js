@@ -1,4 +1,4 @@
-// Reward categories are free text typed by the admin in the Reward Catalog
+// Shared category labels take priority; retain compatibility with legacy free text
 // (live ones are in Malay: E-Dompet, Baucar Makanan, ...). Known ones are
 // shown in the chosen language; anything else is shown as typed.
 const KNOWN = {
@@ -24,7 +24,16 @@ export function rewardCategoryLabel(raw, t) {
 // language wins (category_en / category_id), then the built-in label for a
 // known category, then the category exactly as typed.
 export function rewardItemCategoryLabel(item, locale, t) {
+  const shared = item?.reward_category
+  const sharedTranslation = shared?.[`name_${locale}`]
+  if (typeof sharedTranslation === 'string' && sharedTranslation.trim()) return sharedTranslation
   const translated = item?.[`category_${locale}`]
   if (typeof translated === 'string' && translated.trim()) return translated
-  return rewardCategoryLabel(item?.category, t)
+  return rewardCategoryLabel(shared?.name || item?.category, t)
+}
+
+export function rewardItemCategoryIdentity(item) {
+  const id = item?.reward_category_id ?? item?.reward_category?.id
+  if (id != null) return `id:${id}`
+  return item?.category ? `legacy:${item.category}` : null
 }

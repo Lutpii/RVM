@@ -39,16 +39,21 @@ function wrapLines(ctx, text, maxWidth) {
   return lines
 }
 
-// One PNG with everything a shop needs (QR, code, reward, date), so the user
-// can keep it in their gallery and show it offline.
-export async function voucherImageDataUrl({ code, rewardName, dateText, qrDataUrl, title, footer, simulated = false, demoBand = '' }) {
+// One PNG with everything a shop needs (QR, code, reward, status, deadline,
+// date), so the user can keep it in their gallery and show it offline. It is a
+// snapshot: the server still decides whether the voucher can be used.
+// statusText may be a function: it is read at the final draw, after the QR
+// image has loaded, so a deadline passed meanwhile shows as Expired.
+export async function voucherImageDataUrl({ code, rewardName, dateText, validityText = '', statusText = '', qrDataUrl, title, footer, simulated = false, demoBand = '' }) {
   const width = 600
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
   ctx.font = 'bold 30px system-ui, sans-serif'
   const nameLines = wrapLines(ctx, rewardName, width - 80)
   const bandLines = simulated ? wrapLines(ctx, demoBand, width - 80) : []
-  const height = 300 + nameLines.length * 38 + 420 + bandLines.length * 38
+  ctx.font = '20px system-ui, sans-serif'
+  const validityLines = validityText ? wrapLines(ctx, validityText, width - 80) : []
+  const height = 300 + nameLines.length * 38 + 420 + bandLines.length * 38 + 36 + validityLines.length * 28
   canvas.width = width
   canvas.height = height
 
@@ -83,7 +88,11 @@ export async function voucherImageDataUrl({ code, rewardName, dateText, qrDataUr
   ctx.font = 'bold 34px ui-monospace, Menlo, monospace'
   ctx.fillText(code, width / 2, y)
   y += 40
+  ctx.font = 'bold 24px system-ui, sans-serif'
+  ctx.fillText(typeof statusText === 'function' ? statusText() : statusText, width / 2, y)
+  y += 36
   ctx.font = '20px system-ui, sans-serif'
+  for (const line of validityLines) { ctx.fillText(line, width / 2, y); y += 28 }
   ctx.fillStyle = '#6b7280'
   ctx.fillText(dateText, width / 2, y)
   y += 32

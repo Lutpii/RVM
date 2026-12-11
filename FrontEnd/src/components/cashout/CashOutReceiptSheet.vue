@@ -19,7 +19,7 @@ const provider = computed(() => EWALLET_SHORT[props.item.destination?.provider] 
 const reason = computed(() => te(`cashOut.reasons.${props.item.reject_reason}`) ? t(`cashOut.reasons.${props.item.reject_reason}`) : props.item.reject_reason)
 function when(value) {
   if (!value || Number.isNaN(new Date(value).getTime())) return ''
-  return new Intl.DateTimeFormat({en:'en-MY',my:'ms-MY',id:'id-ID'}[locale.value] || 'en-MY', {dateStyle:'medium',timeStyle:'short'}).format(new Date(value))
+  return new Intl.DateTimeFormat({en:'en-MY',my:'ms-MY',id:'id-ID'}[locale.value] || 'en-MY', {timeZone:'Asia/Kuala_Lumpur',dateStyle:'medium',timeStyle:'short'}).format(new Date(value))
 }
 async function copyReference() {
   try {

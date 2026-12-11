@@ -20,7 +20,7 @@ it('voucher list switches scope and nav badge fetch is always real',async()=>{
  state.dataScope='demo';await state.fetchTabData('rewards');expect(api.get.mock.calls.filter(([p])=>p==='/admin/redemptions').at(-1)[1].params.data).toBe('demo')
  await state.fetchCashOutPending();expect(api.get.mock.calls.find(([path])=>path==='/admin/cash-outs')[1].params.scope).toBe('real')
  await state.exportTable('users');expect(exports.downloadExcel).toHaveBeenLastCalledWith(api,'/admin/users/export',expect.objectContaining({data:'demo'}),'rvm_users')
- await state.exportTable('redemptions');expect(exports.downloadExcel).toHaveBeenLastCalledWith(api,'/admin/redemptions/export',{data:'demo'},'rvm_redemptions')
+ await state.exportTable('redemptions');expect(exports.downloadExcel).toHaveBeenLastCalledWith(api,'/admin/redemptions/export',{data:'demo',status:'all'},'rvm_redemptions')
  api.get.mockResolvedValueOnce({data:{demo_role:{enabled:false,account_count:9}}});await state.openCreateAccount();expect(state.creatingAccount).toBe(true);expect(state.demoAccountMeta.enabled).toBe(false)
  api.get.mockResolvedValueOnce({data:{user:{id:2,role:'user',account_role:'demo',demo_total_points:90,total_points:800,saved_recipients_count:4}}}).mockResolvedValueOnce({data:{demo_role:{enabled:true,account_count:9}}})
  await state.openRoleChange({id:2});expect(state.changingRole.saved_recipients_count).toBe(4)

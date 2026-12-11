@@ -4,6 +4,7 @@ import { useAuthStore } from '@/store/auth'
 import { setKioskToken } from '@/services/api'
 import { leaveKioskFlow } from '@/utils/authIdentity'
 import { isDemoMachine } from '@/utils/demoMachine'
+import { redirectLegacyRewardHistory } from '@/utils/accountViews'
 
 // The per-code kiosk lookup confirms an active demo machine (fails closed).
 // Role-filtered phone discovery intentionally cannot bootstrap these routes.
@@ -27,6 +28,9 @@ const UserSettingsView   = () => import('@/views/UserSettingsView.vue')
 const ActivityView       = () => import('@/views/ActivityView.vue')
 const SessionConnectedView = () => import('@/views/SessionConnectedView.vue')
 const RewardsView        = () => import('@/views/RewardsView.vue')
+const RewardsChoiceView  = () => import('@/views/RewardsChoiceView.vue')
+const VoucherHistoryView = () => import('@/views/VoucherHistoryView.vue')
+const CashOutHistoryView = () => import('@/views/CashOutHistoryView.vue')
 const NotFoundView       = () => import('@/views/NotFoundView.vue')
 const KioskLandingView      = () => import('@/views/KioskLandingView.vue')
 const DemoKioskSessionView  = () => import('@/views/DemoKioskSessionView.vue')
@@ -172,13 +176,28 @@ const routes = [
   {
     path: '/rewards',
     name: 'rewards',
-    component: RewardsView,
+    component: RewardsChoiceView,
+    beforeEnter: redirectLegacyRewardHistory,
     meta: { title: 'Rewards - Ultra RVM', requiresAuth: true, showAppNav: true },
+  },
+  {
+    path: '/rewards/vouchers', name: 'reward-vouchers', component: RewardsView,
+    beforeEnter: redirectLegacyRewardHistory,
+    meta: { title: 'Vouchers - Ultra RVM', requiresAuth: true, showAppNav: true },
+  },
+  {
+    path: '/rewards/vouchers/history', name: 'voucher-history', component: VoucherHistoryView,
+    meta: { title: 'My vouchers - Ultra RVM', requiresAuth: true, showAppNav: true },
+  },
+  {
+    path: '/cash-out/history', name: 'cash-out-history', component: CashOutHistoryView,
+    meta: { title: 'Cash-out history - Ultra RVM', requiresAuth: true, showAppNav: true },
   },
   {
     path: '/cash-out',
     name: 'cash-out',
     component: CashOutView,
+    beforeEnter: redirectLegacyRewardHistory,
     meta: { title: 'Cash out - Ultra RVM', requiresAuth: true, showAppNav: true },
   },
   {
@@ -218,16 +237,14 @@ const router = createRouter({
   history: createWebHashHistory(),
   routes,
   scrollBehavior: to => {
-    if (to.path === '/cash-out' && to.hash === '#cash-out-history') {
-      if (typeof document !== 'undefined') document.getElementById('cash-out-history-title')?.focus({ preventScroll: true })
-      return { el: '#cash-out-history' }
-    }
     return { top: 0 }
   },
 })
 
 // Navigation guards
 router.beforeEach(async (to, from, next) => {
+  const legacyHistory = redirectLegacyRewardHistory(to)
+  if (legacyHistory) return next(legacyHistory)
   document.title = to.meta.title || 'Ultra RVM'
 
   const authStore = useAuthStore()

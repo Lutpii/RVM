@@ -29,8 +29,10 @@
               <dt>{{ $t('voucher.usedAt') }}</dt><dd>{{ formatDate(voucher.used_at) }}</dd>
             </template>
           </dl>
+          <p class="validity">{{ voucherValidityText(voucher, t, locale) }}</p>
+          <p v-if="normalizedStatus.state === 'expired'" class="hint" role="status">{{ $t('voucherExpiry.expiredNote') }}</p>
 
-          <template v-if="voucher.status === 'valid'">
+          <template v-if="voucher.status === 'valid' && normalizedStatus.state === 'valid'">
             <button v-if="auth.isAdmin" class="use-btn" :disabled="marking" @click="markUsed">
               {{ marking ? $t('voucher.marking') : $t('voucher.markUsed') }}
             </button>
@@ -44,7 +46,8 @@
 </template>
 
 <script setup>
-import { voucherStatus } from '@/utils/voucherStatus'
+import { voucherStatus, voucherValidityText } from '@/utils/voucherStatus'
+import { useVoucherValidity } from '@/composables/useVoucherValidity'
 import {isSimulated} from '@/utils/simulated'
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
@@ -58,7 +61,9 @@ const route = useRoute()
 const auth = useAuthStore()
 const { t, locale } = useI18n()
 const voucher = ref(null)
-const normalizedStatus = computed(() => voucherStatus(voucher.value))
+// Turns Expired at the deadline while open; refetches when the page is shown again.
+const { nowMs } = useVoucherValidity(() => (voucher.value ? [voucher.value] : []), isCurrent => load({ silent: true, isCurrent }))
+const normalizedStatus = computed(() => voucherStatus(voucher.value, 'voucher', nowMs.value))
 const loading = ref(true)
 const error = ref('')
 const marking = ref(false)
@@ -69,16 +74,18 @@ function formatDate(value) {
   return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
-async function load() {
-  loading.value = true
-  error.value = ''
+// A silent refresh keeps the shown voucher on failure; a reply for another
+// code or replaced by a newer request is dropped.
+async function load({ silent = false, isCurrent = () => true } = {}) {
+  const code = route.params.code
+  if (!silent) { loading.value = true; error.value = '' }
   try {
-    const res = await api.get(`/vouchers/${encodeURIComponent(route.params.code)}`)
-    voucher.value = res.data.voucher
+    const res = await api.get(`/vouchers/${encodeURIComponent(code)}`)
+    if (isCurrent() && code === route.params.code) voucher.value = res.data.voucher
   } catch (err) {
-    error.value = err.response?.status === 404 ? t('voucher.notFound') : t('voucher.loadError')
+    if (!silent && isCurrent()) error.value = err.response?.status === 404 ? t('voucher.notFound') : t('voucher.loadError')
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
 
@@ -100,7 +107,7 @@ async function markUsed() {
   }
 }
 
-onMounted(load)
+onMounted(() => load())
 </script>
 
 <style scoped>
@@ -137,5 +144,7 @@ onMounted(load)
 .error-msg { color: var(--accent-red); font-weight: 600; font-size: 13px; text-align: center; margin: 0; }
 .spinner-sm { width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent-blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.status-badge.expired { color: var(--text-secondary); background: var(--bg-hover); border: 1px solid var(--border); }
+.validity { font-size: 14px; color: var(--text-primary); text-align: center; margin: 0; }
 .status-badge.unavailable { color:var(--text-primary); background:var(--bg-hover); border:1px solid var(--border); }
 </style>

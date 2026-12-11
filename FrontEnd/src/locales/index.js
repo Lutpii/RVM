@@ -3,6 +3,10 @@ import { binSimulation } from './binSimulation.js'
 import { landingShowcase } from './landingShowcase.js'
 import { adminStations } from './adminStations.js'
 import { gpsMessages } from './gps.js'
+import { voucherExpiry } from './voucherExpiry.js'
+import { rewardHistory } from './rewardHistory.js'
+import { activityFeed } from './activityFeed.js'
+import { rewardCategories } from './rewardCategories.js'
 // src/locales/index.js
 import id from './id.js'
 import { demoRole } from './demoRole.js'
@@ -1433,11 +1437,21 @@ for (const lang of ['en', 'my', 'id']) {
   messages[lang].binSimulation = binSimulation[lang]
   messages[lang].landingShowcase = landingShowcase[lang]
   messages[lang].gps = gpsMessages[lang]
+  messages[lang].voucherExpiry = voucherExpiry[lang]
+  messages[lang].rewardHistory = rewardHistory[lang]
+  messages[lang].activityFeed = activityFeed[lang]
+  messages[lang].rewardCategories = rewardCategories[lang]
+  messages[lang].rewards.validityForfeiture = voucherExpiry[lang].validityForfeiture
   messages[lang].adminAccounts = adminAccounts[lang]
   messages[lang].session.insertBtn = demoRole[lang].insert
   messages[lang].receipt = kioskReceipt[lang]
   messages[lang].adminUi = { ...adminUi[lang], cashOut: adminCashOut[lang],
     audit_bin_simulation_updated: binSimulation[lang].auditLabel, auditMsg_binSimulation: binSimulation[lang].auditMessage }
+  for (const verb of ['created', 'updated', 'deleted', 'reassigned']) {
+    messages[lang].adminUi[`audit_reward_category_${verb}`] = rewardCategories[lang][`${verb}Audit`]
+    messages[lang].adminUi[`auditMsg_rewardCategory${verb[0].toUpperCase()}${verb.slice(1)}`] = rewardCategories[lang][`${verb}Message`]
+  }
+  messages[lang].adminUi.audit_reward_categories_backfilled = rewardCategories[lang].backfilledAudit
   Object.assign(messages[lang].adminUi, { audit_landing_showcase_updated: landingShowcase[lang].auditLabel,
     auditMsg_landingShowcaseOn: landingShowcase[lang].auditOn, auditMsg_landingShowcaseOff: landingShowcase[lang].auditOff })
   Object.assign(messages[lang].adminUi, { audit_bin_alert_acknowledged: binAlerts[lang].auditAck, audit_bin_pickup: binAlerts[lang].auditPickup, auditMsg_binAlertAck: binAlerts[lang].auditAckMessage, auditMsg_binPickup: binAlerts[lang].auditPickupMessage })

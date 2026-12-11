@@ -73,10 +73,10 @@
 
       <div class="acct-menu-layout">
         <div class="acct-menu-column">
-          <nav class="menu-group" :aria-label="$t('settings.sectionRewards')">
-            <h2 class="menu-title">{{ $t('settings.sectionRewards') }}</h2>
+          <nav class="menu-group" :aria-label="$t('rewardHistory.myRewards')">
+            <h2 class="menu-title">{{ $t('rewardHistory.myRewards') }}</h2>
             <div class="menu-card">
-              <RouterLink to="/rewards" class="menu-row">
+              <RouterLink to="/rewards/vouchers/history" class="menu-row">
                 <PhTicket class="menu-icon icon-purple" :size="22" aria-hidden="true" />
                 <span class="menu-label">{{ $t('settings.myVouchers') }}</span>
                 <span v-if="summary.active_vouchers > 0" class="menu-badge">{{ $t('settings.activeVouchers', { n: summary.active_vouchers }) }}</span>
@@ -91,7 +91,7 @@
               <button v-if="!isKioskMode()" type="button" class="menu-row" @click="openView('recipients')"><PhWallet class="menu-icon icon-green" :size="22" aria-hidden="true" /><span class="menu-label">{{ $t('settings.cashOutRecipients') }}</span><PhCaretRight class="menu-chevron" :size="18" aria-hidden="true" /></button>
               <RouterLink :to="CASH_OUT_HISTORY_LINK" class="menu-row">
                 <PhReceipt class="menu-icon icon-orange" :size="22" aria-hidden="true" />
-                <span class="menu-label">{{ $t('settings.redemptionHistory') }}</span>
+                <span class="menu-label">{{ $t('cashOut.history.title') }}</span>
                 <span v-if="hasUnseenCashOut" class="cash-out-dot" :aria-label="$t('cashOut.notice.unseen')"></span>
                 <PhCaretRight class="menu-chevron" :size="18" aria-hidden="true" />
               </RouterLink>

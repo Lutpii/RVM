@@ -3,11 +3,7 @@
   <div class="rewards-page">
     <p v-if="rewardsSimulated" class="demo-note">{{ $t('demoRole.rewardsNote') }}</p>
     <h1 class="page-title">{{ $t('rewards.title') }}</h1>
-    <RouterLink v-if="!isKioskMode()" to="/cash-out" class="cash-out-card">
-      <PhWallet :size="26" aria-hidden="true" />
-      <span><strong>{{ $t('rewards.cashOutTitle') }}</strong><small v-if="cashValue !== null">{{ cashSimulated ? `${$t('demoRole.simulatedRm')} ${cashValue}` : $t('rewards.cashOutValue', { rm: cashValue }) }}</small></span>
-      <PhCaretRight :size="20" aria-hidden="true" />
-    </RouterLink>
+    <RouterLink to="/rewards/vouchers/history" class="cash-out-card"><PhTicket :size="24" aria-hidden="true" /><strong>{{ $t('settings.myVouchers') }}</strong><PhCaretRight :size="20" aria-hidden="true" /></RouterLink>
 
     <p v-if="!loading && loadError" class="load-error-notice">{{ $t('rewards.loadError') }}</p>
 
@@ -63,6 +59,7 @@
             <span v-else-if="detailItem.stock !== null" class="reward-stock">{{ $t('rewards.stockLeft', { count: detailItem.stock }) }}</span>
             <span v-else class="reward-stock">{{ $t('rewards.unlimitedStock') }}</span>
           </div>
+          <p class="validity-note"><PhClock :size="18" aria-hidden="true" /><span>{{ $t('rewards.validityForfeiture') }}</span></p>
           <p v-if="redeemError" class="redeem-error">{{ redeemError }}</p>
           <div class="confirm-actions">
             <button ref="cancelDetail" class="cancel-btn" :disabled="redeemingId === detailItem.id" @click="detailItem = null">{{ $t('rewards.confirmCancel') }}</button>
@@ -78,42 +75,21 @@
       </div>
     </div>
 
-    <section v-if="vouchers.length" class="my-vouchers">
-      <h2 class="section-title">{{ $t('rewards.myVouchers') }}</h2>
-      <button
-        v-for="v in vouchers" :key="v.id"
-        class="voucher-row" @click="activeVoucher = v; voucherFresh = false"
-      >
-        <PhTicket weight="regular" class="voucher-icon" aria-hidden="true" />
-        <span class="voucher-info">
-          <strong>{{ rewardText(v, 'reward_name', locale) }}</strong>
-          <span class="voucher-sub">{{ v.voucher_code }}</span>
-          <span v-if="isSimulated(v)" class="voucher-sub">{{ $t('demoRole.voucherBand') }}</span>
-        </span>
-        <span :class="['voucher-status', voucherStatus(v).state]">
-          <component :is="voucherStatus(v).state === 'valid' ? PhCheckCircle : PhXCircle" :size="16" aria-hidden="true" />
-          {{ $t(voucherStatus(v, isSimulated(v) ? 'voucher' : 'rewards').labelKey) }}
-        </span>
-      </button>
-    </section>
-
     <VoucherModal v-if="activeVoucher" :voucher="activeVoucher" :fresh="voucherFresh" @close="activeVoucher = null" />
   </div>
 </template>
 
 <script setup>
-import { voucherStatus } from '@/utils/voucherStatus'
 import {isSimulated,cashOutCurrency} from '@/utils/simulated'
 import { ref, computed, onMounted, inject } from 'vue'
 import { useModalFocus } from '@/composables/useModalFocus'
-import { PhGift, PhTicket, PhWallet, PhCaretRight, PhCheckCircle, PhXCircle } from '@phosphor-icons/vue'
+import { PhGift, PhTicket, PhCaretRight, PhClock } from '@phosphor-icons/vue'
 import { useI18n } from 'vue-i18n'
-import api, { isKioskMode } from '@/services/api'
+import api from '@/services/api'
 import { RouterLink } from 'vue-router'
-import { rm } from '@/components/cashout/providers'
 import { useAuthStore } from '@/store/auth'
 import VoucherModal from '@/components/VoucherModal.vue'
-import { rewardItemCategoryLabel } from '@/utils/rewardCategory'
+import { rewardItemCategoryIdentity, rewardItemCategoryLabel } from '@/utils/rewardCategory'
 import { rewardText } from '@/utils/rewardText'
 
 const { t, locale } = useI18n()
@@ -126,7 +102,6 @@ const activeCategory = ref('__all__')
 const detailItem = ref(null)
 const redeemingId = ref(null)
 const redeemError = ref('')
-const vouchers = ref([])
 const activeVoucher = ref(null)
 const voucherFresh = ref(false)
 
@@ -135,36 +110,21 @@ const cancelDetail = ref(null)
 const onDetailKey = useModalFocus(detailRoot, () => !!detailItem.value, () => cancelDetail.value)
 const rewardsSimulated = ref(false)
 const cashSimulated = ref(false)
-const cashSettings = ref(null)
-const cashValue = computed(() => {
-  const settings = cashSettings.value
-  if (!settings) return null
-  return rm(Math.floor(Number(auth.displayBalance) / settings.points_per_unit) * Math.round(settings.rm_per_unit * 100))
-})
-async function loadCashSettings() {
-  if (isKioskMode()) return
-  try {
-    const { data } = await api.get('/user/cash-out/config')
-    cashSettings.value = data.settings
-    cashSimulated.value = data.simulated === true
-  } catch { /* The entry remains usable when the balance preview is unavailable. */ }
-}
-
 const categories = computed(() => {
-  const set = new Set(items.value.map(i => i.category).filter(Boolean))
+  const set = new Set(items.value.map(rewardItemCategoryIdentity).filter(Boolean))
   return set.size ? ['__all__', ...set] : []
 })
 
 // A chip is labelled from the first card in that category, so it uses the
 // same translation the cards show.
 function categoryLabel(category) {
-  const item = items.value.find(i => i.category === category)
-  return rewardItemCategoryLabel(item ?? { category }, locale.value, t)
+  const item = items.value.find(i => rewardItemCategoryIdentity(i) === category)
+  return rewardItemCategoryLabel(item, locale.value, t)
 }
 
 const filteredItems = computed(() => {
   if (activeCategory.value === '__all__') return items.value
-  return items.value.filter(i => i.category === activeCategory.value)
+  return items.value.filter(i => rewardItemCategoryIdentity(i) === activeCategory.value)
 })
 
 async function fetchItems() {
@@ -182,16 +142,6 @@ async function fetchItems() {
   }
 }
 
-// Cash redemptions share the table but have no voucher_code — nothing to show.
-async function fetchVouchers() {
-  try {
-    const res = await api.get('/user/reward-redemptions')
-    vouchers.value = (res.data.redemptions?.data || []).filter(r => r.voucher_code)
-  } catch {
-    vouchers.value = []
-  }
-}
-
 async function redeem(item) {
   redeemingId.value = item.id
   redeemError.value = ''
@@ -205,7 +155,7 @@ async function redeem(item) {
       voucherFresh.value = true
       activeVoucher.value = res.data.redemption
     }
-    await Promise.all([fetchItems(), fetchVouchers(), loadCashSettings()])
+    await fetchItems()
   } catch (err) {
     redeemError.value = err.response?.data?.message || t('rewards.redeemFailed')
   } finally {
@@ -213,7 +163,7 @@ async function redeem(item) {
   }
 }
 
-onMounted(() => Promise.all([fetchItems(), fetchVouchers(), loadCashSettings()]))
+onMounted(fetchItems)
 </script>
 
 <style scoped>
@@ -294,19 +244,6 @@ onMounted(() => Promise.all([fetchItems(), fetchVouchers(), loadCashSettings()])
   color: var(--text-primary); border: 1px solid var(--border); cursor: pointer;
 }
 
-.my-vouchers { margin-top: 28px; display: flex; flex-direction: column; gap: 8px; }
-.section-title { font-size: 16px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px; }
-.voucher-row {
-  display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; text-align: left;
-  background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer;
-}
-.voucher-icon { width: 22px; height: 22px; flex-shrink: 0; color: var(--accent-blue); }
-.voucher-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.voucher-info strong { font-size: 13px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.voucher-sub { font-size: 12px; color: var(--text-muted); font-family: ui-monospace, Menlo, monospace; }
-.voucher-status { display:inline-flex; align-items:center; gap:4px; white-space:normal; overflow-wrap:anywhere; max-width:50%; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; flex-shrink: 0; }
-.voucher-status.valid { color: var(--accent-green); border: 1px solid var(--accent-green); }
-.voucher-status.used { color: var(--text-muted); border: 1px solid var(--border); }
 @media (min-width: 769px) {
   .rewards-page {
     max-width: var(--recycler-desktop-content-width);
@@ -317,6 +254,7 @@ onMounted(() => Promise.all([fetchItems(), fetchVouchers(), loadCashSettings()])
 .reward-card:focus-visible, .chip:focus-visible, .cancel-btn:focus-visible, .redeem-btn:focus-visible { outline:2px solid var(--text-primary); outline-offset:3px; }
 .reward-meta { flex-wrap:wrap; gap:8px; }
 @media(prefers-reduced-motion:reduce) { .spinner-sm { animation:none; } }
-.voucher-status svg { flex-shrink:0; }
-.voucher-status.unavailable { color:var(--text-primary); border:1px solid var(--border); background:var(--bg-hover); }
+.validity-note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.45; color: var(--text-primary);
+  background: var(--bg-hover); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 12px 0 0; }
+.validity-note svg { flex-shrink: 0; margin-top: 1px; color: var(--accent-blue); }
 </style>

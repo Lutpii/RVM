@@ -2,24 +2,17 @@
 <!-- Recycler activity (U05): tabs, one Filter button for date + material,
      entries grouped by day, a session's items folded into the session row. -->
 <template>
-  <div class="activity-page">
+  <main class="activity-page" :aria-busy="loading ? 'true' : 'false'">
     <div class="title-row">
       <h1 class="page-title">{{ $t('activity.title') }}</h1>
       <DemoDataBadge />
     </div>
 
-    <p v-if="!loading && hasLoadError" class="load-error-notice">{{ $t('activity.loadError') }}</p>
+    <div v-if="error" role="alert" class="load-error-notice">
+      <p>{{ error === 'activityFeed.loadError' ? t(error) : error }}</p>
+      <button type="button" class="done-btn" data-activity-retry @click="retry()">{{ t('rewardHistory.retry') }}</button>
+    </div>
 
-    <div v-if="loading" class="loading-placeholder">
-      <div class="spinner-sm"></div>
-    </div>
-    <div v-else-if="timeline.length === 0" class="empty-state">
-      <PhRecycle class="empty-icon" weight="regular" aria-hidden="true" />
-      <p class="empty-title">{{ $t('activity.empty') }}</p>
-      <p>{{ $t('activity.emptyHint') }}</p>
-      <RouterLink to="/scan" class="done-btn start-link">{{ $t('dashboard.startRecycling') }}</RouterLink>
-    </div>
-    <template v-else>
       <!-- Tabs + Filter button -->
       <div class="toolbar">
         <div class="tabs" role="tablist" :aria-label="$t('activity.filter.label')">
@@ -37,11 +30,17 @@
 
       <!-- Filter panel -->
       <div v-if="panelOpen" id="activity-filter-panel" class="filter-panel" @keydown.esc="panelOpen = false">
+        <HistoryDateFilters v-model:from="from" v-model:to="to" :error="dateError" @clear="clearFilters" />
+        <label class="kind-field" for="activity-kind">{{ t('activity.filter.label') }}
+          <select id="activity-kind" :value="filters.tab" @change="filters.tab = $event.target.value">
+            <option v-for="kind in kinds" :key="kind" :value="kind">{{ t('activityFeed.kinds.' + kind) }}</option>
+          </select>
+        </label>
         <fieldset class="filter-group">
           <legend>{{ $t('activity.filter.date') }}</legend>
           <div class="option-row">
             <button v-for="r in RANGES" :key="r.value" type="button" :class="['option', { active: filters.range === r.value }]"
-                    :aria-pressed="filters.range === r.value" @click="filters.range = r.value">{{ $t(r.label) }}</button>
+                    :aria-pressed="filters.range === r.value" @click="setRange(r.value)">{{ $t(r.label) }}</button>
           </div>
         </fieldset>
         <fieldset class="filter-group">
@@ -55,14 +54,18 @@
           </div>
         </fieldset>
         <div class="panel-actions">
-          <button type="button" class="link-btn" :disabled="!filterCount" @click="clearFilters">{{ $t('activity.filter.clear') }}</button>
+          <button type="button" class="link-btn" :disabled="!filterCount && filters.tab === 'all'" @click="clearFilters">{{ $t('activity.filter.clear') }}</button>
           <button type="button" class="done-btn" @click="panelOpen = false">{{ $t('activity.filter.done') }}</button>
         </div>
       </div>
 
       <!-- Active filters, each removable -->
       <div v-if="filterCount && !panelOpen" class="active-filters">
-        <button v-if="filters.range !== 'all'" type="button" class="active-chip" @click="filters.range = 'all'"
+        <button v-if="!TABS.includes(filters.tab)" type="button" class="active-chip" @click="filters.tab = 'all'"
+                :aria-label="t('activity.filter.remove', { name:t('activityFeed.kinds.' + filters.tab) })">
+          {{ t('activityFeed.kinds.' + filters.tab) }} <PhX weight="bold" aria-hidden="true" />
+        </button>
+        <button v-if="from || to" type="button" class="active-chip" @click="clearDates()"
                 :aria-label="$t('activity.filter.remove', { name: rangeLabel })">
           {{ rangeLabel }} <PhX weight="bold" aria-hidden="true" />
         </button>
@@ -73,7 +76,9 @@
         <button type="button" class="link-btn" @click="clearFilters">{{ $t('activity.filter.clear') }}</button>
       </div>
 
-      <div v-if="groups.length === 0" class="empty-state">
+      <p v-if="!panelOpen && dateError" role="alert">{{ t(dateError) }}</p>
+      <p v-if="loading" role="status">{{ t('activityFeed.loading') }}</p>
+      <div v-if="!loading && !error && !dateError && groups.length === 0" class="empty-state">
         <p>{{ $t('activity.noMatch') }}</p>
         <button v-if="filterCount" type="button" class="done-btn" @click="clearFilters">{{ $t('activity.filter.clear') }}</button>
       </div>
@@ -104,32 +109,36 @@
           </component>
         </div>
       </section>
-    </template>
+      <button v-if="nextCursor && !error && !dateError" type="button" class="done-btn more-button" data-activity-more :disabled="loading" @click="more()">{{ t('activityFeed.more') }}</button>
 
     <VoucherModal v-if="voucher" :voucher="voucher" :fresh="false" @close="voucher = null" />
-    <CashOutReceiptSheet v-if="receipt" :item="receipt" @close="receipt = null" />
+    <CashOutReceiptSheet v-if="receipt && !kiosk" :item="receipt" @close="receipt = null" />
     <Teleport to=".app-root">
       <SessionDetailModal v-if="openSessionCode" :session-code="openSessionCode" :is-demo="openSessionDemo" @close="openSessionCode = null" />
     </Teleport>
-  </div>
+  </main>
 </template>
 
 <script setup>
 import MaterialIcon from '@/components/MaterialIcon.vue'
 import {cashOutStatusKey} from '@/utils/simulated'
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, inject, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { PhCaretRight, PhCube, PhFunnelSimple, PhGift, PhLeaf, PhPlusMinus, PhRecycle, PhX } from '@phosphor-icons/vue'
 import DemoDataBadge from '@/components/DemoDataBadge.vue'
 import { intlLocale } from '@/composables/useLanguage'
-import api, { isKioskMode } from '@/services/api'
+import { isKioskMode } from '@/services/api'
+import { useAuthStore } from '@/store/auth'
+import { useActivityRows } from '@/composables/useActivityRows'
+import { historyDateError } from '@/composables/useHistoryRows'
+import HistoryDateFilters from '@/components/HistoryDateFilters.vue'
 import VoucherModal from '@/components/VoucherModal.vue'
 import CashOutReceiptSheet from '@/components/cashout/CashOutReceiptSheet.vue'
 import ProviderLogo from '@/components/cashout/ProviderLogo.vue'
 import { EWALLET_SHORT, rm } from '@/components/cashout/providers'
 import { statusMeta } from '@/utils/payout'
-import { buildActivityTimeline, filterTimeline, groupByDay, activeFilterCount } from '@/utils/activityTimeline'
+import { presentActivityEvents, groupByDay } from '@/utils/activityTimeline'
 import SessionDetailModal from '@/components/SessionDetailModal.vue'
 
 const { t, locale } = useI18n()
@@ -143,31 +152,50 @@ const RANGES = [
 // Glass is not accepted, so it is not offered as a filter.
 const MATERIALS = ['all', 'plastic', 'aluminum', 'paper']
 
-const timeline  = ref([])
-const loading   = ref(true)
 const panelOpen = ref(false)
 const filters   = reactive({ tab: 'all', range: 'all', material: 'all' })
+const from = ref(''), to = ref('')
+watch([from, to], () => { filters.range = 'all' }, { flush:'sync' })
+const auth = useAuthStore()
+const kiosk = computed(() => { void auth.user; return isKioskMode() })
+watch([kiosk, () => filters.tab], () => { if (kiosk.value && filters.tab === 'cashout') filters.tab = 'all' }, { immediate:true, flush:'sync' })
+const kinds = computed(() => ['all','recycling','rewards','adjustment',...(!kiosk.value ? ['cashout'] : []),'redemption'])
 const voucher = ref(null)
 const receipt = ref(null)
 function openEntry(entry) {
-  if (entry.kind === 'cashout') receipt.value = entry.item
+  if (entry.kind === 'cashout' && !kiosk.value) receipt.value = entry.item
   else if (entry.kind === 'redemption' && entry.item?.voucher_code) voucher.value = entry.item
   else if (entry.kind === 'session') openSession(entry)
 }
 const openSessionCode = ref(null)
 const openSessionDemo = ref(false)
 
-const pointsHistoryFailed = ref(false)
-const sessionsFailed      = ref(false)
-const redemptionsFailed   = ref(false)
-const cashOutsFailed = ref(false)
-const hasLoadError = computed(() => cashOutsFailed.value || pointsHistoryFailed.value || sessionsFailed.value || redemptionsFailed.value)
+const dateError = computed(() => historyDateError(from.value, to.value))
+const { rows, loading, error, nextCursor, more, retry, patchCashOuts } = useActivityRows({ dateError,
+  getParams: () => ({ kind:filters.tab, material:filters.material, ...(from.value ? {from:from.value} : {}), ...(to.value ? {to:to.value} : {}) }),
+  onInvalidate: () => { voucher.value = null; receipt.value = null; openSessionCode.value = null },
+  onLoaded: events => {
+    if (receipt.value) receipt.value = events.find(e => e.kind === 'cashout' && e.item.id === receipt.value.id)?.item || null
+    if (voucher.value) voucher.value = events.find(e => e.kind === 'redemption' && e.item.id === voucher.value.id)?.item || null
+  },
+})
+const sharedItems = inject('cashOutItems', null)
+if (sharedItems) watch(sharedItems, items => { if (items && !kiosk.value) patchCashOuts(items) })
+const timeline = computed(() => presentActivityEvents(rows.value))
+const filterCount = computed(() => (from.value || to.value ? 1 : 0) + (filters.material !== 'all' ? 1 : 0) + (!TABS.includes(filters.tab) ? 1 : 0))
+const groups = computed(() => groupByDay(timeline.value, new Date()))
+const rangeLabel = computed(() => filters.range === 'all' ? [from.value, to.value].filter(Boolean).join(' – ') : t(RANGES.find(r => r.value === filters.range)?.label))
+function clearDates() { from.value = ''; to.value = ''; filters.range = 'all' }
+function clearFilters() { clearDates(); filters.material = 'all'; filters.tab = 'all' }
+function setRange(range) {
+  if (range === 'all') { clearDates(); return }
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Kuala_Lumpur', year:'numeric',month:'2-digit',day:'2-digit' }).formatToParts(new Date()).map(p=>[p.type,p.value]))
+  to.value = `${parts.year}-${parts.month}-${parts.day}`
+  const start = new Date(`${to.value}T00:00:00Z`); start.setUTCDate(start.getUTCDate() - (range === '7d' ? 6 : 29))
+  from.value = start.toISOString().slice(0,10)
+  filters.range = range
+}
 
-const filterCount = computed(() => activeFilterCount(filters))
-const groups = computed(() => groupByDay(filterTimeline(timeline.value, filters, new Date()), new Date()))
-const rangeLabel = computed(() => t(RANGES.find((r) => r.value === filters.range)?.label || 'activity.filter.allTime'))
-
-function clearFilters() { filters.range = 'all'; filters.material = 'all' }
 function openSession(entry) {
   if (!entry.sessionCode) return
   openSessionDemo.value = entry.isDemo === true
@@ -179,11 +207,11 @@ function dayLabel(group) {
   if (group.kind === 'today') return t('activity.today')
   if (group.kind === 'yesterday') return t('activity.yesterday')
   if (group.kind === 'unknown') return t('activity.unknownDate')
-  return group.date.toLocaleDateString(dateLocale.value, { day: 'numeric', month: 'short', year: 'numeric' })
+  return group.date.toLocaleDateString(dateLocale.value, { timeZone:'UTC', day: 'numeric', month: 'short', year: 'numeric' })
 }
 function clock(ts) {
   const d = new Date(ts)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(dateLocale.value, { hour: '2-digit', minute: '2-digit' })
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(dateLocale.value, { timeZone:'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit' })
 }
 function materialList(materials) {
   return materials.map((m) => t('session.' + m).toLowerCase()).join(', ')
@@ -214,43 +242,17 @@ function pointsClass(n) {
   return 'pts-zero'
 }
 
-onMounted(async () => {
-  let pointsHistory = []
-  let sessions = []
-  let redemptions = []
-
-  try {
-    const res = await api.get('/user/points-history')
-    pointsHistory = res.data.history?.data || []
-  } catch {
-    pointsHistoryFailed.value = true
-  }
-  try {
-    const res = await api.get('/user/sessions')
-    sessions = res.data.sessions?.data || []
-  } catch {
-    sessionsFailed.value = true
-  }
-  try {
-    const res = await api.get('/user/reward-redemptions')
-    redemptions = res.data.redemptions?.data || []
-  } catch {
-    redemptionsFailed.value = true
-  }
-
-  let cashOuts = []
-  if (!isKioskMode()) {
-    try { cashOuts = (await api.get('/user/redemptions')).data.redemptions || [] }
-    catch { cashOutsFailed.value = true }
-  }
-  timeline.value = buildActivityTimeline(pointsHistory, sessions, redemptions, cashOuts)
-  loading.value = false
-})
 </script>
 
 <style scoped>
+.kind-field { display:flex; flex-direction:column; gap:6px; color:var(--text-primary); }
+.kind-field select { min-height:44px; max-width:100%; padding:8px 12px; border:1px solid var(--border); border-radius:8px; color:var(--text-primary); background:var(--bg-card); font:inherit; }
+button:focus-visible, select:focus-visible { outline:2px solid var(--text-primary); outline-offset:2px; }
+button:disabled { opacity:.6; cursor:default; }
+.more-button { margin:12px 0; }
+
 .cashout-badge { font-size:12px; font-weight:700; color:var(--text-primary); padding:3px 7px; border:1px solid var(--border); border-radius:8px; align-self:flex-start; }
-.activity-page { padding: 20px 16px 32px; max-width: 640px; margin: 0 auto; }
+.activity-page { padding: 20px 16px calc(96px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; }
 .page-title { font-size: 20px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px; }
 .loading-placeholder { display: flex; justify-content: center; padding: 24px; }
 .load-error-notice {
@@ -271,11 +273,11 @@ onMounted(async () => {
 .title-row .page-title { margin-bottom: 0; }
 
 /* toolbar */
-.toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.tabs { flex: 1; display: flex; gap: 4px; padding: 4px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 999px; min-width: 0; }
+.toolbar { display: flex; flex-wrap:wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.tabs { flex: 1 1 260px; display: flex; gap: 4px; padding: 4px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 999px; min-width: 0; }
 .tab {
-  flex: 1; min-height: 36px; padding: 0 10px; border: none; border-radius: 999px; background: transparent;
-  color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  flex: 1; min-height: 44px; padding: 0 10px; border: none; border-radius: 999px; background: transparent;
+  color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; overflow-wrap:anywhere;
 }
 .tab.active { background: var(--accent-blue); color: #fff; }
 .filter-btn {
@@ -299,22 +301,22 @@ onMounted(async () => {
 .filter-group legend { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 8px; padding: 0; }
 .option-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .option {
-  min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border);
+  min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border);
   background: transparent; color: var(--text-secondary); font-size: 13px; cursor: pointer;
 }
 .option.active { background: var(--accent-blue); border-color: var(--accent-blue); color: #fff; }
 .panel-actions { display: flex; justify-content: space-between; align-items: center; }
 .done-btn {
-  min-height: 40px; padding: 0 18px; border-radius: 999px; border: none;
+  min-height: 44px; padding: 0 18px; border-radius: 999px; border: none;
   background: var(--accent-blue); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
 }
-.link-btn { background: none; border: none; padding: 8px 4px; color: var(--accent-blue); font-size: 13px; font-weight: 600; cursor: pointer; }
+.link-btn { min-height:44px; background: none; border: none; padding: 8px 4px; color: var(--accent-blue); font-size: 13px; font-weight: 600; cursor: pointer; }
 .link-btn:disabled { color: var(--text-muted); cursor: default; }
 
 /* active filters */
 .active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .active-chip {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px 0 12px;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px 0 12px;
   border-radius: 999px; border: 1px solid var(--accent-blue); background: transparent; color: var(--accent-blue);
   font-size: 12px; font-weight: 600; cursor: pointer;
 }

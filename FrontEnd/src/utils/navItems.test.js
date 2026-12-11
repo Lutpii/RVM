@@ -35,3 +35,7 @@ describe('resolveActiveNavKey', () => {
     expect(resolveActiveNavKey(undefined)).toBeNull()
   })
 })
+
+it.each(['reward-vouchers', 'voucher-history', 'cash-out', 'cash-out-history'])('keeps Rewards selected on %s', routeName => {
+  expect(resolveActiveNavKey(routeName)).toBe('rewards')
+})

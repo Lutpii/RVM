@@ -8,8 +8,9 @@ vi.mock('vue-router', async importOriginal => {
 import router from './index'
 
 describe('cash-out route', () => {
-  it('scrolls active-request links to the history section', () => {
-    expect(router.options.scrollBehavior({ path: '/cash-out', hash: '#cash-out-history' })).toMatchObject({ el: '#cash-out-history' })
+  it('redirects active-request links to the separate history page', () => {
+    const to = router.resolve('/cash-out#cash-out-history')
+    expect(to.matched[0].beforeEnter(to)).toMatchObject({ path: '/cash-out/history' })
     expect(router.options.scrollBehavior({ path: '/account', hash: '' })).toEqual({ top: 0 })
   })
   it('resolves to an authenticated app page', () => {

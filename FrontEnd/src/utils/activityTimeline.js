@@ -1,120 +1,30 @@
-import {isSimulated} from './simulated'
-// FrontEnd/src/utils/activityTimeline.js
-// Builds the recycler's Activity timeline (U05). A session's items are folded
-// into the session row instead of being listed again, so points are not shown
-// twice. Pure functions; the view passes `now`.
-
+// Presentation for canonical server Activity events; no client merging or filtering.
 const DAY_MS = 24 * 60 * 60 * 1000
-const RANGE_DAYS = { '7d': 7, '30d': 30 }
-const SIMULATED_SOURCES = new Set(['compactor', 'composter'])
-const RECYCLING_KINDS = new Set(['session', 'item', ...SIMULATED_SOURCES])
-
 function time(ts) {
   const t = ts ? new Date(ts).getTime() : NaN
   return Number.isFinite(t) ? t : NaN
 }
 
-export function buildActivityTimeline(pointsHistory = [], sessions = [], redemptions = [], cashOuts = []) {
-  const sessionIds = new Set(sessions.map((s) => s.id))
-  const itemsBySession = new Map()
-  const loose = []
-
-  // 'redeemed' rows mirror a RewardRedemption (same event); the redemption source covers them.
-  for (const h of pointsHistory.filter((r) => r.type !== 'redeemed')) {
-    if (h.session_id != null && sessionIds.has(h.session_id)) {
-      if (!itemsBySession.has(h.session_id)) itemsBySession.set(h.session_id, [])
-      itemsBySession.get(h.session_id).push(h)
-    } else {
-      loose.push(h)
-    }
-  }
-
-  const sessionEntries = sessions.map((s) => {
-    const items = itemsBySession.get(s.id) || []
-    const materials = [...new Set(items.map((i) => i.transaction?.material_selected).filter(Boolean))]
-    return {
-      id: `session-${s.id}`,
-      kind: 'session',
-      sessionCode: s.session_code,
-      machineName: s.machine?.name ?? null,
-      itemCount: items.length || s.total_items || 0,
-      materials,
-      pointsChange: items.length ? items.reduce((sum, i) => sum + (i.points_change || 0), 0) : (s.points_earned || 0),
-      timestamp: s.started_at,
-      isDemo: s.is_demo === true,
-    }
-  })
-
-  const looseEntries = loose.map((h) => {
-    if (SIMULATED_SOURCES.has(h.source)) {
-      return {
-        id: h.source + '-' + h.id,
-        kind: h.source,
-        title: h.description,
-        pointsChange: h.points_change,
-        timestamp: h.created_at,
-        simulated: true,
-      }
-    }
-    const material = h.transaction?.material_selected ?? null
-    const isItem = h.session_id != null || material !== null
-    return {
-      id: `${isItem ? 'points' : 'adjustment'}-${h.id}`,
-      kind: h.type === 'refund' ? 'refund' : isItem ? 'item' : 'adjustment',
-      title: h.description,
-      material,
-      pointsChange: h.points_change,
-      timestamp: h.created_at,
-      isDemo: h.is_demo === true,
-    }
-  })
-
-  const redemptionEntries = redemptions.map((r) => ({
-    id: `redemption-${r.id}`,
-    kind: 'redemption',
-    title: r.reward_name,
-    item: r,
-    pointsChange: -r.points_spent,
-    timestamp: r.created_at,
-    isDemo: isSimulated(r),
-    simulated: isSimulated(r),
+// Presentation only: ordering, filtering and canonical identities belong to the API.
+export function presentActivityEvents(events = []) {
+  return events.map(e => ({
+    id:e.id, kind:e.kind, timestamp:e.occurred_at, pointsChange:e.points,
+    materials:e.materials || [], material:e.materials?.[0] ?? null,
+    simulated:e.simulated === true, isDemo:e.currency === 'demo', item:e.item,
+    title:e.item?.reward_name ?? e.item?.description ?? '',
+    sessionCode:e.item?.session_code, machineName:e.item?.machine_name, itemCount:e.item?.total_items ?? 0,
+    amountSen:e.item?.amount_sen, provider:e.item?.destination?.provider ?? null,
+    destinationType:e.item?.destination?.type ?? null, status:e.item?.status,
   }))
-
-  const cashOutEntries = cashOuts.map(item => ({
-    id: `cashout-${item.id}`, kind: 'cashout', simulated: isSimulated(item), amountSen: item.amount_sen,
-    provider: item.destination?.provider ?? null, destinationType: item.destination?.type ?? null,
-    status: item.status, pointsChange: -item.points_spent, timestamp: item.created_at, item,
-  }))
-  return [...sessionEntries, ...looseEntries, ...redemptionEntries, ...cashOutEntries]
-    .sort((a, b) => (time(b.timestamp) || 0) - (time(a.timestamp) || 0))
 }
 
-export function filterTimeline(entries = [], { tab = 'all', range = 'all', material = 'all' } = {}, now = new Date()) {
-  const days = RANGE_DAYS[range] ?? null
-  const cutoff = days === null ? null : now.getTime() - days * DAY_MS
-  return entries.filter((e) => {
-    if (tab === 'recycling' && !RECYCLING_KINDS.has(e.kind)) return false
-    if (tab === 'rewards' && !['redemption', 'cashout', 'refund'].includes(e.kind)) return false
-    if (material !== 'all') {
-      const has = e.kind === 'session' ? (e.materials || []).includes(material) : e.material === material
-      if (!has) return false
-    }
-    if (cutoff !== null) {
-      const t = time(e.timestamp)
-      if (!Number.isFinite(t) || t < cutoff) return false
-    }
-    return true
-  })
-}
-
-// How many filters behind the Filter button are set (the tab is not one of them).
-export function activeFilterCount({ range = 'all', material = 'all' } = {}) {
-  return (range !== 'all' ? 1 : 0) + (material !== 'all' ? 1 : 0)
-}
-
-// Groups entries by local calendar day: 'today', 'yesterday', 'date', or 'unknown' (last).
+// Groups by Malaysia calendar day, independently of the device timezone.
 export function groupByDay(entries = [], now = new Date()) {
-  const startOf = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const formatter = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Kuala_Lumpur', year:'numeric', month:'2-digit', day:'2-digit' })
+  const startOf = d => {
+    const p = Object.fromEntries(formatter.formatToParts(d).map(part => [part.type, part.value]))
+    return Date.parse(`${p.year}-${p.month}-${p.day}T00:00:00Z`)
+  }
   const today = startOf(now)
   const groups = new Map()
   const unknown = []

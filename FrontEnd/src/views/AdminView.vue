@@ -799,23 +799,28 @@
           <div class="card-header">
             <h3 class="card-title-bar"><span class="title-sq"></span> {{ $t('adminUi.redemptionHistory') }}</h3>
             <div class="scope-switch" role="group" :aria-label="$t('adminAccounts.scope')"><button v-for="s in ['real','demo']" :key="s" class="scope-btn" :class="{ active: dataScope===s }" :aria-pressed="dataScope===s" @click="setDataScope(s)"><PhCheck v-if="dataScope===s" :size="16" aria-hidden="true" />{{ $t('adminAccounts.'+s) }}</button></div>
+            <label class="voucher-status-filter"><span>{{ $t('voucherExpiry.filterLabel') }}</span>
+              <AppSelect :model-value="redemptionStatus" size="compact" class="filter-select-app" :options="redemptionStatusOptions"
+                @update:model-value="setRedemptionStatus" /></label>
             <button class="action-btn filter-action export-btn" :disabled="exportingTable === 'redemptions'" @click="exportTable('redemptions')"><PhDownloadSimple weight="regular" aria-hidden="true" /> {{ exportingTable === 'redemptions' ? $t('adminUi.exporting') : $t('adminUi.exportExcel') }}</button>
           </div>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
-                <tr><th>{{ $t('adminUi.colUser') }}</th><th>{{ $t('adminUi.colReward') }}</th><th>{{ $t('adminUi.colPointsSpent') }}</th><th>{{ $t('adminUi.colEwallet') }}</th><th>{{ $t('adminUi.colDate') }}</th></tr>
+                <tr><th>{{ $t('adminUi.colUser') }}</th><th>{{ $t('adminUi.colReward') }}</th><th>{{ $t('adminUi.colPointsSpent') }}</th><th>{{ $t('adminUi.colEwallet') }}</th><th>{{ $t('adminUi.colDate') }}</th><th>{{ $t('voucherExpiry.colStatus') }}</th><th>{{ $t('voucherExpiry.colValidUntil') }}</th></tr>
               </thead>
               <tbody>
                 <tr v-for="r in adminRedemptions" :key="r.id">
                   <td>{{ r.user?.name || '—' }}</td>
-                  <td>{{ r.reward_name }} <span v-if="r.is_demo">{{ $t('demoRole.voucherBand') }}</span><button v-if="r.status==='simulated'" class="action-btn demo-voucher-action" :disabled="usingVoucher===r.id" @click="useDemoVoucher(r)">{{ $t('adminAccounts.useDemo') }}</button></td>
+                  <td>{{ r.reward_name }} <span v-if="r.is_demo">{{ $t('demoRole.voucherBand') }}</span><button v-if="canUseDemoVoucher(r)" class="action-btn demo-voucher-action" :disabled="usingVoucher===r.id" @click="useDemoVoucher(r)">{{ $t('adminAccounts.useDemo') }}</button></td>
                   <td class="pts-red">-{{ r.points_spent }}</td>
                   <td class="muted small">{{ r.ewallet_provider ? `${r.ewallet_provider} · ${r.ewallet_account}` : '—' }}</td>
                   <td class="muted small">{{ formatDate(r.created_at) }}</td>
+                  <td><span :class="['voucher-state-chip', redemptionRowStatus(r).state]">{{ $t(redemptionRowStatus(r).labelKey) }}</span></td>
+                  <td class="muted small">{{ redemptionValidUntil(r) }}</td>
                 </tr>
                 <tr v-if="!adminRedemptions.length">
-                  <td colspan="5" class="empty-cell">{{ $t('adminUi.noRedemptions') }}</td>
+                  <td colspan="7" class="empty-cell">{{ $t('adminUi.noRedemptions') }}</td>
                 </tr>
               </tbody>
             </table>
@@ -984,7 +989,7 @@
         <p class="field-hint reward-malay-hint">{{ $t('adminUi.rewardMalayHint') }}</p>
         <div class="form-group"><label>{{ $t('adminUi.nameReq') }}</label><input v-model="newRewardItem.name" type="text" /></div>
         <div class="form-group"><label>{{ $t('adminUi.description') }}</label><input v-model="newRewardItem.description" type="text" /></div>
-        <div class="form-group"><label>{{ $t('adminUi.category') }}</label><input v-model="newRewardItem.category" type="text" :placeholder="$t('adminUi.egCategory')" /></div>
+        <CategoryCombobox v-model="newRewardItem.reward_category_id" :legacy="newRewardItem" @update:model-value="newRewardItem._categoryChanged = true" @pending="categoryPending = $event" @changed="fetchTabData('rewards')" />
         <details class="reward-translations">
           <summary>{{ $t('adminUi.rewardTranslations') }} <span class="label-hint">{{ $t('adminUi.optional') }}</span></summary>
           <p class="field-hint">{{ $t('adminUi.rewardTranslationsHint') }}</p>
@@ -992,7 +997,6 @@
             <legend>{{ $t(lang.label) }}</legend>
             <div class="form-group"><label>{{ $t('adminUi.rewardTransName') }}</label><input v-model="newRewardItem[`name_${lang.code}`]" type="text" maxlength="150" /></div>
             <div class="form-group"><label>{{ $t('adminUi.description') }}</label><input v-model="newRewardItem[`description_${lang.code}`]" type="text" /></div>
-            <div class="form-group"><label>{{ $t('adminUi.category') }}</label><input v-model="newRewardItem[`category_${lang.code}`]" type="text" maxlength="50" /></div>
           </fieldset>
         </details>
         <div class="form-row">
@@ -1029,7 +1033,7 @@
         </div>
         <p v-if="rewardItemError" class="msg msg-err">{{ rewardItemError }}</p>
         <div class="modal-actions">
-          <button class="action-btn edit-btn" :disabled="savingRewardItem" @click="addRewardItem">{{ savingRewardItem ? '...' : $t('adminUi.add') }}</button>
+          <button class="action-btn edit-btn" :disabled="savingRewardItem || categoryPending" @click="addRewardItem">{{ savingRewardItem ? '...' : $t('adminUi.add') }}</button>
         </div>
       </div>
     </div>
@@ -1044,7 +1048,7 @@
         <p class="field-hint reward-malay-hint">{{ $t('adminUi.rewardMalayHint') }}</p>
         <div class="form-group"><label>{{ $t('adminUi.nameReq') }}</label><input v-model="editingRewardItem.name" type="text" /></div>
         <div class="form-group"><label>{{ $t('adminUi.description') }}</label><input v-model="editingRewardItem.description" type="text" /></div>
-        <div class="form-group"><label>{{ $t('adminUi.category') }}</label><input v-model="editingRewardItem.category" type="text" /></div>
+        <CategoryCombobox v-model="editingRewardItem.reward_category_id" :legacy="editingRewardItem" @update:model-value="editingRewardItem._categoryChanged = true" @pending="categoryPending = $event" @changed="fetchTabData('rewards')" />
         <details class="reward-translations">
           <summary>{{ $t('adminUi.rewardTranslations') }} <span class="label-hint">{{ $t('adminUi.optional') }}</span></summary>
           <p class="field-hint">{{ $t('adminUi.rewardTranslationsHint') }}</p>
@@ -1052,7 +1056,6 @@
             <legend>{{ $t(lang.label) }}</legend>
             <div class="form-group"><label>{{ $t('adminUi.rewardTransName') }}</label><input v-model="editingRewardItem[`name_${lang.code}`]" type="text" maxlength="150" /></div>
             <div class="form-group"><label>{{ $t('adminUi.description') }}</label><input v-model="editingRewardItem[`description_${lang.code}`]" type="text" /></div>
-            <div class="form-group"><label>{{ $t('adminUi.category') }}</label><input v-model="editingRewardItem[`category_${lang.code}`]" type="text" maxlength="50" /></div>
           </fieldset>
         </details>
         <div class="form-row">
@@ -1089,7 +1092,7 @@
         </div>
         <p v-if="rewardItemError" class="msg msg-err">{{ rewardItemError }}</p>
         <div class="modal-actions">
-          <button class="action-btn edit-btn" :disabled="savingRewardItem" @click="saveRewardItem">{{ savingRewardItem ? '...' : $t('adminUi.save') }}</button>
+          <button class="action-btn edit-btn" :disabled="savingRewardItem || categoryPending" @click="saveRewardItem">{{ savingRewardItem ? '...' : $t('adminUi.save') }}</button>
         </div>
       </div>
     </div>
@@ -1265,7 +1268,8 @@
 
 <script setup>
 import { ref, reactive, computed, inject, onMounted, onUnmounted, nextTick, watch } from 'vue'
-import { rewardTranslationFields } from '@/utils/admin/rewardTranslations'
+import { rewardTranslationFields, rewardCategoryFormFields } from '@/utils/admin/rewardTranslations'
+import CategoryCombobox from '@/components/admin/rewards/CategoryCombobox.vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/store/auth'
@@ -1314,6 +1318,8 @@ import { kioskLink } from '@/utils/admin/kioskLink.js'
 import { weekdayLabel } from '@/utils/admin/weekdayLabel.js'
 import { intlLocale } from '@/composables/useLanguage'
 import { resolveLoadingFlag } from '@/utils/admin/tabLoading.js'
+import { voucherStatus, formatVoucherDeadline } from '@/utils/voucherStatus'
+import { useVoucherValidity } from '@/composables/useVoucherValidity'
 import { formatAuditLog } from '@/utils/admin/auditLog.js'
 import { validateMachineName } from '@/utils/admin/validateMachine.js'
 import StationPicker from '@/components/admin/stations/StationPicker.vue'
@@ -1560,6 +1566,7 @@ const REWARD_TRANSLATION_LANGS = [
   { code: 'id', label: 'adminUi.rewardLangId' },
 ]
 const editingRewardItem = ref(null)
+const categoryPending = ref(false)
 const newRewardItem = ref({ name: '', description: '', category: '', points_cost: 10, stock: '', valid_from: '', valid_until: '', is_active: true })
 const rewardItemImageFile = ref(null) // the cropped 4:3 JPEG that gets uploaded
 const rewardImageDragging = ref(false)
@@ -1576,6 +1583,22 @@ const savingRewardItem = ref(false)
 const adminRedemptions = ref([])
 const usingVoucher=ref(null)
 async function useDemoVoucher(row) {if(usingVoucher.value)return;usingVoucher.value=row.id;try{await api.post(`/admin/vouchers/${encodeURIComponent(row.voucher_code)}/use`);showToast(t('adminAccounts.used'));await fetchTabData('rewards')}catch(e){showToast(e.response?.data?.message||t('adminAccounts.failed'),'error')}finally{usingVoucher.value=null}}
+// Voucher status filter (applied by the server before pagination) and the live clock.
+const redemptionStatus = ref('all')
+const redemptionStatusOptions = computed(() => (dataScope.value === 'demo'
+  ? ['all', 'simulated', 'simulated_used', 'simulated_expired'] : ['all', 'valid', 'used', 'expired'])
+  .map(value => ({ value, label: t(`voucherExpiry.filter.${value}`) })))
+let redemptionsRequest = 0
+const { nowMs: voucherNowMs, revalidate: revalidateVouchers } = useVoucherValidity(() => adminRedemptions.value,
+  async () => { if (activeTab.value === 'rewards') await fetchTabData('rewards') })
+const redemptionRowStatus = r => voucherStatus(r, 'rewards', voucherNowMs.value)
+const canUseDemoVoucher = r => r.status === 'simulated' && redemptionRowStatus(r).state === 'valid'
+const redemptionValidUntil = r => (r.expires_at ? formatVoucherDeadline(r.expires_at, locale.value) : t('voucherExpiry.noExpiry'))
+function setRedemptionStatus(status) {
+  redemptionStatus.value = status
+  redemptionsPage.value = 1
+  return fetchTabData('rewards')
+}
 const redemptionsPage = ref(1)
 const redemptionsPerPage = ref(20)
 const redemptionsTotal = ref(0)
@@ -2107,10 +2130,13 @@ async function fetchTabData(tab, showSpinner = false) {
       rewardItems.value        = res.data.reward_items?.data || []
       rewardItemsTotal.value   = res.data.reward_items?.total ?? 0
       rewardItemsLastPage.value = res.data.reward_items?.last_page ?? 1
+      const request = ++redemptionsRequest
       const redemptionsRes = await api.get('/admin/redemptions', { params: {
-        page: redemptionsPage.value, per_page: redemptionsPerPage.value, data:scope,
+        page: redemptionsPage.value, per_page: redemptionsPerPage.value, data:scope, status: redemptionStatus.value,
       } })
       if(isStaleScope(scope,dataScope.value))return
+      // A newer filter/page request replaced this one.
+      if (request !== redemptionsRequest) return
       adminRedemptions.value      = redemptionsRes.data.redemptions?.data || []
       redemptionsTotal.value      = redemptionsRes.data.redemptions?.total ?? 0
       redemptionsLastPage.value   = redemptionsRes.data.redemptions?.last_page ?? 1
@@ -2376,7 +2402,7 @@ const TABLE_EXPORTS = {
     search: auditSearch.value, action: auditAction.value,
     date_from: auditDateFrom.value, date_to: auditDateTo.value,
   }, 'rvm_audit_log'],
-  redemptions: () => ['/admin/redemptions/export', {data:dataScope.value}, 'rvm_redemptions'],
+  redemptions: () => ['/admin/redemptions/export', {data:dataScope.value, status:redemptionStatus.value}, 'rvm_redemptions'],
 }
 const exportingTable = ref('')
 async function exportTable(key) {
@@ -2491,6 +2517,7 @@ function setDataScope(scope) {
   sessionsPage.value = 1
   usersPage.value=1
   redemptionsPage.value=1
+  redemptionStatus.value='all'
   // charts load separately from the stats spinner, so drop the old scope's numbers now
   overviewData.value = {}
   barChartData.value = null
@@ -3131,6 +3158,7 @@ function handleRewardImageDrop(event) {
 }
 
 function openAddRewardItem() {
+  categoryPending.value = false
   newRewardItem.value = { name: '', description: '', category: '', points_cost: 10, stock: '', valid_from: '', valid_until: '', is_active: true }
   resetRewardImage()
   rewardItemError.value = ''
@@ -3138,6 +3166,7 @@ function openAddRewardItem() {
 }
 
 function openEditRewardItem(item) {
+  categoryPending.value = false
   editingRewardItem.value = {
     ...item,
     valid_from: toDatetimeLocalValue(item.valid_from),
@@ -3151,14 +3180,18 @@ function buildRewardItemFormData(source) {
   // Always append the nullable fields, even empty — the backend's global
   // ConvertEmptyStringsToNull middleware turns '' into null before validation,
   // so this is how an admin clears stock/valid_from/valid_until/description/
-  // category on an edit (omitting the key entirely, as before, meant Laravel's
+  // fields on an edit (omitting the key entirely, as before, meant Laravel's
   // validate() never saw it, so $item->update() left the old value in place —
   // an item could gain a stock cap or an expiry but never lose one).
   const fd = new FormData()
   fd.append('name', source.name.trim())
   fd.append('description', source.description || '')
-  fd.append('category', source.category || '')
-  for (const [key, value] of Object.entries(rewardTranslationFields(source))) fd.append(key, value)
+  // Category labels belong to the shared picker. Omission preserves legacy
+  // text; a deliberate clear sends the nullable numeric FK as an empty string.
+  for (const [key, value] of Object.entries(rewardTranslationFields(source))) {
+    if (!key.startsWith('category_')) fd.append(key, value)
+  }
+  for (const [key, value] of Object.entries(rewardCategoryFormFields(source))) fd.append(key, value)
   fd.append('points_cost', source.points_cost)
   fd.append('stock', source.stock === '' || source.stock === null || source.stock === undefined ? '' : source.stock)
   fd.append('valid_from', source.valid_from || '')
@@ -3169,6 +3202,7 @@ function buildRewardItemFormData(source) {
 }
 
 async function addRewardItem() {
+  if (categoryPending.value) return
   if (!newRewardItem.value.name?.trim()) {
     rewardItemError.value = t('adminUi.nameRequired')
     return
@@ -3194,6 +3228,7 @@ async function addRewardItem() {
 }
 
 async function saveRewardItem() {
+  if (categoryPending.value) return
   if (!editingRewardItem.value.name?.trim()) {
     rewardItemError.value = t('adminUi.nameRequired')
     return
@@ -4363,4 +4398,7 @@ onUnmounted(() => {
   }
   .modal { padding: 18px; }
 }
+.voucher-status-filter { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+.voucher-state-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid var(--border); color: var(--text-secondary); white-space: nowrap; }
+.voucher-state-chip.valid { color: var(--accent-green); border-color: var(--accent-green); }
 </style>

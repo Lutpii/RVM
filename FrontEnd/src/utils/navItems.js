@@ -9,6 +9,7 @@ export const NAV_ITEMS = [
 ]
 
 export function resolveActiveNavKey(routeName) {
+  if (['reward-vouchers', 'voucher-history', 'cash-out', 'cash-out-history'].includes(routeName)) return 'rewards'
   const match = NAV_ITEMS.find((item) => item.routeName === routeName)
   return match ? match.key : null
 }

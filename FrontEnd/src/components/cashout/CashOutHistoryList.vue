@@ -52,7 +52,7 @@ function badgeKey(row) {
 function date(value) {
   if (!value) return ''
   const tag = { en: 'en-MY', my: 'ms-MY', id: 'id-ID' }[locale.value] || 'en-MY'
-  return new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value))
+  return new Intl.DateTimeFormat(tag, { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value))
 }
 
 function detail(r) {

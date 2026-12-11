@@ -4,15 +4,15 @@ import { createI18n } from 'vue-i18n'
 import { readFileSync } from 'node:fs'
 import { mountHost, withClientRender } from '@/test-utils/mountHost'
 import { messages } from '@/locales'
-import Rewards from './RewardsView.vue'
+import Rewards from './VoucherHistoryView.vue'
 import Voucher from './VoucherView.vue'
 
 const state = vi.hoisted(() => ({ voucher: null, rows: [] }))
 vi.mock('@/services/api', () => ({ isKioskMode: () => false, default: { get: async path => ({ data:
   path.startsWith('/vouchers/') ? { voucher: state.voucher } :
   path === '/user/reward-redemptions' ? { redemptions: { data: state.rows } } : {} }) } }))
-vi.mock('@/store/auth', () => ({ useAuthStore: () => ({ isAdmin: false, isDemo: true, displayBalance: 50 }) }))
-vi.mock('vue-router', async () => ({ useRoute: () => ({ params: { code: 'DEMO-CODE' } }),
+vi.mock('@/store/auth', () => ({ useAuthStore: () => ({ user: {id:1,account_role:'demo'}, token:'one', isAdmin: false, isDemo: true, displayBalance: 50 }) }))
+vi.mock('vue-router', async () => ({ useRoute: () => ({ query: {}, params: { code: 'DEMO-CODE' } }),
   RouterLink: (await import('vue')).defineComponent({ render() { return null } }) }))
 let wrapper
 afterEach(() => wrapper?.unmount())
@@ -68,4 +68,29 @@ it.each(['en','my','id'])('real reward vouchers retain their existing short labe
  expect([badge.text,...badge.children.map(n=>n.text)].join(' ')).toContain(messages[locale].rewards.statusValid)
  expect([badge.text,...badge.children.map(n=>n.text)].join(' ')).not.toContain(messages[locale].voucher.statusValid)
  expect(w.text()).not.toContain(messages[locale].demoRole.voucherBand)
+})
+
+it.each([['valid', 'RVM-CODE'], ['simulated', 'DEMO-CODE']])('open_voucher_crosses_deadline_without_remount on the public page (%s)', async (status, code) => {
+  vi.useFakeTimers(); vi.setSystemTime(Date.parse('2026-12-17T23:59:59Z'))
+  state.voucher = { code, status, reward_name: 'Coffee', holder: 'Owner', is_demo: status === 'simulated',
+    redeemed_at: '2026-12-04T00:00:00Z', used_at: null, expires_at: '2026-12-18T00:00:00Z' }
+  const w = await mount(Voucher, 'en')
+  const badge = () => w.find(n => String(n.props.class).startsWith('status-badge'))
+  expect(badge().props.class).toContain('valid')
+  expect(w.text()).toContain('Valid until 18 Dec 2026, 08:00 (MYT)')
+  vi.advanceTimersByTime(1000)
+  for (let i = 0; i < 6; i++) await nextTick()
+  expect(badge().props.class).toContain('expired')
+  expect([badge().text, ...badge().children.map(n => n.text)].join(' ')).toContain(messages.en.voucherExpiry.statusExpired)
+  expect(w.text()).toContain(messages.en.voucherExpiry.expiredNote)
+  expect(w.text()).not.toContain(messages.en.voucher.adminHint)
+  vi.useRealTimers()
+})
+
+it('public page labels a legacy voucher without a deadline', async () => {
+  state.voucher = { code: 'RVM-CODE', status: 'valid', reward_name: 'Coffee', holder: 'Owner', is_demo: false,
+    redeemed_at: '2026-11-04T00:00:00Z', used_at: null, expires_at: null }
+  const w = await mount(Voucher, 'my')
+  expect(w.text()).toContain(messages.my.voucherExpiry.noExpiry)
+  expect(w.find(n => String(n.props.class).startsWith('status-badge')).props.class).toContain('valid')
 })
