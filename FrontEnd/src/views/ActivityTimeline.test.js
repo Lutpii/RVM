@@ -76,6 +76,11 @@ it('selected specific kind remains visible when the panel closes',async()=>{
  w.find(n=>n.type==='button'&&n.props.class==='done-btn').props.onClick();await flushHistory()
  expect(w.text()).toContain('Point adjustments')
 })
+it('server_activity_reasons_after_seen_reset renders lasting preset/custom reasons with legacy fallback',async()=>{
+ state.get.mockResolvedValue(reply([event(1,{public_reason:{code:'demo_reset',text:'Demo points reset'}}),event(2,{public_reason:{code:'other',text:'Correction from booth'}}),event(3)]))
+ await mount();expect(w.text()).toContain('Demo points reset');expect(w.text()).toContain('Correction from booth');expect(w.text()).toContain('Account event 3')
+ win.dispatchEvent(new Event('focus'));await flushHistory();expect(w.text()).toContain('Demo points reset')
+})
 it('manual dates replace preset labels and kiosk transition resets a cashout-only filter',async()=>{
  await mount();await panel();const preset=w.find(n=>n.type==='button'&&n.text==='Last 7 days');preset.props.onClick();await flushHistory()
  await setHistoryField(w,'history-from','2026-12-01');await setHistoryField(w,'history-to','2026-12-03')

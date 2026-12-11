@@ -493,6 +493,10 @@
                         <PhPencilSimple class="user-action-icon" weight="regular" aria-hidden="true" />
                         {{ $t('adminUi.edit') }}
                       </button>
+                      <button type="button" class="action-btn edit-btn point-adjust-action" @click="adjustingPoints = user">
+                        <PhCoins class="user-action-icon" weight="regular" aria-hidden="true" />
+                        {{ $t('pointChanges.adjust') }}
+                      </button>
                       <button v-if="user.id !== auth.user?.id"
                               :class="['action-btn', user.account_status === 'suspended' ? 'reactivate-btn' : 'suspend-btn']"
                               @click="toggleSuspend(user)">
@@ -837,16 +841,12 @@
     <!-- ── Edit User Modal ── -->
     <CreateAccountSheet v-if="creatingAccount" :demo-enabled="demoAccountMeta.enabled" @close="creatingAccount=false" @created="fetchTabData('users',true)" />
     <RoleChangeSheet v-if="changingRole" :user="changingRole" :demo-enabled="demoAccountMeta.enabled" @close="changingRole=null" @changed="fetchTabData('users',true)" />
-    <ResetDemoPointsSheet v-if="resettingDemo" :count="demoAccountMeta.account_count" @close="resettingDemo=false" @changed="fetchTabData('users',true)" />
+    <ResetDemoPointsSheet v-if="resettingDemo" :count="demoAccountMeta.account_count" @close="resettingDemo=false" @changed="fetchTabData('users')" />
     <AccountSheet v-if="editingUser" :title="$t('adminUi.editUser')" initial-focus="#edit-user-name" @close="editingUser = null">
       <form @submit.prevent="saveUser">
         <div class="form-group">
           <label for="edit-user-name">{{ $t('adminUi.colName') }}</label>
           <input id="edit-user-name" v-model="editingUser.name" type="text" />
-        </div>
-        <div class="form-group">
-          <label for="edit-user-points">{{ accountRole(editingUser)==='demo'?$t('adminAccounts.demoBalance'):$t('adminUi.totalPoints') }}</label>
-          <input id="edit-user-points" v-model.number="editingUser.total_points" type="number" />
         </div>
         <div class="form-group">
           <label for="edit-user-verified">{{ $t('adminUi.colVerified') }}</label>
@@ -856,6 +856,8 @@
         <button type="submit" class="primary">{{ $t('adminUi.save') }}</button>
       </form>
     </AccountSheet>
+
+    <AdjustPointsSheet v-if="adjustingPoints" :user="adjustingPoints" @close="adjustingPoints = null" @changed="pointAdjustmentChanged" />
 
     <!-- ── Incorrect Detection Review Modal ── -->
     <div v-if="reviewingDetection" class="modal-overlay" @click.self="closeIncorrectReview">
@@ -1285,6 +1287,7 @@ import AccountSheet from '@/components/admin/users/AccountSheet.vue'
 import CreateAccountSheet from '@/components/admin/users/CreateAccountSheet.vue'
 import RoleChangeSheet from '@/components/admin/users/RoleChangeSheet.vue'
 import ResetDemoPointsSheet from '@/components/admin/users/ResetDemoPointsSheet.vue'
+import AdjustPointsSheet from '@/components/admin/users/AdjustPointsSheet.vue'
 import { PhFlask, PhShieldCheck } from '@phosphor-icons/vue'
 import NeedsCheckItems from '@/components/admin/NeedsCheckItems.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -1312,7 +1315,7 @@ import {
   PhGlobe, PhStar, PhPackage, PhRobot, PhWarningOctagon, PhGear, PhWifiSlash,
   PhDownloadSimple, PhEnvelopeSimple, PhBellSlash, PhTrash,
   PhCheckCircle, PhXCircle, PhCamera, PhCheck, PhMapPin, PhPencilSimple, PhUploadSimple, PhCrop,
-  PhWrench, PhArrowCounterClockwise, PhClockCounterClockwise, PhLink, PhCopy, PhCube, PhLeaf,
+  PhWrench, PhCoins, PhArrowCounterClockwise, PhClockCounterClockwise, PhLink, PhCopy, PhCube, PhLeaf,
 } from '@phosphor-icons/vue'
 import { kioskLink } from '@/utils/admin/kioskLink.js'
 import { weekdayLabel } from '@/utils/admin/weekdayLabel.js'
@@ -1605,6 +1608,7 @@ const redemptionsTotal = ref(0)
 const redemptionsLastPage = ref(1)
 
 const editingUser = ref(null)
+const adjustingPoints = ref(null)
 const creatingAccount = ref(false)
 const changingRole = ref(null)
 const resettingDemo = ref(false)
@@ -2781,15 +2785,21 @@ async function requestBinCollection() {
 
 // ── User management ──
 let editingUserOriginal = null
-function editUser(user) { const snapshot={...user,total_points:accountRole(user)==='demo'?user.demo_total_points:user.total_points}; editingUserOriginal={...snapshot}; editingUser.value={...snapshot} }
+function editUser(user) { editingUserOriginal={...user}; editingUser.value={...user} }
+
+async function pointAdjustmentChanged() {
+  // A replay returns the original result, which may predate later spending/credits.
+  auth.fetchMe()
+  showToast(t('pointChanges.saved'))
+  await fetchTabData('users')
+}
 
 async function saveUser() {
   const edited = editingUser.value
   const idx = users.value.findIndex(u => u.id === edited.id)
   try {
-    // Only changed fields; balance and role go in separate requests (server rule).
+    // Profile fields only; balances use the dedicated adjustment endpoint.
     for (const payload of userEditRequests(editingUserOriginal, edited)) {
-      if(accountRole(edited)==='demo'&&Object.hasOwn(payload,'total_points')) {payload.demo_total_points=payload.total_points;delete payload.total_points}
       const res = await api.put(`/admin/users/${edited.id}`, payload)
       if (idx > -1) users.value[idx] = { ...users.value[idx], ...payload, ...(res.data?.user || {}) }
     }

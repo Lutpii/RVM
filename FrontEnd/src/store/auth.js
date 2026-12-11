@@ -2,24 +2,35 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import api, { registerClearAuth, registerPasswordRequired, identityGuard } from '@/services/api'
 import { resetIdleActivity, clearIdleActivity } from '@/utils/idleActivity'
+import { pointBalance } from '@/utils/pointIntegers'
+
+function checkedUser(data) {
+  if (!data) return null
+  return {...data,total_points:pointBalance(data.total_points ?? 0),demo_total_points:pointBalance(data.demo_total_points ?? 0)}
+}
+function cachedUser() {
+  try { return checkedUser(JSON.parse(localStorage.getItem('rvm_user') || 'null')) }
+  catch { return null }
+}
 
 export const useAuthStore = defineStore('auth', () => {
-  const user  = ref(JSON.parse(localStorage.getItem('rvm_user') || 'null'))
+  const user  = ref(cachedUser())
   const token = ref(localStorage.getItem('rvm_token') || null)
 
   const isLoggedIn = computed(() => !!token.value && !!user.value)
   const effectiveRole = computed(() => user.value?.account_role ?? user.value?.role)
   const isAdmin = computed(() => effectiveRole.value === 'admin')
   const isDemo = computed(() => effectiveRole.value === 'demo')
-  const displayBalance = computed(() => Number((isDemo.value ? user.value?.demo_total_points : user.value?.total_points) ?? 0))
+  const displayBalance = computed(() => (isDemo.value ? user.value?.demo_total_points : user.value?.total_points) ?? 0)
   const mustChangePassword = computed(() => user.value?.must_change_password === true)
 
   function saveUser(userData) {
+    userData = checkedUser(userData)
     user.value = userData
     localStorage.setItem('rvm_user', JSON.stringify(userData))
     // Server snapshots replace cached values, including lower balances after a debit/reset.
     for (const [currency, field] of [['real', 'total_points'], ['demo', 'demo_total_points']]) {
-      localStorage.setItem(`rvm_points:${userData.id}:${currency}:v2`, JSON.stringify(Number(userData[field] ?? 0)))
+      localStorage.setItem(`rvm_points:${userData.id}:${currency}:v2`, JSON.stringify(userData[field]))
     }
     localStorage.removeItem(`rvm_pts_${userData.id}`)
   }
@@ -56,7 +67,7 @@ export const useAuthStore = defineStore('auth', () => {
   // since suspendForKiosk() never touched storage, only the reactive state.
   function rehydrate() {
     identityGuard.bump()
-    const storedUser  = JSON.parse(localStorage.getItem('rvm_user') || 'null')
+    const storedUser  = cachedUser()
     const storedToken = localStorage.getItem('rvm_token') || null
     user.value  = storedUser
     token.value = storedToken
@@ -160,7 +171,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function updatePoints(newTotal, currency = 'real') {
-    if (!user.value || !['real', 'demo'].includes(currency) || !Number.isFinite(newTotal) || newTotal < 0) return
+    if (!user.value || !['real', 'demo'].includes(currency)) return
+    try { newTotal = pointBalance(newTotal) } catch { return }
     const field = currency === 'demo' ? 'demo_total_points' : 'total_points'
     saveUser({ ...user.value, [field]: newTotal })
   }

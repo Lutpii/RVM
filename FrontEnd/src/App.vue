@@ -12,6 +12,7 @@
     </main>
 
     <SessionFloat v-if="!auth.mustChangePassword" />
+    <PointNotices kind="add" />
 
     <Transition name="toast-fade">
       <ToastNotice v-if="toastState.show" :message="toastState.message" :type="toastState.type" @close="hideToast" />
@@ -34,6 +35,8 @@ import KioskDemoBanner from '@/components/KioskDemoBanner.vue'
 import DemoAccountBanner from '@/components/DemoAccountBanner.vue'
 import SessionFloat from '@/components/SessionFloat.vue'
 import ToastNotice from '@/components/ToastNotice.vue'
+import PointNotices from '@/components/PointNotices.vue'
+import { usePointNotices } from '@/composables/usePointNotices'
 import { createToast } from '@/utils/toast'
 import { useLenisScroll } from '@/composables/useLenisScroll'
 import { useIdleLogout } from '@/composables/useIdleLogout'
@@ -43,6 +46,7 @@ import { useIdleLogout } from '@/composables/useIdleLogout'
 const theme = ref(localStorage.getItem('rvm_theme') || 'light')
 const auth  = useAuthStore()
 const route = useRoute()
+provide('pointNotices',usePointNotices(auth,()=>isKioskFlowRoute(route)))
 useLenisScroll()
 const showAppNav = computed(() => route.meta.showAppNav === true && !auth.mustChangePassword)
 const showKioskDemo = computed(() => route.path.startsWith('/demo-kiosk/'))

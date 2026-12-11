@@ -16,7 +16,7 @@
       <strong class="voucher-code">{{ current.voucher_code }}</strong>
       <p :class="['voucher-state', status.state]">{{ $t(status.labelKey) }}</p>
       <p class="voucher-validity">{{ validityText }}</p>
-      <p class="voucher-date">{{ $t('rewards.redeemedOn', { date: formatDate(current.created_at) }) }}</p>
+      <p class="voucher-date">{{ redeemedText }}</p>
       <p v-if="saveError" class="save-error" role="alert">{{ saveError }}</p>
 
       <div class="voucher-actions">
@@ -37,7 +37,7 @@ import {isSimulated} from '@/utils/simulated'
 import { PhDownloadSimple, PhFlask } from '@phosphor-icons/vue'
 import { voucherQrDataUrl, voucherImageDataUrl } from '@/utils/voucher'
 import { rewardText } from '@/utils/rewardText'
-import { voucherStatus, voucherValidityText } from '@/utils/voucherStatus'
+import { voucherStatus, voucherValidityText, formatVoucherDeadline } from '@/utils/voucherStatus'
 import { useVoucherValidity } from '@/composables/useVoucherValidity'
 import api from '@/services/api'
 
@@ -80,11 +80,8 @@ const { nowMs } = useVoucherValidity(() => [current.value], isCurrent => refresh
 const status = computed(() => voucherStatus(current.value, 'rewards', nowMs.value))
 const inactive = computed(() => status.value.state !== 'valid')
 const validityText = computed(() => voucherValidityText(current.value, t, locale.value))
-
-function formatDate(value) {
-  const d = new Date(value)
-  return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-}
+// Malaysia time on every device, like the deadline line above it.
+const redeemedText = computed(() => t('rewards.redeemedOn', { date: formatVoucherDeadline(current.value.created_at, locale.value) }))
 
 async function saveImage() {
   saving.value = true
@@ -104,7 +101,7 @@ async function saveImage() {
       demoBand: t('demoRole.voucherBand'),
       code: current.value.voucher_code,
       rewardName: rewardName.value,
-      dateText: t('rewards.redeemedOn', { date: formatDate(current.value.created_at) }),
+      dateText: redeemedText.value,
       validityText: validityText.value,
       // Read at the final draw, so a deadline passed while drawing shows Expired.
       statusText: () => t(voucherStatus(current.value, 'rewards', Date.now()).labelKey),

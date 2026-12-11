@@ -16,10 +16,11 @@ import { useI18n } from 'vue-i18n'
 import { intlLocale } from '@/composables/useLanguage'
 import CarbonSourcesNote from './CarbonSourcesNote.vue'
 
-defineProps({ simulated: Boolean, points: { type: Number, default: 0 }, carbon: { type: Number, default: 0 } })
+defineProps({ simulated: Boolean, points: { type: [Number,String], default: 0 }, carbon: { type: Number, default: 0 } })
 const { t, locale } = useI18n()
 
 function number(value, digits) {
+  if (digits === 0 && typeof value === 'string' && /^\d+$/.test(value)) value = BigInt(value)
   return new Intl.NumberFormat(intlLocale(locale.value), {
     minimumFractionDigits: digits, maximumFractionDigits: digits,
   }).format(value)

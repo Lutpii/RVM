@@ -25,5 +25,5 @@ it('voucher list switches scope and nav badge fetch is always real',async()=>{
  api.get.mockResolvedValueOnce({data:{user:{id:2,role:'user',account_role:'demo',demo_total_points:90,total_points:800,saved_recipients_count:4}}}).mockResolvedValueOnce({data:{demo_role:{enabled:true,account_count:9}}})
  await state.openRoleChange({id:2});expect(state.changingRole.saved_recipients_count).toBe(4)
  api.get.mockResolvedValueOnce({data:{demo_role:{enabled:true,account_count:9}}});await state.openDemoReset();expect(state.demoAccountMeta.account_count).toBe(9)
- api.put=vi.fn(async()=>({data:{}}));state.editUser({id:2,role:'user',account_role:'demo',demo_total_points:90,total_points:800});expect(state.editingUser.total_points).toBe(90);state.editingUser.total_points=100;await state.saveUser();expect(api.put).toHaveBeenCalledWith('/admin/users/2',{demo_total_points:100})
+ api.put=vi.fn(async()=>({data:{}}));state.editUser({id:2,role:'user',account_role:'demo',demo_total_points:90,total_points:800});state.editingUser.total_points=100;state.editingUser.name='Renamed';await state.saveUser();expect(api.put).toHaveBeenCalledTimes(1);expect(api.put).toHaveBeenCalledWith('/admin/users/2',{name:'Renamed'})
 })

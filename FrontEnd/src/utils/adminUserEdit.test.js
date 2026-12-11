@@ -14,9 +14,10 @@ describe('userEditRequests', () => {
   it('never sends read-only fields', () => {
     expect(userEditRequests(original, { ...original, created_at: 'x', id: 9, account_status: 'suspended' })).toEqual([])
   })
-  it('sends balance first and role in a second request, never together', () => {
+  it('never sends retired balance fields, including mixed profile/role edits', () => {
     expect(userEditRequests(original, { ...original, total_points: 0, role: 'demo', name: 'B' }))
-      .toEqual([{ name: 'B', total_points: 0 }, { role: 'demo' }])
+      .toEqual([{ name: 'B' }, { role: 'demo' }])
+    expect(userEditRequests(original, { ...original, total_points: 90, demo_total_points: 60 })).toEqual([])
   })
   it('a role-only change is one request', () => {
     expect(userEditRequests(original, { ...original, role: 'admin' })).toEqual([{ role: 'admin' }])

@@ -120,6 +120,7 @@
 </template>
 
 <script setup>
+import { publicPointReason } from '@/utils/pointIntegers'
 import MaterialIcon from '@/components/MaterialIcon.vue'
 import {cashOutStatusKey} from '@/utils/simulated'
 import { ref, reactive, computed, inject, watch } from 'vue'
@@ -217,6 +218,8 @@ function materialList(materials) {
   return materials.map((m) => t('session.' + m).toLowerCase()).join(', ')
 }
 function titleOf(e) {
+  const reason = publicPointReason(e.publicReason,t)
+  if (e.kind === 'adjustment' && reason) return reason
   if (e.kind === 'session') return e.machineName ? t('activity.recycledAt', { machine: e.machineName }) : t('activity.recycledSession')
   if (e.kind === 'cashout' && e.simulated) return `${t('demoRole.simulatedRm')} ${rm(e.amountSen)}`
   if (e.kind === 'cashout') return t('activity.cashOut', { rm: rm(e.amountSen), provider: EWALLET_SHORT[e.provider] || e.provider || '' })

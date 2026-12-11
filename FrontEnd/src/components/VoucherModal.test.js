@@ -79,3 +79,13 @@ it.each([['used','2026-12-05T00:00:00Z',messages.en.rewards.statusUsed],['unavai
  await wrapper.find(n=>n.props.class==='save-btn').props.onClick();await flush()
  expect(anchor.href).toBe(`data:${label}|${messages.en.voucherExpiry.noExpiry}`)
 })
+it.each([['en','Redeemed 4 Dec 2026, 08:00 (MYT)'],['my','Ditebus 4 Dis 2026, 08:00 (MYT)'],['id','Ditukar 4 Des 2026, 08.00 (MYT)']])('redeemed date is shown and saved in Malaysia time (%s)',async(locale,expected)=>{
+ api.get.mockResolvedValue({data:{voucher:{code:'RVM-REAL-0003',status:'valid',is_demo:false,used_at:null,expires_at:DEADLINE}}})
+ voucherImageDataUrl.mockReset().mockResolvedValue('data:image/png;base64,test')
+ mountSheet({voucher_code:'RVM-REAL-0003',reward_name:'Coffee',status:'valid',created_at:'2026-12-04T00:00:00Z',expires_at:DEADLINE},locale)
+ await flush()
+ const date=wrapper.find(n=>n.props.class==='voucher-date')
+ expect(textOf(date).replace(/\s+/g,' ').trim()).toBe(expected)
+ await wrapper.find(n=>n.props.class==='save-btn').props.onClick();await flush()
+ expect(voucherImageDataUrl.mock.calls.at(-1)[0].dateText).toBe(expected)
+})

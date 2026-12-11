@@ -18,6 +18,7 @@
       <div class="section-pad">
         <div v-if="demoDataLabel && auth.isDemo" class="demo-row"><DemoDataBadge /></div>
         <PointsCo2Card :simulated="auth.isDemo" :points="auth.displayBalance" :carbon="Number(auth.user?.total_carbon_saved || 0)" />
+        <PointNotices kind="remove" />
         <CashOutHomeCard />
       </div>
     </template>
@@ -37,7 +38,7 @@
       </div>
     </div>
 
-    <div class="section-pad"><CashOutHomeCard /></div>
+    <div class="section-pad"><PointNotices kind="remove" /><CashOutHomeCard /></div>
 
     </template>
     <section class="section-pad">
@@ -72,6 +73,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useAuthStore } from '@/store/auth'
+import PointNotices from '@/components/PointNotices.vue'
 import api from '@/services/api'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'

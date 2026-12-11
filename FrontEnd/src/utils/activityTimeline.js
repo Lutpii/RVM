@@ -12,6 +12,7 @@ export function presentActivityEvents(events = []) {
     materials:e.materials || [], material:e.materials?.[0] ?? null,
     simulated:e.simulated === true, isDemo:e.currency === 'demo', item:e.item,
     title:e.item?.reward_name ?? e.item?.description ?? '',
+    publicReason:e.public_reason ? {code:e.public_reason.code ?? null,text:e.public_reason.text ?? null} : null,
     sessionCode:e.item?.session_code, machineName:e.item?.machine_name, itemCount:e.item?.total_items ?? 0,
     amountSen:e.item?.amount_sen, provider:e.item?.destination?.provider ?? null,
     destinationType:e.item?.destination?.type ?? null, status:e.item?.status,

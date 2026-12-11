@@ -16,16 +16,15 @@ async function render(locale, prepare) {
  app.mixin({created(){if(this.$.type.__name==='AdminView')prepare(this.$.setupState)}})
  const ctx={};const html=await renderToString(app,ctx);return html+Object.values(ctx.teleports||{}).join('')
 }
-it.each(['en','my','id'])('demo balance editor has a labelled dialog and labelled fields (%s)',async locale=>{
+it.each(['en','my','id'])('user editor has a labelled dialog and labelled fields, no balance field (%s)',async locale=>{
  const html=await render(locale,state=>state.editUser({id:2,name:'Demo owner',role:'demo',demo_total_points:42,total_points:900,is_verified:1}))
  expect(html).toMatch(/role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="account-sheet-title"/)
  expect(html).toMatch(/<h2 id="account-sheet-title"[^>]*>/)
- for(const id of ['edit-user-name','edit-user-points','edit-user-verified']){
+ for(const id of ['edit-user-name','edit-user-verified']){
   expect(html).toContain('for="'+id+'"');expect(html).toContain('id="'+id+'"')
  }
- expect(html).toContain(messages[locale].adminAccounts.demoBalance)
- expect(html).toMatch(/<input[^>]*id="edit-user-points"[^>]*>/)
- expect(html).toMatch(/<input[^>]*value="42"[^>]*>/)
+ // Balances change only through the Adjust points sheet (Task 14).
+ expect(html).not.toContain('edit-user-points')
 })
 it('voucher scope selection has a selected class and visible non-colour indicator',async()=>{
  const html=await render('en',state=>{state.activeTab='rewards';state.dataScope='demo'})

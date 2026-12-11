@@ -42,7 +42,7 @@ export default {
     categories: { ewallet: 'Dompet Digital', food: 'Voucher Makanan', drink: 'Voucher Minuman', merch: 'Barang', shopping: 'Voucher Belanja' },
     myVouchers: 'Voucher Saya',
     voucherReady: 'Voucher Anda sudah siap!',
-    redeemedOn: 'Ditukar {date}',
+    redeemedOn: 'Ditukar {date} (MYT)',
     statusValid: 'Berlaku',
     statusUsed: 'Sudah dipakai',
     saveImage: 'Simpan gambar',

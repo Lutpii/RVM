@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest'
 import { presentActivityEvents, groupByDay } from './activityTimeline'
 
+it('server_activity_reasons_after_seen_reset only projects public reason fields',()=>{
+ const [row]=presentActivityEvents([{id:'adjustment-1',kind:'adjustment',points:'-9007199254740993',public_reason:{code:'demo_reset',text:'Demo points reset',internal_note:'SECRET'},item:{description:'Legacy fallback'}}])
+ expect(row.publicReason).toEqual({code:'demo_reset',text:'Demo points reset'})
+ expect(row.pointsChange).toBe('-9007199254740993')
+ expect(JSON.stringify(row)).not.toContain('SECRET')
+})
+
 it('presents server events in server order without re-merging or filtering',()=>{
  const item={session_code:'CODE',machine_name:'Lobby',total_items:4}
  const rows=presentActivityEvents([{id:'session-1',kind:'session',occurred_at:'2026-12-02T16:00:00Z',currency:'demo',simulated:true,materials:['paper'],points:12,item},

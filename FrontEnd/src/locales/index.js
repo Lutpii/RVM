@@ -1,4 +1,5 @@
 import { binAlerts } from './binAlerts.js'
+import { pointChanges } from './pointChanges.js'
 import { binSimulation } from './binSimulation.js'
 import { landingShowcase } from './landingShowcase.js'
 import { adminStations } from './adminStations.js'
@@ -59,7 +60,7 @@ export const messages = {
       categories: { ewallet: 'E-Wallet', food: 'Food Voucher', drink: 'Drink Voucher', merch: 'Merchandise', shopping: 'Shopping Voucher' },
       myVouchers: 'My Vouchers',
       voucherReady: 'Your voucher is ready!',
-      redeemedOn: 'Redeemed {date}',
+      redeemedOn: 'Redeemed {date} (MYT)',
       statusValid: 'Valid',
       statusUsed: 'Used',
       saveImage: 'Save image',
@@ -763,7 +764,7 @@ pwDifferent: "Different from your current password",pwMatches: "Confirmation mat
       categories: { ewallet: 'E-Dompet', food: 'Baucar Makanan', drink: 'Baucar Minuman', merch: 'Barangan', shopping: 'Baucar Belanja' },
       myVouchers: 'Baucar Saya',
       voucherReady: 'Baucar anda sudah sedia!',
-      redeemedOn: 'Ditebus {date}',
+      redeemedOn: 'Ditebus {date} (MYT)',
       statusValid: 'Sah',
       statusUsed: 'Telah digunakan',
       saveImage: 'Simpan gambar',
@@ -1431,6 +1432,7 @@ pwDifferent: "Berbeza daripada kata laluan semasa",pwMatches: "Pengesahan sepada
 
 // Admin panel text lives in adminUi.js (one file, three languages).
 for (const lang of ['en', 'my', 'id']) {
+  messages[lang].pointChanges = pointChanges[lang]
   messages[lang].demoRole = demoRole[lang]
   messages[lang].adminStations = adminStations[lang]
   messages[lang].binAlerts = binAlerts[lang]
