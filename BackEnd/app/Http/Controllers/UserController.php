@@ -252,8 +252,8 @@ class UserController extends Controller
                 'carbon_saved_kg'     => $platform ? $totals['carbon'] : round($totals['carbon'], 2),
                 'earned_this_month'   => (int) $month->earned,
                 'redeemed_this_month' => (int) $month->redeemed,
-                'active_vouchers'     => ReportingScope::redemptions(RewardRedemption::query(), $scope)->where('user_id', $user->id)
-                    ->whereNotNull('voucher_code')->whereNull('used_at')->count(),
+                'active_vouchers'     => \App\Support\VoucherPolicy::applyActive(ReportingScope::redemptions(RewardRedemption::query(), $scope)
+                    ->where('user_id', $user->id), \App\Support\VoucherPolicy::now())->count(),
             ],
         ]);
     }

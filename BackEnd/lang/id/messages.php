@@ -159,6 +159,7 @@ return [
     'user_deleted' => 'Pengguna dihapus.',
     'user_not_found' => 'Pengguna tidak ditemukan.',
     'voucher_already_used' => 'Voucher ini sudah dipakai.',
+    'voucher_expired' => 'Voucher ini sudah kedaluwarsa dan tidak bisa dipakai lagi.',
     'voucher_not_found' => 'Voucher tidak ditemukan.',
     'machine_has_history' => 'Mesin ini punya riwayat daur ulang, jadi tidak bisa dihapus. Ubah statusnya menjadi Tidak Aktif.',
     'maps_link_invalid' => 'Lokasi tidak bisa dibaca dari link ini. Tempel link Google Maps (Bagikan, Salin link).',
@@ -201,4 +202,6 @@ return [
     'platform_booth_skipped' => 'Akun stan dilewati. Pilih akun demo yang aktif di pengaturan stan.',
     'demo_generator_failed' => 'Data demo tidak diubah: :reason',
     'discovery_schema_invalid' => 'Versi daftar stasiun ini tidak didukung. Muat ulang halaman dan coba lagi.',
+    'reward_category_conflict' => 'Nama atau terjemahan kategori bertentangan. Periksa kategori bersama terlebih dahulu.',
+    'reward_category_referenced' => 'Kategori ini masih tertaut ke hadiah. Pindahkan hadiah ke kategori lain sebelum menghapusnya.',
 ];

@@ -34,6 +34,7 @@ use App\Services\RewardConfigService;
 use App\Services\AdminTableExport;
 use App\Support\RecordClass;
 use App\Support\ReportingScope;
+use App\Support\VoucherPolicy;
 use App\Support\AdminAudit;
 use App\Support\OpsPause;
 use Illuminate\Database\Eloquent\Builder;
@@ -1407,7 +1408,7 @@ class AdminController extends Controller
 
     public function rewardItems(Request $request): JsonResponse
     {
-        $items = RewardItem::latest()->paginate($this->resolvePerPage($request));
+        $items = RewardItem::with('rewardCategory')->latest()->paginate($this->resolvePerPage($request));
         return response()->json(['success' => true, 'reward_items' => $items]);
     }
 
@@ -1421,12 +1422,25 @@ class AdminController extends Controller
         'category_id'    => 'nullable|string|max:50',
     ];
 
+    private function rewardCategoryFields(array $fields): array
+    {
+        if (!array_key_exists('reward_category_id', $fields)) return $fields;
+        if ($fields['reward_category_id'] === null) {
+            return array_replace($fields, ['category' => null, 'category_en' => null, 'category_id' => null]);
+        }
+        // The category cannot disappear between validation and item persistence.
+        abort_unless(\App\Models\RewardCategory::whereKey($fields['reward_category_id'])->lockForUpdate()->first(), 422);
+        unset($fields['category'], $fields['category_en'], $fields['category_id']);
+        return $fields;
+    }
+
     public function createRewardItem(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'name'         => 'required|string|max:150',
             'description'  => 'nullable|string',
             'category'     => 'nullable|string|max:50',
+            'reward_category_id' => 'nullable|integer|exists:reward_categories,id',
             ...self::REWARD_TRANSLATION_RULES,
             'points_cost'  => 'required|integer|min:1',
             'stock'        => 'nullable|integer|min:0',
@@ -1436,17 +1450,24 @@ class AdminController extends Controller
             'image'        => 'nullable|file|image|mimes:jpg,jpeg,png|max:5120',
         ]);
 
-        $item = RewardItem::create([
-            'name'        => $validated['name'],
-            'description' => $validated['description'] ?? null,
-            'category'    => $validated['category'] ?? null,
-            ...array_intersect_key($validated, self::REWARD_TRANSLATION_RULES),
-            'points_cost' => $validated['points_cost'],
-            'stock'       => $validated['stock'] ?? null,
-            'valid_from'  => $validated['valid_from'] ?? null,
-            'valid_until' => $validated['valid_until'] ?? null,
-            'is_active'   => $request->boolean('is_active', true),
-        ]);
+        $item = DB::transaction(function () use ($request, $validated) {
+            \App\Services\RewardCategories::lockWrites();
+            $actor = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            abort_unless($actor->isAdminRole() && $actor->account_status !== 'suspended', 403);
+            $validated = $this->rewardCategoryFields($validated);
+            return RewardItem::create([
+                'name'        => $validated['name'],
+                'description' => $validated['description'] ?? null,
+                'category'    => $validated['category'] ?? null,
+                'reward_category_id' => $validated['reward_category_id'] ?? null,
+                ...array_intersect_key($validated, self::REWARD_TRANSLATION_RULES),
+                'points_cost' => $validated['points_cost'],
+                'stock'       => $validated['stock'] ?? null,
+                'valid_from'  => $validated['valid_from'] ?? null,
+                'valid_until' => $validated['valid_until'] ?? null,
+                'is_active'   => $request->boolean('is_active', true),
+            ]);
+        }, 3);
         if ($request->hasFile('image')) {
             $item->storeImage($request->file('image'));
         }
@@ -1464,6 +1485,7 @@ class AdminController extends Controller
             'name'         => 'sometimes|required|string|max:150',
             'description'  => 'nullable|string',
             'category'     => 'nullable|string|max:50',
+            'reward_category_id' => 'nullable|integer|exists:reward_categories,id',
             ...self::REWARD_TRANSLATION_RULES,
             'points_cost'  => 'sometimes|required|integer|min:1',
             'stock'        => 'nullable|integer|min:0',
@@ -1479,7 +1501,15 @@ class AdminController extends Controller
             $validated['is_active'] = $request->boolean('is_active');
         }
 
-        $item->update($validated);
+        $item = DB::transaction(function () use ($request, $validated, $id) {
+            \App\Services\RewardCategories::lockWrites();
+            $actor = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            abort_unless($actor->isAdminRole() && $actor->account_status !== 'suspended', 403);
+            $validated = $this->rewardCategoryFields($validated);
+            $item = RewardItem::whereKey($id)->lockForUpdate()->firstOrFail();
+            $item->update($validated);
+            return $item;
+        }, 3);
 
         // After the field update, so a failed validate() above never touches
         // the still-in-use image.
@@ -1506,27 +1536,53 @@ class AdminController extends Controller
     public function exportRedemptions(Request $request, AdminTableExport $export)
     {
         $scope = $this->voucherScope($request);
+        $status = $this->voucherStatusFilter($request);
+        $at = VoucherPolicy::now();
         $query = RewardRedemption::with('user');
         ReportingScope::applyClass($query, 'reward_redemptions', $scope);
+        VoucherPolicy::applyStatus($query, $status, $at);
         $redemptions = $query->orderByDesc('created_at')->get();
         $this->log($request->user(), 'export_csv', 'reward_redemptions', 0, "Exported {$redemptions->count()} redemptions (Excel)", [], ['exportRedemptions', ['n' => $redemptions->count()]]);
 
-        return $export->download('Redemption history', 'rvm_redemptions', [__('messages.voucher_scope') => __('messages.reporting_scope_' . $scope)],
-            ['Date', 'User', 'User ID', 'Reward', 'Points spent', 'Cash (RM)', 'E-wallet', 'E-wallet account', 'Voucher code', 'Voucher used', __('messages.voucher_fulfilment')],
+        $filters = [__('messages.voucher_scope') => __('messages.reporting_scope_' . $scope)];
+        if ($status !== 'all') $filters['Voucher status'] = self::VOUCHER_STATUS_LABELS[$status];
+        return $export->download('Redemption history', 'rvm_redemptions', $filters,
+            ['Date', 'User', 'User ID', 'Reward', 'Points spent', 'Cash (RM)', 'E-wallet', 'E-wallet account', 'Voucher code', 'Voucher used', __('messages.voucher_fulfilment'), 'Voucher status', 'Valid until (MYT)'],
             $redemptions->map(fn ($r) => [
                 $r->created_at?->format('Y-m-d H:i'), $r->user?->name ?? $r->user_name_snapshot, $this->displayUserId($r->user),
                 $r->reward_name, (int) $r->points_spent, $r->cash_amount_rm,
                 $r->ewallet_provider, $this->maskedCashAccount($r), $r->voucher_code,
                 $r->used_at?->format('Y-m-d H:i') ?? 'Not yet',
                 $scope === 'demo' ? __($r->isCashOut() ? 'messages.cash_out_demo_notice' : 'messages.voucher_demo_notice') : null,
+                ...$this->voucherValidityCells($r, $at),
             ]));
+    }
+
+    private const VOUCHER_STATUS_LABELS = ['valid' => 'Valid', 'used' => 'Used', 'expired' => 'Expired',
+        'simulated' => 'Simulated', 'simulated_used' => 'Simulated, used', 'simulated_expired' => 'Simulated, expired',
+        'unavailable' => 'Unavailable'];
+
+    /** [status, deadline in MYT]; cash-outs have neither. */
+    private function voucherValidityCells(RewardRedemption $r, \Carbon\Carbon $at): array
+    {
+        if ($r->isCashOut() || !$r->voucher_code) return ['N/A', 'N/A'];
+        return [self::VOUCHER_STATUS_LABELS[VoucherPolicy::status($r, $at)['status']],
+            $r->expires_at?->setTimezone('Asia/Kuala_Lumpur')->format('Y-m-d H:i') ?? 'No expiry date'];
+    }
+
+    private function voucherStatusFilter(Request $request): string
+    {
+        return $request->validate(['status' => ['sometimes', 'string', \Illuminate\Validation\Rule::in(VoucherPolicy::STATUSES)]])['status'] ?? 'all';
     }
 
     public function redemptions(Request $request): JsonResponse
     {
         $scope = $this->voucherScope($request);
+        $status = $this->voucherStatusFilter($request);
         $query = RewardRedemption::with('user', 'rewardItem:id,name_en,name_id')->whereNull('ewallet_provider');
         ReportingScope::applyClass($query, 'reward_redemptions', $scope);
+        // Same classification and clock as each row's status, before pagination.
+        VoucherPolicy::applyStatus($query, $status, VoucherPolicy::now());
         $redemptions = $query
             ->orderByDesc('created_at')
             ->paginate($this->resolvePerPage($request))->withQueryString()
@@ -1591,7 +1647,15 @@ class AdminController extends Controller
                 ], 409);
             }
 
-            $redemption->update(['used_at' => now(), 'used_by' => $actor->id]);
+            // Time is sampled AFTER the actor/owner/voucher lock waits.
+            $at = VoucherPolicy::now();
+            if (VoucherPolicy::isExpired($redemption, $at)) {
+                return response()->json(['success' => false, 'code' => 'voucher_expired',
+                    'message' => __('messages.voucher_expired'),
+                    'voucher' => RewardController::formatVoucher($redemption)], 409);
+            }
+
+            $redemption->update(['used_at' => $at, 'used_by' => $actor->id]);
             if ($simulated) {
                 $this->log($actor, 'use_simulated_voucher', 'reward_redemption', $redemption->id,
                     __('messages.voucher_demo_used'),

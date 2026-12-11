@@ -159,6 +159,7 @@ return [
     'user_deleted' => 'Pengguna dipadam.',
     'user_not_found' => 'Pengguna tidak ditemui.',
     'voucher_already_used' => 'Baucar ini sudah digunakan.',
+    'voucher_expired' => 'Baucar ini telah tamat tempoh. Ia tidak boleh digunakan lagi.',
     'voucher_not_found' => 'Baucar tidak ditemui.',
     'machine_has_history' => 'Mesin ini mempunyai sejarah kitar semula, jadi tidak boleh dipadam. Tukar statusnya kepada Tidak Aktif.',
     'maps_link_invalid' => 'Lokasi tidak dapat dibaca daripada pautan ini. Tampal pautan Google Maps (Kongsi, Salin pautan).',
@@ -201,4 +202,6 @@ return [
     'platform_booth_skipped' => 'Akaun reruai dilangkau. Pilih akaun demo yang aktif dalam tetapan reruai.',
     'demo_generator_failed' => 'Data demo tidak diubah: :reason',
     'discovery_schema_invalid' => 'Versi senarai stesen ini tidak disokong. Muat semula halaman dan cuba lagi.',
+    'reward_category_conflict' => 'Nama atau terjemahan kategori bercanggah. Semak kategori dikongsi dahulu.',
+    'reward_category_referenced' => 'Kategori ini masih dipautkan kepada ganjaran. Pindahkan ganjaran ke kategori lain sebelum memadamkannya.',
 ];

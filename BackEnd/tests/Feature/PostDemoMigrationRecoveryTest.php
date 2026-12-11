@@ -12,7 +12,9 @@ class PostDemoMigrationRecoveryTest extends TestCase
     {
         return ['station_spot' => ['2026_12_03_000001_add_spot_to_locations_table.php'],
             'fractional_bins' => ['2026_12_06_000001_change_bin_levels_to_decimal.php'],
-            'bin_alerts' => ['2026_12_06_000002_create_bin_alert_episodes_table.php']];
+            'bin_alerts' => ['2026_12_06_000002_create_bin_alert_episodes_table.php'],
+            'voucher_expiry' => ['2026_12_04_000001_add_expires_at_to_reward_redemptions_table.php'],
+            'reward_categories' => ['2026_12_04_000002_create_reward_categories_table.php']];
     }
 
     /** @dataProvider recoverableMigrations */
@@ -31,8 +33,16 @@ class PostDemoMigrationRecoveryTest extends TestCase
     {
         $this->assertSame('127.0.0.1', config('database.connections.mysql.host'));
         $this->assertContains(config('database.connections.mysql.database'), ['rvm_db_test_demo_codex', 'rvm_db_test_demo_claude']);
+        if (str_contains($file, 'create_reward_categories')) {
+            $this->recoverRewardCategories($file, $partial);
+            return;
+        }
         if (str_contains($file, 'create_bin_alert_episodes')) {
             $this->recoverAlerts($file, $partial);
+            return;
+        }
+        if (str_contains($file, 'add_expires_at_to_reward_redemptions')) {
+            $this->recoverVoucherExpiry($file, $partial);
             return;
         }
         if (str_contains($file, 'change_bin_levels_to_decimal')) {
@@ -119,6 +129,39 @@ class PostDemoMigrationRecoveryTest extends TestCase
         }
     }
 
+    private function recoverVoucherExpiry(string $file, bool $partial): void
+    {
+        $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
+        $name = basename($file, '.php');
+        $original = DB::table('migrations')->where('migration', $name)->sole();
+        $user = DB::table('users')->insertGetId(['name' => 'Recovery', 'email' => uniqid('recovery').'@test.local',
+            'role' => 'user', 'is_verified' => 1, 'total_points' => 0]);
+        $dated = DB::table('reward_redemptions')->insertGetId(['user_id' => $user, 'reward_name' => 'Kept',
+            'points_spent' => 100, 'voucher_code' => uniqid('RVM-'), 'expires_at' => '2026-12-18 00:00:00']);
+        $legacy = DB::table('reward_redemptions')->insertGetId(['user_id' => $user, 'reward_name' => 'Legacy',
+            'points_spent' => 100, 'voucher_code' => uniqid('RVM-')]);
+        $metadata = $this->metadata();
+        try {
+            DB::table('migrations')->where('migration', $name)->delete();
+            // Partial: the column committed, the index did not.
+            if ($partial) Schema::table('reward_redemptions', fn ($t) => $t->dropIndex('rr_user_expires_idx'));
+            $this->artisan('migrate', ['--path' => 'database/migrations/'.$file, '--force' => true])->assertExitCode(0);
+            $this->assertSame(1, DB::table('migrations')->where('migration', $name)->count());
+            $this->assertEquals($metadata, $this->metadata());
+            $this->assertTrue(MigrationGuards::hasIndex('reward_redemptions', 'rr_user_expires_idx'));
+            $this->assertSame('2026-12-18 00:00:00', DB::table('reward_redemptions')->where('id', $dated)->value('expires_at'));
+            $this->assertNull(DB::table('reward_redemptions')->where('id', $legacy)->value('expires_at'));
+            DB::table('reward_redemptions')->where('id', $legacy)->update(['expires_at' => '2026-12-31 16:00:00']);
+            $this->assertSame('2026-12-31 16:00:00', DB::table('reward_redemptions')->where('id', $legacy)->value('expires_at'));
+        } finally {
+            (require database_path('migrations/'.$file))->up();
+            DB::table('reward_redemptions')->whereIn('id', [$dated, $legacy])->delete();
+            DB::table('users')->where('id', $user)->delete();
+            DB::table('migrations')->where('migration', $name)->delete();
+            DB::table('migrations')->insert((array) $original);
+        }
+    }
+
     private function recoverAlerts(string $file, bool $partial): void
     {
         $this->artisan('migrate', ['--force'=>true])->assertExitCode(0);
@@ -166,6 +209,46 @@ class PostDemoMigrationRecoveryTest extends TestCase
             DB::table('bin_alert_episodes')->where('id',$episode)->delete();
             DB::table('rvm_machines')->where('id',$machine)->delete();
             DB::table('migrations')->where('migration',$name)->delete();
+            DB::table('migrations')->insert((array) $original);
+        }
+    }
+
+    private function recoverRewardCategories(string $file, bool $partial): void
+    {
+        $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
+        $name = basename($file, '.php');
+        $original = DB::table('migrations')->where('migration', $name)->sole();
+        $category = DB::table('reward_categories')->insertGetId(['name' => 'Kekal', 'name_en' => 'Kept',
+            'name_id' => 'Tetap', 'slug' => uniqid('recovery-'), 'created_at' => '2026-12-03 12:34:56']);
+        $item = DB::table('reward_items')->insertGetId(['name' => 'Recovery reward', 'points_cost' => 5,
+            'reward_category_id' => $category, 'category' => 'Legacy', 'category_id' => 'Teks Indonesia']);
+        $audit = DB::table('operational_audit_logs')->insertGetId(['principal' => 'migration-recovery', 'action' => 'category_recovery',
+            'created_at' => now(), 'details' => json_encode(['original_actor_id' => 321, 'before' => ['name' => 'Legacy'], 'after' => ['name' => 'Kekal']])]);
+        $auditBefore = DB::table('operational_audit_logs')->find($audit);
+        $categoryBefore = DB::table('reward_categories')->find($category);
+        $metadata = $this->metadata();
+        try {
+            DB::table('migrations')->where('migration', $name)->delete();
+            if ($partial) {
+                Schema::table('reward_items', function ($t) { $t->dropForeign('ri_reward_category_fk'); $t->dropIndex('ri_reward_category_idx'); });
+                Schema::table('reward_categories', function ($t) { $t->dropUnique('reward_categories_slug_unique'); $t->dropColumn('updated_at'); });
+            }
+            $this->artisan('migrate', ['--path' => 'database/migrations/'.$file, '--force' => true])->assertExitCode(0);
+            $this->assertSame(1, DB::table('migrations')->where('migration', $name)->count());
+            $this->assertEquals($metadata, $this->metadata());
+            $this->assertEquals($categoryBefore, DB::table('reward_categories')->find($category));
+            $this->assertEquals($auditBefore, DB::table('operational_audit_logs')->find($audit));
+            $this->assertSame('Teks Indonesia', DB::table('reward_items')->where('id', $item)->value('category_id'));
+            $this->assertSame($category, DB::table('reward_items')->where('id', $item)->value('reward_category_id'));
+            DB::table('reward_items')->where('id', $item)->update(['reward_category_id' => null]);
+            $this->assertNull(DB::table('reward_items')->where('id', $item)->value('reward_category_id'));
+            DB::table('reward_items')->where('id', $item)->update(['reward_category_id' => $category]);
+        } finally {
+            (require database_path('migrations/'.$file))->up();
+            DB::table('reward_items')->where('id', $item)->delete();
+            DB::table('reward_categories')->where('id', $category)->delete();
+            DB::table('operational_audit_logs')->where('id', $audit)->delete();
+            DB::table('migrations')->where('migration', $name)->delete();
             DB::table('migrations')->insert((array) $original);
         }
     }

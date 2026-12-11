@@ -647,7 +647,9 @@ class DemoDataGenerator
         $request = Request::create('/internal/generator/redeem', 'POST');
         $request->setUserResolver(fn () => $user);
         // Task 8 owns this branch in RewardController; reuse it, including all eligibility and stock guards.
-        $response = app(RewardController::class)->redeem($request, $item->id);
+        // The scoped clock issues the 14-day deadline from the simulated redemption time.
+        $response = \App\Support\VoucherPolicy::withSyntheticTime($time,
+            fn () => app(RewardController::class)->redeem($request, $item->id));
         if ($response->getStatusCode() !== 200) throw new \RuntimeException('Simulated voucher rejected: '.$response->getContent());
         $data = $response->getData(true);
         $redemption = RewardRedemption::findOrFail($data['redemption']['id']);
@@ -695,9 +697,13 @@ class DemoDataGenerator
             $t = $at();
             if ($t->lt($r->created_at->copy()->addDay())) $t = $r->created_at->copy()->addDay();
             if ($t->gt($close)) $t = $close->copy();
+            // A voucher past its deadline is never used: ordinary expiry is skipped.
+            if (\App\Support\VoucherPolicy::isExpired($r, $t)) continue;
             $request = Request::create('/internal/generator/use', 'POST', ['scope' => 'demo']);
             $request->setUserResolver(fn () => $this->admin);
-            $response = app(\App\Http\Controllers\AdminController::class)->useVoucher($request, $r->voucher_code);
+            $response = \App\Support\VoucherPolicy::withSyntheticTime($t,
+                fn () => app(\App\Http\Controllers\AdminController::class)->useVoucher($request, $r->voucher_code));
+            if ($response->getStatusCode() === 409 && ($response->getData(true)['code'] ?? null) === 'voucher_expired') continue;
             if ($response->getStatusCode() !== 200) throw new \RuntimeException('Simulated voucher use rejected.');
             $r->refresh()->forceFill(['used_at' => $t, 'updated_at' => $t])->saveQuietly();
             $log = AdminLog::where('action', 'use_simulated_voucher')->where('target_id', $r->id)->latest('id')->firstOrFail();

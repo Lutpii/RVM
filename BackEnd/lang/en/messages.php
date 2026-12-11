@@ -159,6 +159,7 @@ return [
     'user_deleted' => 'User deleted.',
     'user_not_found' => 'User not found.',
     'voucher_already_used' => 'This voucher has already been used.',
+    'voucher_expired' => 'This voucher has expired. It can no longer be used.',
     'voucher_not_found' => 'Voucher not found.',
     'voucher_demo_notice' => 'Demo voucher · cannot be exchanged for a reward',
     'voucher_demo_used' => 'Demo voucher marked used. No reward was given.',
@@ -201,4 +202,6 @@ return [
     'platform_booth_skipped' => 'Booth skipped. Choose an active demo account in the booth settings.',
     'demo_generator_failed' => 'Demo data was not changed: :reason',
     'discovery_schema_invalid' => 'This station list version is not supported. Reload the page and try again.',
+    'reward_category_conflict' => 'This category has conflicting names or translations. Review the shared category first.',
+    'reward_category_referenced' => 'This category is still linked to rewards. Move them to another category before deleting it.',
 ];

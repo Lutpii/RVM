@@ -198,10 +198,13 @@ class CashOutService
         });
     }
 
-    public function history(User $user): Collection
+    public function history(User $user, ?string $from = null, ?string $to = null): Collection
     {
-        return ReportingScope::applyClass(RewardRedemption::cashOut()->where('user_id', $user->id), 'reward_redemptions', $this->currency($user))
-            ->orderByDesc('created_at')->orderByDesc('id')->get();
+        [$start, $end] = \App\Support\HistoryDateBounds::forMytDates($from, $to, 'legacy_myt');
+        $query = ReportingScope::applyClass(RewardRedemption::cashOut()->where('user_id', $user->id), 'reward_redemptions', $this->currency($user));
+        if ($start !== null) $query->where('reward_redemptions.created_at', '>=', $start);
+        if ($end !== null) $query->where('reward_redemptions.created_at', '<', $end);
+        return $query->orderByDesc('created_at')->orderByDesc('id')->get();
     }
 
     public function claim(RewardRedemption $r, User $admin, string $actionId): array

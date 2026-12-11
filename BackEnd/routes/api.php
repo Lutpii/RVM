@@ -109,6 +109,7 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
     Route::put('/user/password', [UserController::class, 'updatePassword']);
     Route::delete('/user/account', [UserController::class, 'deleteAccount']);
     Route::get('/user/points-history', [UserController::class, 'pointsHistory']);
+    Route::get('/user/activity', [\App\Http\Controllers\ActivityController::class, 'index']);
     Route::get('/user/account-summary', [UserController::class, 'accountSummary']);
     Route::get('/user/sessions', [UserController::class, 'sessions']);
     Route::get('/user/active-session', [UserController::class, 'activeSession']);
@@ -218,6 +219,11 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
         Route::get('/carbon-factors', [AdminController::class, 'getCarbonFactors']);
         Route::put('/carbon-factors', [AdminController::class, 'updateCarbonFactors']);
         Route::get('/reward-items', [AdminController::class, 'rewardItems']);
+        Route::get('/reward-categories', [\App\Http\Controllers\Admin\RewardCategoryAdminController::class, 'index']);
+        Route::post('/reward-categories', [\App\Http\Controllers\Admin\RewardCategoryAdminController::class, 'store']);
+        Route::put('/reward-categories/{id}', [\App\Http\Controllers\Admin\RewardCategoryAdminController::class, 'update'])->whereNumber('id');
+        Route::delete('/reward-categories/{id}', [\App\Http\Controllers\Admin\RewardCategoryAdminController::class, 'destroy'])->whereNumber('id');
+        Route::post('/reward-categories/{id}/reassign', [\App\Http\Controllers\Admin\RewardCategoryAdminController::class, 'reassign'])->whereNumber('id');
         Route::post('/reward-items', [AdminController::class, 'createRewardItem']);
         Route::put('/reward-items/{id}', [AdminController::class, 'updateRewardItem']);
         Route::delete('/reward-items/{id}', [AdminController::class, 'deleteRewardItem']);

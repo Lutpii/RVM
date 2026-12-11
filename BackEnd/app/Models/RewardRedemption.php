@@ -20,7 +20,9 @@ class RewardRedemption extends Model
     protected $casts = ['cash_amount_rm' => 'float', 'used_at' => 'datetime', 'amount_sen' => 'integer',
         'rate_snapshot' => 'array', 'claimed_at' => 'datetime', 'paid_at' => 'datetime',
         'refunded_at' => 'datetime', 'needs_reconciliation' => 'boolean', 'source_payout_account_id' => 'integer',
-        'is_demo' => 'boolean', 'demo_refund_history_id' => 'integer'];
+        'is_demo' => 'boolean', 'demo_refund_history_id' => 'integer',
+        // Voucher deadline in UTC (legacy created_at/used_at stay in MYT).
+        'expires_at' => \App\Casts\UtcDateTime::class];
 
     public function scopeCashOut($query) { return $query->whereNotNull('ewallet_provider'); }
     public function isCashOut(): bool { return $this->ewallet_provider !== null; }

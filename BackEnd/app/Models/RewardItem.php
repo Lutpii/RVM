@@ -3,18 +3,20 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class RewardItem extends Model
 {
     protected $fillable = [
         'name', 'description', 'category', 'image_path', 'image_stored_at',
         'name_en', 'name_id', 'description_en', 'description_id', 'category_en', 'category_id',
-        'points_cost', 'stock', 'valid_from', 'valid_until', 'is_active',
+        'points_cost', 'stock', 'valid_from', 'valid_until', 'is_active', 'reward_category_id',
     ];
 
     protected $hidden = ['image_stored_at'];
 
     protected $casts = [
+        'reward_category_id' => 'integer',
         'valid_from' => 'datetime',
         'valid_until' => 'datetime',
         'is_active'  => 'boolean',
@@ -22,6 +24,33 @@ class RewardItem extends Model
     ];
 
     protected $appends = ['image_url'];
+
+    public function rewardCategory(): BelongsTo
+    {
+        return $this->belongsTo(RewardCategory::class);
+    }
+
+    public function toArray(): array
+    {
+        $fields = parent::toArray();
+        $fields['reward_category'] = $this->getRelationValue('rewardCategory')?->labels();
+        return $fields;
+    }
+
+    public function getCategoryAttribute($value): ?string
+    {
+        return $this->getRelationValue('rewardCategory')?->name ?? $value;
+    }
+
+    public function getCategoryEnAttribute($value): ?string
+    {
+        return $this->getRelationValue('rewardCategory')?->name_en ?? $value;
+    }
+
+    public function getCategoryIdAttribute($value): ?string
+    {
+        return $this->getRelationValue('rewardCategory')?->name_id ?? $value;
+    }
 
     // A relative path (not Storage::url(), which prepends config('filesystems.disks.public.url')
     // i.e. APP_URL) so this works regardless of APP_URL drift between environments (this project's

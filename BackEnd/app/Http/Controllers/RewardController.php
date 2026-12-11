@@ -11,6 +11,8 @@ use App\Services\DemoWallet;
 use App\Support\DemoRoleFlag;
 use App\Support\RecordClass;
 use App\Support\ReportingScope;
+use App\Support\VoucherPolicy;
+use App\Support\HistoryDateBounds;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +22,7 @@ class RewardController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $items = RewardItem::where('is_active', true)
+        $items = RewardItem::with('rewardCategory')->where('is_active', true)
             ->where(function ($q) {
                 $q->whereNull('valid_until')->orWhere('valid_until', '>=', now());
             })
@@ -40,6 +42,8 @@ class RewardController extends Controller
             'description_id' => $item->description_id,
             'category_en'    => $item->category_en,
             'category_id'    => $item->category_id,
+            'reward_category_id' => $item->reward_category_id,
+            'reward_category' => $item->rewardCategory?->labels(),
             'image_url'    => $item->image_url,
             'points_cost'  => $item->points_cost,
             'stock'        => $item->stock,
@@ -119,7 +123,9 @@ class RewardController extends Controller
                 'points_spent'   => $item->points_cost,
                 'voucher_code'   => $this->newVoucherCode($simulated),
             ]);
-            $redemption->forceFill(['is_demo' => $simulated])->save();
+            // 14-day deadline from the redemption time (generator: its synthetic time).
+            $redemption->forceFill(['is_demo' => $simulated,
+                'expires_at' => VoucherPolicy::issueTimes(VoucherPolicy::now())['expires_at']])->save();
 
             if ($simulated) {
                 $entry = app(DemoWallet::class)->debit($user, $item->points_cost, 'voucher:' . $redemption->id,
@@ -148,12 +154,21 @@ class RewardController extends Controller
 
     public function history(Request $request): JsonResponse
     {
+        $filters = $request->validate(['from' => 'nullable|string', 'to' => 'nullable|string',
+            'status' => ['nullable', \Illuminate\Validation\Rule::in(VoucherPolicy::STATUSES)]]);
+        [$start, $end] = HistoryDateBounds::forMytDates($filters['from'] ?? null, $filters['to'] ?? null, 'legacy_myt');
+        $at = VoucherPolicy::now();
         $query = RewardRedemption::where('user_id', $request->user()->id)
             ->whereNull('ewallet_provider')
             ->with('rewardItem:id,name_en,name_id');
         ReportingScope::applyClass($query, 'reward_redemptions', $request->user()->isDemo() ? 'demo' : 'real');
+        if ($start !== null) $query->where('reward_redemptions.created_at', '>=', $start);
+        if ($end !== null) $query->where('reward_redemptions.created_at', '<', $end);
+        VoucherPolicy::applyStatus($query, $filters['status'] ?? 'all', $at);
+        $active = VoucherPolicy::applyActive(RewardRedemption::query()->select('reward_redemptions.id'), $at);
         $redemptions = $query
-            ->orderByDesc('created_at')
+            ->orderByRaw('CASE WHEN reward_redemptions.id IN ('.$active->toSql().') THEN 0 ELSE 1 END', $active->getBindings())
+            ->orderByDesc('created_at')->orderByDesc('id')
             ->paginate(20)
             ->through(fn (RewardRedemption $r) => self::formatRedemption($r));
 
@@ -218,6 +233,7 @@ class RewardController extends Controller
             'holder'       => self::maskName($redemption->user?->name),
             ...self::voucherState($redemption),
             'used_at'      => $redemption->used_at,
+            'expires_at'   => $redemption->expires_at?->format('Y-m-d\TH:i:s\Z'),
         ];
     }
 
@@ -229,13 +245,7 @@ class RewardController extends Controller
 
     private static function voucherState(RewardRedemption $redemption): array
     {
-        $class = RecordClass::ofRedemption($redemption);
-        $demo = $class === 'demo';
-        return ['is_demo' => $demo, 'fulfillable' => $class === 'real' && !$redemption->used_at,
-            'status' => $demo ? ($redemption->used_at ? 'simulated_used' : 'simulated')
-                : ($class === 'real' ? ($redemption->used_at ? 'used' : 'valid') : 'unavailable'),
-            'notice' => $demo ? __('messages.voucher_demo_notice')
-                : ($class === 'real' ? null : __('messages.voucher_not_fulfillable'))];
+        return VoucherPolicy::status($redemption);
     }
 
     // "Adi Luthfi" -> "Adi L***": enough for a shop to match the person in
