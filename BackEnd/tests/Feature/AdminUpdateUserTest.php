@@ -26,24 +26,20 @@ class AdminUpdateUserTest extends TestCase
         return [$admin, $user];
     }
 
-    public function test_points_change_writes_ledger_row_and_logs_before_after(): void
+    public function test_legacy_balance_fields_rejected(): void
     {
         [, $user] = $this->actors();
-
-        $this->putJson("/api/admin/users/{$user->id}", ['total_points' => 150])->assertOk();
-        $row = PointsHistory::where('user_id', $user->id)->latest('id')->first();
-        $this->assertSame(50, (int) $row->points_change);
-        $this->assertSame('earned', $row->type);
-        $this->assertSame(150, (int) $row->balance_after);
-        $this->assertStringStartsWith('Admin adjustment', $row->description);
-        $d = json_decode(AdminLog::latest('id')->first()->details, true);
-        $this->assertEquals([100, 150], $d['changes']['total_points']);
-        $this->assertArrayHasKey('message', $d);
-
-        $this->putJson("/api/admin/users/{$user->id}", ['total_points' => 120])->assertOk();
-        $row = PointsHistory::where('user_id', $user->id)->latest('id')->first();
-        $this->assertSame(-30, (int) $row->points_change);
-        $this->assertSame('deducted', $row->type);
+        foreach ([['total_points' => 150], ['total_points' => 100], ['demo_total_points' => 0],
+            ['total_points' => null], ['total_points' => 150, 'name' => 'Changed'],
+            ['role' => 'admin', 'demo_total_points' => 10]] as $payload) {
+            $this->putJson("/api/admin/users/{$user->id}", $payload)->assertUnprocessable()
+                ->assertJsonPath('code', 'legacy_balance_fields_not_supported');
+        }
+        $this->assertSame(100, (int) $user->fresh()->total_points);
+        $this->assertSame('Old', $user->fresh()->name);
+        $this->assertSame('user', $user->fresh()->effectiveRole());
+        $this->assertDatabaseCount('points_history', 0);
+        $this->assertDatabaseCount('admin_logs', 0);
     }
 
     public function test_update_without_points_change_writes_no_ledger_row(): void
@@ -51,9 +47,7 @@ class AdminUpdateUserTest extends TestCase
         [, $user] = $this->actors();
         $before = PointsHistory::count();
 
-        // Role and balance now have separate submissions; retain the unchanged-balance regression.
-        $payload = ['total_points' => 100];
-        $payload['name'] = 'New';
+        $payload = ['name' => 'New'];
         $this->putJson("/api/admin/users/{$user->id}", $payload)->assertOk();
 
         $this->assertSame('New', $user->fresh()->name);

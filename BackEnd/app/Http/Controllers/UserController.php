@@ -13,7 +13,7 @@ use App\Services\UserImpactService;
 use App\Services\CashOut\CashOutService;
 use App\Services\CashOut\CashOutException;
 use App\Support\AvatarIcon;
-use App\Support\{MachineAudience, ReportingScope};
+use App\Support\{MachineAudience, PointHistoryPresenter, ReportingScope};
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
@@ -35,7 +35,7 @@ class UserController extends Controller
                 'avatar_icon'  => $user->avatar_icon,
                 'total_points' => $user->total_points,
                 'role'         => $user->effectiveRole(),
-                'demo_total_points' => (int) $user->demo_total_points,
+                'demo_total_points' => $user->demo_total_points,
                 'must_change_password' => (bool) $user->must_change_password,
                 'is_verified'  => $user->is_verified,
                 'created_at'   => $user->created_at,
@@ -139,7 +139,8 @@ class UserController extends Controller
             $history = \App\Models\DemoPointsHistory::where('user_id', $userId)
                 ->when(!$platform, fn ($q) => $q->whereNotIn('source_kind', ['compactor', 'composter']))
                 ->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->withQueryString();
-            $history->getCollection()->transform(function ($entry) {
+            $reasons = PointHistoryPresenter::reasons($request->user(), 'demo', 'demo_points_history', $history->getCollection()->pluck('id'));
+            $history->getCollection()->transform(function ($entry) use ($reasons) {
                 $entry->setAttribute('is_demo', true);
                 $entry->setAttribute('description', __('messages.history_demo_points'));
                 if (in_array($entry->source_kind, ['compactor', 'composter'], true)) {
@@ -150,7 +151,7 @@ class UserController extends Controller
                         ? __('messages.history_compactor', ['n' => ($source?->plastic_count ?? 0) + ($source?->aluminum_count ?? 0)])
                         : __('messages.history_composter', ['kg' => (float) ($source?->weight_kg ?? 0)]));
                 }
-                return $entry;
+                return array_replace($entry->toArray(), PointHistoryPresenter::numbers($entry), ['public_reason' => $reasons[$entry->id] ?? null]);
             });
             return response()->json(['success' => true, 'history' => $history]);
         }
@@ -178,7 +179,8 @@ class UserController extends Controller
                 ->pluck('weight_kg', 'id');
         }
 
-        $history->getCollection()->transform(function (PointsHistory $entry) use ($batchCounts, $depositWeights) {
+        $reasons = PointHistoryPresenter::reasons($request->user(), 'real', 'points_history', $history->getCollection()->pluck('id'));
+        $history->getCollection()->transform(function (PointsHistory $entry) use ($batchCounts, $depositWeights, $reasons) {
             $entry->description = match ($entry->source) {
                 'compactor' => __('messages.history_compactor', ['n' => $batchCounts[$entry->source_id] ?? 0]),
                 'composter' => __('messages.history_composter', ['kg' => (float) ($depositWeights[$entry->source_id] ?? 0)]),
@@ -189,7 +191,7 @@ class UserController extends Controller
             }
             $entry->setAttribute('is_demo', false);
 
-            return $entry;
+            return array_replace($entry->toArray(), PointHistoryPresenter::numbers($entry), ['public_reason' => $reasons[$entry->id] ?? null]);
         });
 
         return response()->json(['success' => true, 'history' => $history]);
@@ -245,7 +247,7 @@ class UserController extends Controller
             'summary' => [
                 'total_points'        => $user->isDemo() ? null : (int) $user->total_points,
                 'currency' => $scope,
-                'display_points' => (int) ($user->isDemo() ? $user->demo_total_points : $user->total_points),
+                'display_points' => \App\Support\PointNumbers::json($user->isDemo() ? $user->demo_total_points : $user->total_points),
                 'rm_label' => $user->isDemo() ? __('messages.reporting_simulated_rm') : 'RM',
                 'impact_label' => $user->isDemo() ? 'estimated' : 'actual',
                 'items_recycled'      => $totals['items'],

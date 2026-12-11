@@ -204,4 +204,12 @@ return [
     'discovery_schema_invalid' => 'Versi senarai stesen ini tidak disokong. Muat semula halaman dan cuba lagi.',
     'reward_category_conflict' => 'Nama atau terjemahan kategori bercanggah. Semak kategori dikongsi dahulu.',
     'reward_category_referenced' => 'Kategori ini masih dipautkan kepada ganjaran. Pindahkan ganjaran ke kategori lain sebelum memadamkannya.',
+
+    // Replay-safe point adjustments.
+    'legacy_balance_fields_not_supported' => 'Gunakan Laras mata untuk mengubah baki.',
+    'invalid_points' => 'Masukkan nombor bulat yang sah dalam had mata yang disokong.',
+    'invalid_point_reason' => 'Pilih sebab awam. Lain-lain memerlukan sebab sehingga 160 aksara; nota peribadi membenarkan 1000 aksara.',
+    'point_adjustment_conflict' => 'Kunci permintaan ini digunakan untuk operasi mata lain. Semak permintaan asal.',
+    'owner_not_found' => 'Akaun tidak lagi wujud.',
+    'point_operation_unresolved' => 'Operasi mata ini perlu disemak sebelum dicuba semula atau akaunnya dipadamkan.',
 ];

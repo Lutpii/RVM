@@ -250,20 +250,28 @@ class AdminController extends Controller
     {
         if (!User::whereKey($id)->exists()) return response()->json(['success' => false, 'message' => __('messages.user_not_found')], 404);
 
+        // Presence, including null/unchanged values, is rejected before any profile/role write.
+        if (array_key_exists('total_points', $request->all()) || array_key_exists('demo_total_points', $request->all())) {
+            DB::transaction(function () use ($request, $id) {
+                \App\Support\OpsPause::assertOpen();
+                $users = User::whereKey(array_unique([$request->user()->id, $id]))->orderBy('id')->lockForUpdate()->get();
+                $admin = $users->firstWhere('id', $request->user()->id);
+                if (!$admin || !$admin->isAdminRole() || $admin->account_status !== 'active') {
+                    throw new \App\Services\AccountRoleException('admin_required', 403);
+                }
+                throw new \App\Services\AccountRoleException('legacy_balance_fields_not_supported');
+            }, 3);
+        }
+
         $data = $request->validate([
             'name'         => 'sometimes|string|max:100',
             'email'        => 'sometimes|email|max:255|unique:users,email,' . $id,
             'phone'        => 'nullable|string|max:20',
-            'total_points' => 'sometimes|integer|min:0',
-            'demo_total_points' => 'sometimes|integer|min:0|max:9223372036854775807',
             'is_verified'  => 'sometimes|boolean',
             'role'         => 'sometimes|in:user,admin,demo',
             'account_status' => 'sometimes|in:active,suspended',
         ]);
 
-        if (array_key_exists('role', $data) && (array_key_exists('total_points', $data) || array_key_exists('demo_total_points', $data))) {
-            throw new \App\Services\AccountRoleException('role_and_balance_together');
-        }
         $admin = $request->user();
         // An admin can't lock themselves out (A08).
         if ((int) $id === (int) $admin->id && ($data['account_status'] ?? 'active') !== 'active') {
@@ -277,7 +285,7 @@ class AdminController extends Controller
         $user = null;
         try {
             DB::transaction(function () use ($id, $data, $admin, &$changes, &$user) {
-                if (array_key_exists('total_points', $data) || array_key_exists('demo_total_points', $data) || array_key_exists('role', $data)) {
+                if (array_key_exists('role', $data)) {
                     \App\Support\OpsPause::assertOpen();
                 }
                 $roleBefore = null;
@@ -297,19 +305,6 @@ class AdminController extends Controller
                 if ($roleBefore !== null && $roleBefore !== $user->effectiveRole()) {
                     $changes['role'] = [$roleBefore, $user->effectiveRole()];
                 }
-                if (array_key_exists('total_points', $data) && $user->isDemo()) {
-                    throw new \App\Services\AccountRoleException('real_points_for_demo');
-                }
-                if (array_key_exists('demo_total_points', $data)) {
-                    if (!$user->isDemo()) throw new \App\Services\AccountRoleException('demo_points_for_real');
-                    $old = $user->demo_total_points;
-                    $row = app(\App\Services\DemoWallet::class)->adjust($user, $admin, (int) $data['demo_total_points'], __('messages.demo_points_adjustment'));
-                    $changes['demo_total_points'] = [$old, $row->balance_after];
-                    $user = User::whereKey($id)->lockForUpdate()->firstOrFail();
-                }
-                if ((array_key_exists('total_points', $data) || array_key_exists('demo_total_points', $data)) && !$user->canEarnOrSpend()) {
-                    throw new \App\Services\AccountRoleException('role_change_not_allowed');
-                }
                 // X41: demoting or suspending an admin who holds an In-transfer claim would strand it.
                 if ($user->account_status !== 'suspended' && ($data['account_status'] ?? null) === 'suspended') {
                     app(CashOutService::class)->assertNoHeldClaims($user);
@@ -328,18 +323,6 @@ class AdminController extends Controller
                         ->update(['status' => 'expired', 'expires_at' => now()]);
                 }
 
-                if (isset($changes['total_points'])) {
-                    [$old, $new] = $changes['total_points'];
-                    $delta = (int) $new - (int) $old;
-                    PointsHistory::create([
-                        'user_id'        => $user->id,
-                        'transaction_id' => null,
-                        'points_change'  => $delta,
-                        'balance_after'  => (int) $new,
-                        'type'           => $delta > 0 ? 'earned' : 'deducted',
-                        'description'    => "Admin adjustment by {$admin->name}",
-                    ]);
-                }
                 $this->log($admin, 'update_user', 'user', $id, "Updated user: {$user->name}", ['changes' => $changes], ['updateUser', ['name' => $user->name]]);
             });
         } catch (CashOutException $e) {
@@ -349,17 +332,34 @@ class AdminController extends Controller
         return response()->json(['success' => true, 'user' => $user]);
     }
 
+    public function adjustPoints(Request $request, int $id): JsonResponse
+    {
+        abort_if($request->attributes->get('via_kiosk_token'), 403);
+        $data = $request->validate([
+            'request_key' => 'required|uuid', 'currency' => 'required|in:real,demo',
+            'direction' => 'required|in:add,remove', 'amount' => 'required',
+            'reason_code' => 'nullable|string', 'reason_text' => 'nullable|string', 'internal_note' => 'nullable|string',
+        ]);
+        try {
+            $amount = \App\Support\PointNumbers::interactive($data['amount'],
+                $data['currency'] === 'real' ? 2147483647 : \App\Support\PointNumbers::SAFE_MAX, true);
+            // The service re-reads and authorizes actor/owner under ordered locks.
+            $owner = new User(); $owner->id = $id;
+            return response()->json(app(\App\Services\PointAdjustment::class)->adjust($request->user(), $owner,
+                $data['currency'], $data['direction'], $amount, $data['reason_code'] ?? null,
+                $data['reason_text'] ?? null, $data['internal_note'] ?? null, $data['request_key']));
+        } catch (\App\Services\DemoWalletException $e) {
+            return response()->json(['success' => false, 'code' => $e->errorCode,
+                'message' => __('messages.'.$e->errorCode)], $e->httpStatus);
+        }
+    }
+
     public function resetDemoPoints(Request $request, \App\Services\DemoWallet $wallet): JsonResponse
     {
+        abort_if($request->attributes->get('via_kiosk_token'), 403);
+        $data = $request->validate(['request_key' => 'required|uuid']);
         try {
-            $count = DB::transaction(function () use ($request, $wallet) {
-                \App\Support\OpsPause::assertOpen();
-                $count = $wallet->resetAll($request->user());
-                DB::table('operational_audit_logs')->insert(['principal' => 'admin:'.$request->user()->id,
-                    'actor_id' => $request->user()->id, 'action' => 'demo_points_reset_all', 'created_at' => now(),
-                    'details' => json_encode(['reset_accounts' => $count], JSON_THROW_ON_ERROR)]);
-                return $count;
-            });
+            return response()->json($wallet->resetAll($request->user(), $data['request_key']));
         } catch (\App\Services\DemoWalletException $e) {
             if ($e->errorCode === 'simulated_cash_outs_open') {
                 return response()->json(['success' => false, 'code' => $e->errorCode,
@@ -368,7 +368,6 @@ class AdminController extends Controller
             return response()->json(['success' => false, 'code' => $e->errorCode,
                 'message' => __('messages.'.$e->errorCode)], $e->httpStatus);
         }
-        return response()->json(['success' => true, 'reset_accounts' => $count, 'message' => __('messages.demo_points_reset_all')]);
     }
 
     public function deleteUser(Request $request, int $id): JsonResponse

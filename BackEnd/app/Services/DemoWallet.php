@@ -3,11 +3,14 @@
 namespace App\Services;
 
 use App\Models\DemoPointsHistory;
+use App\Models\PointAdjustmentOperation;
 use App\Models\RewardRedemption;
 use App\Models\User;
 use App\Support\DemoRoleFlag;
 use App\Support\OpsPause;
 use App\Support\ReportingScope;
+use App\Support\AdminAudit;
+use App\Support\PointNumbers;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -46,27 +49,41 @@ final class DemoWallet
         return DB::transaction(function () use ($owner, $actor, $newBalance, $reason) {
             OpsPause::assertOpen();
             [$owner, $actor] = $this->lockAdminAndOwner($owner, $actor);
-            $this->requireDemo($owner);
-            if ($newBalance < 0) throw new DemoWalletException('invalid_points');
-            $this->validateReason($reason);
             $before = $owner->demo_total_points;
-            $row = $this->write($owner, $newBalance - $before, 'adjustment',
-                'admin-adjust:' . Str::uuid(), 'admin_adjustment', $actor->id);
+            $row = $this->adjustLocked($owner, $actor, $newBalance, $reason, 'admin-adjust:' . Str::uuid());
             $this->audit($actor, 'demo_points_adjusted', $owner, $before, $row, $reason);
             return $row;
         });
     }
 
-    public function resetAll(User $actor): int
+    /** Caller holds the barrier and its single ordered actor/owner lock pass. */
+    public function adjustLocked(User $owner, User $actor, int $newBalance, string $reason, string $eventKey): DemoPointsHistory
     {
-        return DB::transaction(function () use ($actor) {
+        $this->requireDemo($owner);
+        PointNumbers::interactive($newBalance);
+        $before = PointNumbers::interactive($owner->demo_total_points);
+        $this->validateReason($reason);
+        return $this->write($owner, $newBalance - $before, 'adjustment', $eventKey, 'admin_adjustment', $actor->id);
+    }
+
+    public function resetAll(User $actor, string $idempotencyKey): array
+    {
+        PointAdjustment::validateKey($idempotencyKey);
+        $idempotencyKey = strtolower($idempotencyKey);
+        $hash = PointAdjustment::payloadHash(['reset_all', $actor->id, 'demo', 'all_demo', 'demo_reset']);
+        return DB::transaction(function () use ($actor, $idempotencyKey, $hash) {
             OpsPause::assertOpen();
-            // Actor and every demo owner participate in ONE ascending-id locking pass.
-            $users = User::query()->where(function ($query) use ($actor) {
-                $query->effectiveRole('demo')->orWhere('id', $actor->id);
+            $replayOnly = PointAdjustment::hasStoredKey($idempotencyKey);
+            // Exactly one ascending user-lock pass. A replay never scans owners;
+            // operation hash/result are still verified under a current lock below.
+            $users = User::query()->where(function ($query) use ($actor, $replayOnly) {
+                $query->where('id', $actor->id);
+                if (!$replayOnly) $query->orWhere(fn ($owners) => $owners->effectiveRole('demo'));
             })->orderBy('id')->lockForUpdate()->get();
             $actor = $users->firstWhere('id', $actor->id);
             $this->requireAdmin($actor);
+            if ($previous = PointAdjustment::replay($idempotencyKey, $hash)) return $previous;
+            if ($replayOnly) throw new DemoWalletException('point_operation_unresolved', 409);
             $owners = $users->filter(fn (User $user) => $user->isDemo());
 
             // get(), not COUNT(*): lock current obligation rows after all owner locks.
@@ -76,12 +93,31 @@ final class DemoWallet
             $count = $requests->orderBy('id')->lockForUpdate()->get(['reward_redemptions.id'])->count();
             if ($count > 0) throw new DemoWalletException('simulated_cash_outs_open', 422, ['count' => $count]);
 
+            $operation = PointAdjustmentOperation::create(['request_key' => $idempotencyKey, 'payload_hash' => $hash,
+                'operation_type' => 'reset_all', 'actor_id' => $actor->id, 'original_actor_id' => $actor->id,
+                'currency' => 'demo', 'direction' => 'remove']);
             $reset = 0;
             foreach ($owners as $owner) {
-                if ($this->zeroLocked($owner, $actor, 'Reset all demo points')) $reset++;
+                $before = $owner->demo_total_points;
+                $row = $this->zeroLocked($owner, $actor, 'Demo points reset', 'admin-reset:'.$operation->id.':'.$owner->id);
+                if (!$row) continue;
+                $reset++;
+                app(PointNoticeWriter::class)->record('demo_points_history', $row->id, ['user_id' => $owner->id,
+                    'original_user_id' => $owner->id, 'currency' => 'demo', 'direction' => 'remove', 'points' => $before,
+                    'balance_after' => 0, 'reason_code' => 'demo_reset', 'reason_text' => 'Demo points reset']);
+                AdminAudit::record($actor, 'demo_points_reset', 'user', $owner->id, 'Demo points reset', [
+                    'before' => ['demo_total_points' => $before], 'after' => ['demo_total_points' => 0],
+                    'operation_id' => $operation->id, 'original_user_id' => $owner->id,
+                    'target_snapshot' => ['id' => $owner->id, 'name' => $owner->name, 'role' => $owner->effectiveRole()],
+                    'ledger_table' => 'demo_points_history', 'ledger_id' => $row->id,
+                    'reason_code' => 'demo_reset', 'reason_text' => 'Demo points reset'], ['demoPointsReset', ['name' => $owner->name]]);
             }
-            return $reset;
-        });
+            $response = ['success' => true, 'reset_accounts' => $reset, 'message' => __('messages.demo_points_reset_all')];
+            AdminAudit::record($actor, 'demo_points_reset_all', 'point_adjustment_operation', $operation->id,
+                'All demo points reset', ['operation_id' => $operation->id, 'reset_accounts' => $reset], ['demoPointsResetAll', ['count' => $reset]]);
+            $operation->forceFill(['response_json' => $response])->save();
+            return $operation->refresh()->response_json;
+        }, 3);
     }
 
     private function change(User $owner, int $points, string $type, string $eventKey, string $sourceKind, ?int $sourceId): DemoPointsHistory
@@ -116,7 +152,7 @@ final class DemoWallet
     /** Called only with the owner locked, including from resetAll's shared locking pass. */
     private function write(User $owner, int $delta, string $type, string $eventKey, string $sourceKind, ?int $sourceId): DemoPointsHistory
     {
-        $before = $owner->demo_total_points;
+        $before = PointNumbers::interactive($owner->demo_total_points, PHP_INT_MAX);
         if ($delta < 0 && $before < -$delta) throw new DemoWalletException('insufficient_demo_points');
         if ($before < 0 || ($delta > 0 && $before > PHP_INT_MAX - $delta)) {
             throw new DemoWalletException('invalid_points');
@@ -163,11 +199,11 @@ final class DemoWallet
         if (trim($reason) === '') throw new DemoWalletException('invalid_reason');
     }
 
-    private function zeroLocked(User $owner, User $actor, string $reason): ?DemoPointsHistory
+    public function zeroLocked(User $owner, User $actor, string $reason, ?string $eventKey = null): ?DemoPointsHistory
     {
-        $before = $owner->demo_total_points;
+        $before = PointNumbers::interactive($owner->demo_total_points, PHP_INT_MAX);
         if ($before === 0) return null;
-        $row = $this->write($owner, -$before, 'reset', 'admin-reset:' . Str::uuid(), 'admin_reset', $actor->id);
+        $row = $this->write($owner, -$before, 'reset', $eventKey ?? 'admin-reset:' . Str::uuid(), 'admin_reset', $actor->id);
         $this->audit($actor, 'demo_points_zeroed', $owner, $before, $row, $reason);
         return $row;
     }

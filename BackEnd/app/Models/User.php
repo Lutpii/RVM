@@ -12,7 +12,12 @@ class User extends Authenticatable {
     protected $fillable = ['name','email','phone','password_hash','google_id','avatar_url','avatar_icon','total_points','role','is_verified','otp_code','otp_expires_at','preferred_language','theme_preference','account_status'];
     protected $hidden   = ['password_hash','otp_code'];
     protected $casts    = ['display_no' => 'integer', 'last_login_at' => 'datetime',
-        'account_role' => 'string', 'demo_total_points' => 'integer', 'must_change_password' => 'boolean'];
+        'account_role' => 'string', 'must_change_password' => 'boolean'];
+
+    public function getDemoTotalPointsAttribute($value): int|string
+    {
+        return \App\Support\PointNumbers::json($value);
+    }
 
     public function effectiveRole(): string
     {

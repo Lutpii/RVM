@@ -76,7 +76,7 @@ class OpsPauseTest extends TestCase
         Sanctum::actingAs($admin);
         $routes = [
             ['POST', '/admin/users', []],
-            ['POST', '/admin/demo/reset-points', []],
+            ['POST', '/admin/demo/reset-points', ['request_key' => (string) \Illuminate\Support\Str::uuid()]],
             ['POST', '/sessions/start', []],
             ['POST', '/transactions/complete', []],
             ['POST', '/transactions/capture-image', []],
@@ -90,6 +90,7 @@ class OpsPauseTest extends TestCase
             ['POST', '/user/reward-items/1/redeem', []],
             ['POST', '/admin/vouchers/PAUSE-VOUCHER/use', []],
             ['PUT', '/admin/users/' . $user->id, ['total_points' => 20]],
+            ['POST', '/admin/users/' . $user->id . '/points/adjust', ['request_key' => (string) \Illuminate\Support\Str::uuid(), 'currency' => 'real', 'direction' => 'add', 'amount' => 10]],
             ['PUT', '/admin/users/' . $user->id, ['role' => 'admin']],
         ];
         foreach ($routes as [$method, $uri, $body]) {
@@ -240,7 +241,7 @@ class OpsPauseTest extends TestCase
 
     public static function directWriters(): array
     {
-        return array_map(fn ($name) => [$name], ['cashout', 'credit', 'start', 'redeem', 'balance', 'role', 'create-account', 'change-role', 'reset-demo', 'use', 'compactor', 'composter']);
+        return array_map(fn ($name) => [$name], ['cashout', 'credit', 'start', 'redeem', 'balance', 'role', 'create-account', 'change-role', 'reset-demo', 'adjust', 'use', 'compactor', 'composter']);
     }
 
     /** @dataProvider directWriters */
@@ -265,7 +266,8 @@ class OpsPauseTest extends TestCase
         match ($writer) {
             'create-account' => app(\App\Services\AccountRoleService::class)->create($owner, []),
             'change-role' => app(\App\Services\AccountRoleService::class)->changeRole($owner, $owner, 'demo'),
-            'reset-demo' => app(\App\Services\DemoWallet::class)->resetAll($owner),
+            'reset-demo' => app(\App\Services\DemoWallet::class)->resetAll($owner, (string) \Illuminate\Support\Str::uuid()),
+            'adjust' => app(\App\Services\PointAdjustment::class)->adjust($owner, $owner, 'real', 'add', 10, null, null, null, (string) \Illuminate\Support\Str::uuid()),
             'cashout' => app(CashOutService::class)->create($owner, []),
             'credit' => app(ItemCreditService::class)->credit($session, $item->id, $machine),
             'start' => app(SessionController::class)->start($request),

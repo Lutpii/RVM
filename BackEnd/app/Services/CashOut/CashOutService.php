@@ -257,9 +257,15 @@ class CashOutService
                 throw new CashOutException('active_exists', messageKey: 'messages.cash_out_delete_active');
             }
             $this->assertNoHeldClaims($locked);
+            $unresolved = DB::table('point_adjustment_operations')->whereNull('response_json')
+                ->where(fn ($q) => $q->where('original_user_id', $locked->id)->orWhere('original_actor_id', $locked->id))
+                ->orderBy('id')->lockForUpdate()->first();
+            if ($unresolved) throw new CashOutException('point_operation_unresolved', 409, messageKey: 'messages.point_operation_unresolved');
             if ($beforeDelete) {
                 $beforeDelete($locked);
             }
+            // Point operations/notices and the real ledger detach via SET NULL; original IDs,
+            // hashes/results, ledger IDs and durable audit snapshots remain available as proof.
             // Alert acknowledgements detach via SET NULL; acknowledged_actor_id and durable audit retain attribution.
             $locked->delete();
         });

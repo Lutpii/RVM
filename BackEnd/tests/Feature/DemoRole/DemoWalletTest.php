@@ -153,14 +153,14 @@ class DemoWalletTest extends TestCase
         $empty = $this->user('demo', 0);
         $real = $this->user('user');
         $this->flag(false);
-        $this->assertSame(2, $this->wallet()->resetAll($actor));
+        $this->assertSame(2, $this->wallet()->resetAll($actor, (string) Str::uuid())['reset_accounts']);
         foreach ([$first, $second, $empty] as $owner) $this->assertSame(0, $owner->fresh()->demo_total_points);
         $this->assertSame(100, $real->fresh()->demo_total_points);
         $this->assertSame(100, $actor->fresh()->demo_total_points);
         $this->assertDatabaseHas('demo_points_history', ['user_id' => $first->id, 'points_change' => -100,
             'balance_after' => 0, 'type' => 'reset', 'source_id' => $actor->id]);
         $this->assertDatabaseHas('demo_points_history', ['user_id' => $second->id, 'points_change' => -25, 'type' => 'reset']);
-        $this->assertSame(0, $this->wallet()->resetAll($actor));
+        $this->assertSame(0, $this->wallet()->resetAll($actor, (string) Str::uuid())['reset_accounts']);
         $this->assertDatabaseCount('demo_points_history', 2);
     }
 
@@ -170,12 +170,12 @@ class DemoWalletTest extends TestCase
         $owner = $this->user();
         $this->cashout($owner);
         $this->cashout($owner, 'processing');
-        $e = $this->refuses('simulated_cash_outs_open', fn () => $this->wallet()->resetAll($actor));
+        $e = $this->refuses('simulated_cash_outs_open', fn () => $this->wallet()->resetAll($actor, (string) Str::uuid()));
         $this->assertSame(2, $e->payload['count']);
         $this->assertSame(100, $owner->fresh()->demo_total_points);
         $this->assertDatabaseCount('demo_points_history', 0);
         RewardRedemption::query()->update(['payout_status' => 'rejected']);
-        $this->assertSame(1, $this->wallet()->resetAll($actor));
+        $this->assertSame(1, $this->wallet()->resetAll($actor, (string) Str::uuid())['reset_accounts']);
     }
 
     public function test_reset_uses_record_class_and_ignores_real_requests_and_vouchers(): void
@@ -186,9 +186,9 @@ class DemoWalletTest extends TestCase
         $this->cashout($owner)->forceFill(['ewallet_provider' => null])->save();
         $classified = $this->cashout($owner)->forceFill(['is_demo' => true, 'payout_method' => 'manual']);
         $classified->save();
-        $this->refuses('simulated_cash_outs_open', fn () => $this->wallet()->resetAll($actor));
+        $this->refuses('simulated_cash_outs_open', fn () => $this->wallet()->resetAll($actor, (string) Str::uuid()));
         $classified->update(['payout_status' => 'paid']);
-        $this->assertSame(1, $this->wallet()->resetAll($actor));
+        $this->assertSame(1, $this->wallet()->resetAll($actor, (string) Str::uuid())['reset_accounts']);
     }
 
     public function test_reset_all_sees_requests_committed_before_its_lock(): void
@@ -200,7 +200,7 @@ class DemoWalletTest extends TestCase
                 'points_spent' => 20, 'ewallet_provider' => 'Simulated', 'payout_method' => 'simulated',
                 'payout_status' => 'pending', 'is_demo' => true, 'created_at' => now(), 'updated_at' => now()]);
         }, function () use ($actor) {
-            $e = $this->refuses('simulated_cash_outs_open', fn () => $this->wallet()->resetAll($actor));
+            $e = $this->refuses('simulated_cash_outs_open', fn () => $this->wallet()->resetAll($actor, (string) Str::uuid()));
             $this->assertSame(1, $e->payload['count']);
         });
         $this->assertSame(100, $owner->fresh()->demo_total_points);
@@ -221,7 +221,7 @@ class DemoWalletTest extends TestCase
             foreach (['credit', 'debit', 'refund', 'resetAll', 'adjust', 'zero'] as $method) {
                 try {
                     match ($method) {
-                        'resetAll' => $this->wallet()->resetAll($actor),
+                        'resetAll' => $this->wallet()->resetAll($actor, (string) Str::uuid()),
                         'adjust' => $this->wallet()->adjust($owner, $actor, 20, 'test'),
                         'zero' => $this->wallet()->zero($owner, $actor, 'test'),
                         default => $this->wallet()->$method($owner, 10, $method, 'item', 1),
@@ -247,12 +247,12 @@ class DemoWalletTest extends TestCase
         $owner = $this->user();
         // A peer reset wins after this transaction took a snapshot; a later debit must see zero.
         $this->afterStaleSnapshot(function ($peer) use ($actor) {
-            $this->assertSame(1, $this->onPeer($peer, fn () => $this->wallet()->resetAll($actor)));
+            $this->assertSame(1, $this->onPeer($peer, fn () => $this->wallet()->resetAll($actor, (string) Str::uuid()))['reset_accounts']);
         }, function () use ($owner) {
             $this->refuses('insufficient_demo_points', fn () => $this->wallet()->debit($owner, 10, 'later', 'cashout', 1));
         });
         $this->wallet()->refund($owner, 15, 'refund', 'cashout', 2);
-        $this->assertSame(1, $this->wallet()->resetAll($actor));
+        $this->assertSame(1, $this->wallet()->resetAll($actor, (string) Str::uuid())['reset_accounts']);
         $this->wallet()->credit($owner, 7, 'after-reset', 'item', 3);
         $this->assertSame(7, $owner->fresh()->demo_total_points);
         $this->assertSame([-100, 15, -15, 7], DemoPointsHistory::orderBy('id')->pluck('points_change')->all());
@@ -266,7 +266,7 @@ class DemoWalletTest extends TestCase
         $this->afterStaleSnapshot(function ($peer) use ($owner) {
             $this->onPeer($peer, fn () => $this->wallet()->refund($owner, 20, 'peer-refund', 'cashout', 1));
         }, function () use ($actor) {
-            $this->assertSame(1, $this->wallet()->resetAll($actor));
+            $this->assertSame(1, $this->wallet()->resetAll($actor, (string) Str::uuid())['reset_accounts']);
             $this->assertDatabaseHas('demo_points_history', ['type' => 'reset', 'points_change' => -120, 'balance_after' => 0]);
         });
         // The outer snapshot transaction rolls back its reset, but the peer refund stays committed.
@@ -314,7 +314,7 @@ class DemoWalletTest extends TestCase
                 $this->refuses('admin_required', fn () => match ($method) {
                     'adjust' => $this->wallet()->adjust($owner, $actor, 20, 'test'),
                     'zero' => $this->wallet()->zero($owner, $actor, 'test'),
-                    default => $this->wallet()->resetAll($actor),
+                    default => $this->wallet()->resetAll($actor, (string) Str::uuid()),
                 });
             }
         }
@@ -356,7 +356,7 @@ class DemoWalletTest extends TestCase
         $this->wallet()->adjust($owner, $actor, 50, 'test');
         $this->wallet()->zero($owner, $actor, 'test');
         $this->wallet()->credit($owner, 30, 'again', 'item', 3);
-        $this->wallet()->resetAll($actor);
+        $this->wallet()->resetAll($actor, (string) Str::uuid());
         $this->assertEquals(777, $owner->fresh()->total_points);
         $this->assertEquals(777, $actor->fresh()->total_points);
         $this->assertDatabaseCount('points_history', 0);
@@ -385,7 +385,7 @@ class DemoWalletTest extends TestCase
         foreach (['credit', 'debit', 'adjust', 'zero', 'resetAll'] as $method) {
             try {
                 match ($method) {
-                    'resetAll' => $this->wallet()->resetAll($actor),
+                    'resetAll' => $this->wallet()->resetAll($actor, (string) Str::uuid()),
                     'adjust' => $this->wallet()->adjust($owner, $actor, 10, 'test'),
                     'zero' => $this->wallet()->zero($owner, $actor, 'test'),
                     default => $this->wallet()->$method($owner, 10, $method, 'item', 1),

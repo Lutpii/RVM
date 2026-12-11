@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Http\Controllers\UserController;
 use App\Models\{CompactorBatch, ComposterDeposit, DemoPointsHistory, PointsHistory, RecyclingSession, RewardRedemption, Transaction, User};
-use App\Support\{CashOutPresenter, HistoryDateBounds, PlatformRequest, ReportingScope, VoucherPolicy};
+use App\Support\{CashOutPresenter, HistoryDateBounds, PlatformRequest, PointHistoryPresenter, ReportingScope, VoucherPolicy};
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Illuminate\Validation\ValidationException;
@@ -120,9 +120,11 @@ final class ActivityTimeline
         $rewards = RewardRedemption::with('rewardItem:id,name_en,name_id')->whereIn('id', $ids(['redemption', 'cashout']))->get()->keyBy('id');
         $model = $class === 'demo' ? DemoPointsHistory::class : PointsHistory::class;
         $histories = $model::query()->when($class === 'real', fn ($q) => $q->with('transaction'))->whereIn('id', $ids(['adjustment', 'item', 'refund', 'compactor', 'composter']))->get()->keyBy('id');
+        $reasons = PointHistoryPresenter::reasons($user, $class, $class === 'demo' ? 'demo_points_history' : 'points_history', $histories->keys());
         $events = [];
         foreach ($keys as $key) {
             $materials = [];
+            $publicReason = null;
             if ($key->kind === 'session') {
                 $s = $sessions[$key->source_id];
                 $materials = $s->transactions->pluck('material_selected')->unique()->sort()->values()->all();
@@ -139,7 +141,8 @@ final class ActivityTimeline
                 ];
             } else {
                 $h = $histories[$key->source_id];
-                $points = (int) $h->points_change;
+                $points = PointHistoryPresenter::numbers($h)['points_change'];
+                $publicReason = $reasons[$h->id] ?? null;
                 $description = $class === 'real' ? app(UserController::class)->describeHistoryEntry($h) : __('messages.history_demo_points');
                 if ($key->kind === 'refund') $description = __('messages.cash_out_refund', ['points' => $points]);
                 if ($key->kind === 'item' && $h->transaction?->material_selected) $materials = [$h->transaction->material_selected];
@@ -154,7 +157,7 @@ final class ActivityTimeline
             $events[] = ['id' => $key->kind.'-'.$key->source_id, 'kind' => $key->kind,
                 'occurred_at' => CarbonImmutable::parse($key->occurred_at, 'UTC')->format('Y-m-d\TH:i:s\Z'),
                 'currency' => $class, 'simulated' => $class === 'demo' || in_array($key->kind, ['compactor', 'composter'], true),
-                'materials' => $materials, 'points' => $points, 'item' => $item];
+                'materials' => $materials, 'points' => $points, 'public_reason' => $publicReason, 'item' => $item];
         }
         return $events;
     }

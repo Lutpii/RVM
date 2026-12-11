@@ -204,4 +204,12 @@ return [
     'discovery_schema_invalid' => 'This station list version is not supported. Reload the page and try again.',
     'reward_category_conflict' => 'This category has conflicting names or translations. Review the shared category first.',
     'reward_category_referenced' => 'This category is still linked to rewards. Move them to another category before deleting it.',
+
+    // Replay-safe point adjustments.
+    'legacy_balance_fields_not_supported' => 'Use Adjust points to change a balance.',
+    'invalid_points' => 'Enter a valid whole number within the supported point limit.',
+    'invalid_point_reason' => 'Choose a public reason. Other requires a reason of up to 160 characters; private notes allow 1000.',
+    'point_adjustment_conflict' => 'This request key belongs to a different point operation. Reconcile the original request.',
+    'owner_not_found' => 'The account no longer exists.',
+    'point_operation_unresolved' => 'This point operation needs reconciliation before it can be retried or its account deleted.',
 ];

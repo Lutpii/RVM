@@ -14,6 +14,7 @@ use App\Services\CashOut\CashOutService;
 use App\Support\DemoRoleFlag;
 use App\Support\OpsPause;
 use App\Support\ReportingScope;
+use App\Support\VoucherPolicy;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
@@ -93,8 +94,8 @@ final class AccountRoleService
         if ($requests->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
             throw new AccountRoleException('role_change_pending_request');
         }
-        $vouchers = RewardRedemption::where('user_id', $target->id)->whereNull('ewallet_provider')
-            ->whereNotNull('voucher_code')->whereNull('used_at');
+        // Expired vouchers are forfeited and can no longer be fulfilled, so only active ones block.
+        $vouchers = VoucherPolicy::applyActive(RewardRedemption::where('user_id', $target->id), VoucherPolicy::now());
         ReportingScope::applyClass($vouchers, 'reward_redemptions', $class);
         if ($vouchers->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) {
             throw new AccountRoleException('role_change_unused_voucher');

@@ -14,7 +14,8 @@ class PostDemoMigrationRecoveryTest extends TestCase
             'fractional_bins' => ['2026_12_06_000001_change_bin_levels_to_decimal.php'],
             'bin_alerts' => ['2026_12_06_000002_create_bin_alert_episodes_table.php'],
             'voucher_expiry' => ['2026_12_04_000001_add_expires_at_to_reward_redemptions_table.php'],
-            'reward_categories' => ['2026_12_04_000002_create_reward_categories_table.php']];
+            'reward_categories' => ['2026_12_04_000002_create_reward_categories_table.php'],
+            'point_notices' => ['2026_12_05_000001_create_point_notices_table.php']];
     }
 
     /** @dataProvider recoverableMigrations */
@@ -33,6 +34,10 @@ class PostDemoMigrationRecoveryTest extends TestCase
     {
         $this->assertSame('127.0.0.1', config('database.connections.mysql.host'));
         $this->assertContains(config('database.connections.mysql.database'), ['rvm_db_test_demo_codex', 'rvm_db_test_demo_claude']);
+        if (str_contains($file, 'create_point_notices')) {
+            $this->recoverPointNotices($file, $partial);
+            return;
+        }
         if (str_contains($file, 'create_reward_categories')) {
             $this->recoverRewardCategories($file, $partial);
             return;
@@ -248,6 +253,60 @@ class PostDemoMigrationRecoveryTest extends TestCase
             DB::table('reward_items')->where('id', $item)->delete();
             DB::table('reward_categories')->where('id', $category)->delete();
             DB::table('operational_audit_logs')->where('id', $audit)->delete();
+            DB::table('migrations')->where('migration', $name)->delete();
+            DB::table('migrations')->insert((array) $original);
+        }
+    }
+
+    private function recoverPointNotices(string $file, bool $partial): void
+    {
+        $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
+        $name = basename($file, '.php');
+        $original = DB::table('migrations')->where('migration', $name)->sole();
+        $user = DB::table('users')->insertGetId(['name' => 'Recovery', 'email' => uniqid('point-recovery').'@test.local', 'role' => 'admin']);
+        $operation = DB::table('point_adjustment_operations')->insertGetId(['request_key' => (string) \Illuminate\Support\Str::uuid(),
+            'payload_hash' => str_repeat('a', 64), 'operation_type' => 'adjust', 'actor_id' => $user, 'user_id' => $user,
+            'original_actor_id' => $user, 'original_user_id' => $user, 'currency' => 'demo', 'direction' => 'add',
+            'amount' => '9007199254740991', 'reason_code' => 'event_bonus', 'ledger_table' => 'demo_points_history', 'ledger_id' => 123,
+            'response_json' => '{"success":true,"demo_total_points":"9007199254740993"}']);
+        $notice = DB::table('point_notices')->insertGetId(['user_id' => $user, 'original_user_id' => $user, 'currency' => 'demo',
+            'ledger_table' => 'demo_points_history', 'ledger_id' => 123, 'direction' => 'add', 'points' => '9007199254740991',
+            'balance_after' => '9007199254740993', 'reason_text' => 'Keep reason']);
+        $beforeOperation = DB::table('point_adjustment_operations')->find($operation);
+        $beforeNotice = DB::table('point_notices')->find($notice);
+        $metadata = $this->metadata();
+        try {
+            DB::table('migrations')->where('migration', $name)->delete();
+            if ($partial) {
+                Schema::table('point_adjustment_operations', function ($t) {
+                    $t->dropForeign('pao_actor_fk'); $t->dropForeign('pao_user_fk'); $t->dropUnique('pao_request_key_uq'); $t->dropColumn('internal_note');
+                });
+                Schema::table('point_notices', function ($t) {
+                    $t->dropForeign('pn_user_fk'); $t->dropUnique('pn_ledger_uq'); $t->dropIndex('pn_unseen_idx'); $t->dropColumn('seen_at');
+                });
+                Schema::table('points_history', fn ($t) => $t->dropForeign('ph_user_retained_fk'));
+            }
+            $this->artisan('migrate', ['--path' => 'database/migrations/'.$file, '--force' => true])->assertExitCode(0);
+            $this->assertSame(1, DB::table('migrations')->where('migration', $name)->count());
+            $normalize = function ($rows) {
+                $result = [];
+                foreach ($rows as $row) { $row = (array) $row; unset($row['ORDINAL_POSITION']); $result[$row['TABLE_NAME'].'.'.$row['COLUMN_NAME']] = $row; }
+                ksort($result); return $result;
+            };
+            $after = $this->metadata();
+            $this->assertEquals($normalize($metadata[0]), $normalize($after[0]));
+            foreach ([1, 2, 3] as $i) $this->assertEquals($metadata[$i], $after[$i]);
+            $this->assertEquals($beforeOperation, DB::table('point_adjustment_operations')->find($operation));
+            $this->assertEquals($beforeNotice, DB::table('point_notices')->find($notice));
+            DB::table('users')->where('id', $user)->delete();
+            $this->assertNull(DB::table('point_notices')->find($notice)->user_id);
+            $this->assertNull(DB::table('point_adjustment_operations')->find($operation)->actor_id);
+            $this->assertSame($user, DB::table('point_adjustment_operations')->find($operation)->original_actor_id);
+        } finally {
+            (require database_path('migrations/'.$file))->up();
+            DB::table('point_notices')->where('id', $notice)->delete();
+            DB::table('point_adjustment_operations')->where('id', $operation)->delete();
+            DB::table('users')->where('id', $user)->delete();
             DB::table('migrations')->where('migration', $name)->delete();
             DB::table('migrations')->insert((array) $original);
         }

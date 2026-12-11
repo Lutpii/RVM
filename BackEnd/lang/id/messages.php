@@ -204,4 +204,12 @@ return [
     'discovery_schema_invalid' => 'Versi daftar stasiun ini tidak didukung. Muat ulang halaman dan coba lagi.',
     'reward_category_conflict' => 'Nama atau terjemahan kategori bertentangan. Periksa kategori bersama terlebih dahulu.',
     'reward_category_referenced' => 'Kategori ini masih tertaut ke hadiah. Pindahkan hadiah ke kategori lain sebelum menghapusnya.',
+
+    // Replay-safe point adjustments.
+    'legacy_balance_fields_not_supported' => 'Gunakan Sesuaikan poin untuk mengubah saldo.',
+    'invalid_points' => 'Masukkan bilangan bulat yang valid dalam batas poin yang didukung.',
+    'invalid_point_reason' => 'Pilih alasan publik. Lainnya memerlukan alasan hingga 160 karakter; catatan pribadi maksimal 1000 karakter.',
+    'point_adjustment_conflict' => 'Kunci permintaan ini digunakan untuk operasi poin lain. Periksa permintaan semula.',
+    'owner_not_found' => 'Akun sudah tidak ada.',
+    'point_operation_unresolved' => 'Operasi poin ini perlu diperiksa sebelum dicoba kembali atau akunnya dihapus.',
 ];

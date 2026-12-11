@@ -109,6 +109,8 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
     Route::put('/user/password', [UserController::class, 'updatePassword']);
     Route::delete('/user/account', [UserController::class, 'deleteAccount']);
     Route::get('/user/points-history', [UserController::class, 'pointsHistory']);
+    Route::get('/user/point-notices', [\App\Http\Controllers\PointNoticeController::class, 'index']);
+    Route::post('/user/point-notices/seen', [\App\Http\Controllers\PointNoticeController::class, 'seen']);
     Route::get('/user/activity', [\App\Http\Controllers\ActivityController::class, 'index']);
     Route::get('/user/account-summary', [UserController::class, 'accountSummary']);
     Route::get('/user/sessions', [UserController::class, 'sessions']);
@@ -178,6 +180,7 @@ Route::middleware(['kiosk.auth', 'idle.timeout', 'auth:sanctum', 'account.active
         Route::get('/users', [AdminController::class, 'users']);
         Route::post('/users', [AdminController::class, 'createUser'])->middleware('ops.pause');
         Route::post('/demo/reset-points', [AdminController::class, 'resetDemoPoints'])->middleware('ops.pause');
+        Route::post('/users/{id}/points/adjust', [AdminController::class, 'adjustPoints'])->whereNumber('id')->middleware('ops.pause');
         Route::get('/users/{id}', [AdminController::class, 'showUser']);
         Route::put('/users/{id}', [AdminController::class, 'updateUser'])->middleware('ops.pause:account-edit');
         Route::delete('/users/{id}', [AdminController::class, 'deleteUser']);

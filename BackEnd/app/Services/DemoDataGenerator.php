@@ -223,6 +223,9 @@ class DemoDataGenerator
                         foreach ($columns as $column) $q->orWhere($column, $user->id);
                     })->exists()) $safe = false;
                 }
+                if (DB::table('point_adjustment_operations')->where(function ($q) use ($user) {
+                    $q->where('original_actor_id', $user->id)->orWhere('original_user_id', $user->id);
+                })->exists() || DB::table('point_notices')->where('original_user_id', $user->id)->exists()) $safe = false;
                 // Operational evidence is permanent, including generator-owned rows.
                 // Older rows may lack snapshots, so ownership cannot waive actor retention.
                 if (DB::table('operational_audit_logs')->where('actor_id', $user->id)->exists()) $safe = false;

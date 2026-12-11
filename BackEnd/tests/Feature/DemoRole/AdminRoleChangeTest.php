@@ -54,6 +54,14 @@ class AdminRoleChangeTest extends TestCase
         return $this->putJson('/api/admin/users/'.$target->id, $input);
     }
 
+    private function adjustment(User $actor, User $target, string $currency, string $direction, int $amount)
+    {
+        Sanctum::actingAs($actor);
+        return $this->postJson('/api/admin/users/'.$target->id.'/points/adjust', [
+            'request_key' => (string) Str::uuid(), 'currency' => $currency, 'direction' => $direction,
+            'amount' => $amount, 'reason_code' => 'deposit_correction']);
+    }
+
     private function redemption(User $owner, bool $demo, bool $cash = false, array $extra = []): RewardRedemption
     {
         $row = new RewardRedemption($extra + ['user_id' => $owner->id, 'reward_name' => 'Test reward', 'points_spent' => 50,
@@ -107,6 +115,16 @@ class AdminRoleChangeTest extends TestCase
         $row = $this->redemption($owner, false);
         $this->edit($admin, $owner, ['role' => 'demo'])->assertUnprocessable()->assertJsonPath('code', 'role_change_unused_voucher');
         $row->update(['used_at' => now()]);
+        $this->edit($admin, $owner, ['role' => 'demo'])->assertOk();
+    }
+
+    public function test_expired_unused_voucher_does_not_block_role_change(): void
+    {
+        $admin = $this->user('admin'); $owner = $this->user();
+        $row = $this->redemption($owner, false);
+        $row->forceFill(['expires_at' => now()->addMinute()])->save();
+        $this->edit($admin, $owner, ['role' => 'demo'])->assertUnprocessable()->assertJsonPath('code', 'role_change_unused_voucher');
+        $row->forceFill(['expires_at' => now()->subMinute()])->save();
         $this->edit($admin, $owner, ['role' => 'demo'])->assertOk();
     }
 
@@ -192,6 +210,9 @@ class AdminRoleChangeTest extends TestCase
             DB::connection('role_peer')->table('users')->where('id', $actor->id)->update(['account_role' => 'user']);
             foreach ([[$owner, ['total_points' => 500]], [$demo, ['demo_total_points' => 500]], [$owner, ['name' => 'Changed']]] as [$target, $input]) {
                 $this->edit($actor, $target, $input)->assertForbidden();
+                if (isset($input['total_points']) || isset($input['demo_total_points'])) {
+                    $this->adjustment($actor, $target, $target->isDemo() ? 'demo' : 'real', 'add', 10)->assertForbidden();
+                }
             }
         } finally { DB::rollBack(); DB::purge('role_peer'); }
         $this->assertSame(50, (int) $owner->fresh()->total_points);
@@ -215,7 +236,7 @@ class AdminRoleChangeTest extends TestCase
                     $peer->beginTransaction();
                     $peer->table('users')->where('id', $first->id)->lockForUpdate()->first();
                     try {
-                        if ($op === 'adjust') app(DemoWallet::class)->adjust($target, $actor, 10, 'lock test');
+                        if ($op === 'adjust') app(\App\Services\PointAdjustment::class)->adjust($actor, $target, 'demo', 'remove', 10, 'misuse', null, null, (string) Str::uuid());
                         else app(AccountRoleService::class)->changeRole($actor, $target, 'user');
                         $this->fail('Lower user lock must block '.$op);
                     } catch (QueryException $e) { $this->assertSame(1205, (int) $e->errorInfo[1]); }
@@ -224,7 +245,7 @@ class AdminRoleChangeTest extends TestCase
                     $this->assertSame(20, $target->fresh()->demo_total_points);
                 }
                 // Both paths can finish once the same lower lock is released.
-                $this->edit($actor, $target, ['demo_total_points' => 25])->assertOk();
+                $this->adjustment($actor, $target, 'demo', 'add', 5)->assertOk();
                 $this->edit($actor, $target, ['role' => 'user'])->assertOk();
             }
         } finally {
@@ -260,13 +281,13 @@ class AdminRoleChangeTest extends TestCase
     public function test_admin_cannot_edit_real_points_of_demo_account(): void
     {
         $admin = $this->user('admin'); $target = $this->user('demo', 999, 80);
-        $this->edit($admin, $target, ['total_points' => 1])->assertUnprocessable()->assertJsonPath('code', 'real_points_for_demo');
+        $this->adjustment($admin, $target, 'real', 'add', 1)->assertUnprocessable()->assertJsonPath('code', 'real_points_for_demo');
         $this->assertSame(999, (int) $target->fresh()->total_points);
         $this->assertDatabaseCount('points_history', 0);
-        $this->edit($admin, $target, ['demo_total_points' => 90])->assertOk();
+        $this->adjustment($admin, $target, 'demo', 'add', 10)->assertOk();
         $this->assertSame(90, $target->fresh()->demo_total_points);
         $this->assertSame(10, DemoPointsHistory::firstOrFail()->points_change);
-        $this->edit($admin, $this->user(), ['demo_total_points' => 5])->assertUnprocessable()->assertJsonPath('code', 'demo_points_for_real');
+        $this->adjustment($admin, $this->user(), 'demo', 'add', 5)->assertUnprocessable()->assertJsonPath('code', 'demo_points_for_real');
     }
 
     public function test_role_and_balance_together_refused(): void
@@ -274,7 +295,7 @@ class AdminRoleChangeTest extends TestCase
         $actor = $this->user('admin'); $target = $this->user();
         $target->createToken('keep');
         foreach (['total_points', 'demo_total_points'] as $field) {
-            $this->edit($actor, $target, ['role' => 'user', $field => 0])->assertUnprocessable()->assertJsonPath('code', 'role_and_balance_together');
+            $this->edit($actor, $target, ['role' => 'user', $field => 0])->assertUnprocessable()->assertJsonPath('code', 'legacy_balance_fields_not_supported');
         }
         $this->assertSame(1, $target->tokens()->count());
     }
@@ -284,19 +305,21 @@ class AdminRoleChangeTest extends TestCase
         $admin = $this->user('admin'); $demo = $this->user('demo', 900, 100);
         $real = $this->user('user', 800);
         Sanctum::actingAs($real);
-        $this->postJson('/api/admin/demo/reset-points')->assertForbidden();
+        $this->postJson('/api/admin/demo/reset-points', ['request_key' => (string) Str::uuid()])->assertForbidden();
         Sanctum::actingAs($admin);
+        $this->postJson('/api/admin/demo/reset-points')->assertUnprocessable();
+        $this->postJson('/api/admin/demo/reset-points', ['request_key' => 'invalid'])->assertUnprocessable();
         $row = $this->redemption($demo, true, true);
-        $this->postJson('/api/admin/demo/reset-points')->assertConflict()->assertJsonPath('code', 'simulated_cash_outs_open')->assertJsonPath('open', 1);
+        $this->postJson('/api/admin/demo/reset-points', ['request_key' => (string) Str::uuid()])->assertConflict()->assertJsonPath('code', 'simulated_cash_outs_open')->assertJsonPath('open', 1);
         $this->assertSame(100, $demo->fresh()->demo_total_points);
         $this->assertDatabaseCount('operational_audit_logs', 0);
         $row->update(['payout_status' => 'paid']);
-        $this->postJson('/api/admin/demo/reset-points')->assertOk()->assertJsonPath('reset_accounts', 1);
+        $this->postJson('/api/admin/demo/reset-points', ['request_key' => (string) Str::uuid()])->assertOk()->assertJsonPath('reset_accounts', 1);
         $this->assertSame(0, $demo->fresh()->demo_total_points);
         $this->assertSame(900, (int) $demo->fresh()->total_points);
         $this->assertSame(800, (int) $real->fresh()->total_points);
         $this->assertDatabaseHas('operational_audit_logs', ['action' => 'demo_points_reset_all', 'actor_id' => $admin->id]);
-        $this->postJson('/api/admin/demo/reset-points')->assertOk()->assertJsonPath('reset_accounts', 0);
+        $this->postJson('/api/admin/demo/reset-points', ['request_key' => (string) Str::uuid()])->assertOk()->assertJsonPath('reset_accounts', 0);
     }
 
     public function test_grace_only_blocks_unfinished_items_and_expires_after_120_seconds(): void
@@ -317,7 +340,9 @@ class AdminRoleChangeTest extends TestCase
             foreach (['role_change_points_not_zero', 'role_change_pending_request', 'role_change_unused_voucher',
                 'role_change_active_session', 'role_change_not_allowed', 'last_admin', 'self_demotion', 'held_claims',
                 'role_and_balance_together', 'real_points_for_demo', 'demo_points_for_real', 'demo_points_reset_all',
-                'simulated_cash_outs_open', 'account_role_changed', 'demo_points_adjustment'] as $key) {
+                'simulated_cash_outs_open', 'account_role_changed', 'demo_points_adjustment',
+                'legacy_balance_fields_not_supported', 'invalid_points', 'invalid_point_reason', 'point_adjustment_conflict',
+                'insufficient_points', 'admin_required', 'owner_not_found', 'point_operation_unresolved'] as $key) {
                 $this->assertTrue(app('translator')->hasForLocale('messages.'.$key, $locale), $locale.':'.$key);
             }
         }
@@ -330,7 +355,7 @@ class AdminRoleChangeTest extends TestCase
         $token = $real->createToken('keep')->accessToken;
         $this->edit($actor, $real, ['role' => 'demo'])->assertForbidden()->assertJsonPath('code', 'demo_role_disabled');
         $this->assertDatabaseHas('personal_access_tokens', ['id' => $token->id]);
-        $this->edit($actor, $demo, ['demo_total_points' => 60])->assertOk();
+        $this->adjustment($actor, $demo, 'demo', 'remove', 20)->assertOk();
         $this->edit($actor, $demo, ['role' => 'user'])->assertOk();
         $this->assertSame(0, $demo->fresh()->demo_total_points);
         $this->assertSame(99, (int) $demo->fresh()->total_points);

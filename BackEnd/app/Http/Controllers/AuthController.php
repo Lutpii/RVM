@@ -659,7 +659,7 @@ Valid for 5 minutes. Do not share this code.";
             'total_points' => $user->total_points,
             'total_carbon_saved' => app(\App\Services\UserImpactService::class)->carbonFor($user, \App\Support\PlatformRequest::wants()),
             'role'         => $user->effectiveRole(),
-            'demo_total_points' => (int) $user->demo_total_points,
+            'demo_total_points' => $user->demo_total_points,
             'must_change_password' => (bool) $user->must_change_password,
             'is_verified'  => $user->is_verified,
             'theme_preference' => $user->theme_preference,
