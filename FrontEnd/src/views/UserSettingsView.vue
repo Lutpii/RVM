@@ -392,7 +392,8 @@ const summary = ref({
 })
 const carbonText = computed(() => {
   const kg = Number(summary.value.carbon_saved_kg) || 0
-  return `${kg >= 100 ? Math.round(kg) : kg.toFixed(1)} kg`
+  // Same two decimals as the Home card, so both pages show the same figure.
+  return `${kg >= 100 ? Math.round(kg) : kg.toFixed(2)} kg`
 })
 function num(n) { return (Number(n) || 0).toLocaleString('en-MY') }
 // "+513" / "−100", but a plain "0" (a sign on zero reads like a change).

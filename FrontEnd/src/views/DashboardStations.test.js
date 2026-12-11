@@ -102,7 +102,7 @@ it.each(['en', 'my', 'id'])('title_spot_rows_render (%s)', async locale => {
   expect(view.text()).toContain('Station spot 7')
   expect(view.text()).toContain('Machine 3')
   expect(view.text()).toContain('Spot 3')
-  expect(view.text()).toContain('RVM-3')
+  expect(view.text()).not.toContain('RVM-3') // machine codes are hidden on the user Home
   expect(view.text()).toContain(messages[locale].platform.machine.rvm)
   expect(view.text()).toContain(messages[locale].platform.machine.compactor)
   expect(view.text()).toContain(messages[locale].platform.status.available)

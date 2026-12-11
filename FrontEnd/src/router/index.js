@@ -28,7 +28,6 @@ const UserSettingsView   = () => import('@/views/UserSettingsView.vue')
 const ActivityView       = () => import('@/views/ActivityView.vue')
 const SessionConnectedView = () => import('@/views/SessionConnectedView.vue')
 const RewardsView        = () => import('@/views/RewardsView.vue')
-const RewardsChoiceView  = () => import('@/views/RewardsChoiceView.vue')
 const VoucherHistoryView = () => import('@/views/VoucherHistoryView.vue')
 const CashOutHistoryView = () => import('@/views/CashOutHistoryView.vue')
 const NotFoundView       = () => import('@/views/NotFoundView.vue')
@@ -176,13 +175,14 @@ const routes = [
   {
     path: '/rewards',
     name: 'rewards',
-    component: RewardsChoiceView,
+    component: RewardsView,
     beforeEnter: redirectLegacyRewardHistory,
     meta: { title: 'Rewards - Ultra RVM', requiresAuth: true, showAppNav: true },
   },
   {
+    // Rewards opens the catalogue directly; the old vouchers URL keeps working.
     path: '/rewards/vouchers', name: 'reward-vouchers', component: RewardsView,
-    beforeEnter: redirectLegacyRewardHistory,
+    beforeEnter: to => redirectLegacyRewardHistory(to) || { path: '/rewards', query: to.query, replace: true },
     meta: { title: 'Vouchers - Ultra RVM', requiresAuth: true, showAppNav: true },
   },
   {

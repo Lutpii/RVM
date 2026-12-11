@@ -2,7 +2,7 @@
   <!-- Machine disclosure inside a canonical station. -->
   <section class="location-card">
     <button class="location-toggle" type="button" :aria-expanded="expanded" @click="$emit('toggle')">
-      <span class="location-heading">
+      <span v-if="location.location || !simple" class="location-heading">
         <span v-if="location.location" class="place-name"><PhMapPin :size="15" weight="bold" aria-hidden="true" /> {{ location.location }}</span>
         <PhCaretDown :class="{ turned: expanded }" :size="16" weight="bold" aria-hidden="true" />
       </span>
@@ -10,12 +10,13 @@
         <span class="machine-name">
           <component :is="icons[machine.machine_type]" :size="17" weight="regular" aria-hidden="true" />
           {{ t('platform.machine.' + machine.machine_type) }}
-          <span v-if="machine.name" class="machine-title">{{ machine.name }}</span>
-          <span v-if="machine.machine_code" class="machine-code">{{ machine.machine_code }}</span>
+          <span v-if="machine.name && (!simple || showName)" class="machine-title">{{ machine.name }}</span>
+          <span v-if="machine.machine_code && !simple" class="machine-code">{{ machine.machine_code }}</span>
           <span v-if="machine.is_demo" class="simulation-chip">{{ t('platform.simulated') }}</span>
         </span>
         <span class="status-pill" :class="'tone-' + pillTone(statusPill(machine, now))">{{ t('platform.status.' + statusPill(machine, now)) }}</span>
         <span v-if="isRvmMachine(machine) && capacityStatus(machine) !== 'available'" class="status-pill" :class="'tone-' + pillTone(capacityStatus(machine))">{{ t('platform.status.' + capacityStatus(machine)) }}</span>
+        <PhCaretDown v-if="simple && !location.location" class="row-caret" :class="{ turned: expanded }" :size="16" weight="bold" aria-hidden="true" />
       </span>
     </button>
 
@@ -41,7 +42,7 @@ import { PhCaretDown, PhCube, PhLeaf, PhMapPin, PhRecycle } from '@phosphor-icon
 import { useI18n } from 'vue-i18n'
 import { pillTone, statusPill, capacityStatus, isRvmMachine } from '@/utils/platform/machineStatus'
 
-defineProps({ location: { type: Object, required: true }, expanded: Boolean, now: { type: Date, default: () => new Date() } })
+defineProps({ location: { type: Object, required: true }, expanded: Boolean, now: { type: Date, default: () => new Date() }, simple: Boolean, showName: Boolean })
 defineEmits(['toggle'])
 const { t } = useI18n()
 const icons = { rvm: PhRecycle, compactor: PhCube, composter: PhLeaf }
@@ -58,10 +59,13 @@ const levelTone = level => level >= 100 ? 'bad' : level >= 80 ? 'warn' : 'ok'
 .location-heading { font-weight: 700; margin-bottom: 4px; }
 .place-name { display: flex; align-items: center; gap: 4px; font-size: .875rem; }
 .place-name > svg { color: var(--accent-green); flex-shrink: 0; }
-.machine-name { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.machine-name { display: flex; flex: 1 1 auto; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .machine-name > svg { color: var(--accent-green); flex-shrink: 0; }
 .location-machine { font-size: .8125rem; padding: 7px 0; border-top: 1px dashed var(--border); }
 .turned { transform: rotate(180deg); }
+.row-caret { flex-shrink: 0; margin-inline-start: -2px; }
+.location-toggle:has(.row-caret) { padding-top: 3px; }
+.location-toggle:has(.row-caret) .location-machine:first-of-type { border-top: 0; }
 .status-pill, .simulation-chip { border-radius: 99px; padding: 2px 7px; font-size: .72rem; font-weight: 700; }
 .status-pill { text-align: center; }
 .simulation-chip, .tone-warn { background: #fef3c7; color: #854d0e; }

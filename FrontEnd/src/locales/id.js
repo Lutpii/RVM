@@ -25,6 +25,8 @@ export default {
   rewards: {
     cashOutTitle: 'Tukar poin menjadi uang',
     cashOutValue: 'Poin Anda = RM {rm}',
+    balanceLabel: 'Poin Anda',
+    cashOutAction: 'Cairkan',
     comingSoon: 'Hadiah segera hadir, cek lagi nanti!',
     title: 'Hadiah',
     empty: 'Belum ada hadiah yang tersedia saat ini.',
@@ -33,6 +35,7 @@ export default {
     stockLeft: 'Sisa {count}',
     unlimitedStock: 'Tanpa batas',
     redeemBtn: 'Tukar',
+    pointsShort: 'Kurang {points} poin',
     redeeming: 'Menukar...',
     insufficientPoints: 'Poin tidak cukup',
     confirmCancel: 'Batal',

@@ -129,3 +129,11 @@ it('public station capacity text remains visible independently of offline/fault 
  const station=toStations([{id:4,machine_code:'OFFLINE',plastic_level:90,status:'active',last_seen_at:'2020-01-01T00:00:00Z'}])[0]
  expect(station.attentionCount).toBe(1)
 })
+
+it('no capacity alerts shows a quiet status chip instead of the full card',async()=>{
+ api.get.mockResolvedValue({data:projection('real',[])})
+ await mount('en')
+ expect(view.text()).toContain(messages.en.binAlerts.ok)
+ expect(view.text()).not.toContain(messages.en.binAlerts.title)
+ expect(view.find(n=>n.props?.['data-bin-alerts-ok']!=null)).toBeTruthy()
+})

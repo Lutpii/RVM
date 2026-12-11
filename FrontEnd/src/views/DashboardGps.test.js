@@ -93,6 +93,7 @@ for (const platform of [false, true]) describe(`Home platform=${platform}`, () =
     success({ coords: { latitude: 0, longitude: 0 } }); await settle()
     expect(order()).toEqual(['location:3', 'location:1', 'location:2'])
     expect(nodes('distance-chip').map(n => n.text)).toEqual(['0.0 km', '222.4 km'])
+    expect(nodes('nearest-chip')).toHaveLength(1)
     // Availability is independent of distance: an offline station can be nearest.
     expect(view.text()).toContain(messages.en.platform.status.offline)
     await click('location-toggle')
@@ -125,7 +126,7 @@ for (const platform of [false, true]) describe(`Home platform=${platform}`, () =
     await click('gps-request')
     success({ coords: { latitude: 0, longitude: 0 } }); await settle()
     expect(nodes('machine-detail')).toHaveLength(1)
-    expect(nodes('directions-btn')[0].props.href).toBe('https://maps.google.com/?q=0,2')
+    expect(nodes('directions-btn').map(n => n.props.href)).toContain('https://maps.google.com/?q=0,2')
     expect(mocks.remove).toHaveBeenCalledTimes(1)
     expect(mocks.map).toHaveBeenCalledTimes(2)
   })

@@ -523,6 +523,7 @@ export const adminUi = {
     viewMachine: 'View machine',
     viewMachineReport: 'View Machine Report',
     vsYesterday: '{pct}% vs yesterday',
+    sameAsYesterday: 'Same as yesterday',
     yes: 'Yes',
   },
   my: {
@@ -1045,6 +1046,7 @@ export const adminUi = {
     viewMachine: 'Lihat mesin',
     viewMachineReport: 'Lihat Laporan Mesin',
     vsYesterday: '{pct}% berbanding semalam',
+    sameAsYesterday: 'Sama seperti semalam',
     yes: 'Ya',
   },
   id: {
@@ -1567,6 +1569,7 @@ export const adminUi = {
     viewMachine: 'Lihat mesin',
     viewMachineReport: 'Lihat Laporan Mesin',
     vsYesterday: '{pct}% dibanding kemarin',
+    sameAsYesterday: 'Sama seperti kemarin',
     yes: 'Ya',
   },
 }

@@ -43,6 +43,8 @@ export const messages = {
     rewards: {
       cashOutTitle: 'Turn points into cash',
       cashOutValue: 'Your points = RM {rm}',
+      balanceLabel: 'Your points',
+      cashOutAction: 'Cash out',
       comingSoon: 'Rewards are coming soon — check back later!',
       title: 'Rewards',
       empty: 'No rewards available right now.',
@@ -51,6 +53,7 @@ export const messages = {
       stockLeft: '{count} left',
       unlimitedStock: 'Unlimited',
       redeemBtn: 'Redeem',
+      pointsShort: '{points} pts short',
       redeeming: 'Redeeming...',
       insufficientPoints: 'Not enough points',
       confirmCancel: 'Cancel',
@@ -747,6 +750,8 @@ pwDifferent: "Different from your current password",pwMatches: "Confirmation mat
     rewards: {
       cashOutTitle: 'Tukar mata kepada wang',
       cashOutValue: 'Mata anda = RM {rm}',
+      balanceLabel: 'Mata anda',
+      cashOutAction: 'Tunaikan',
       comingSoon: 'Ganjaran akan hadir tidak lama lagi — sila semak semula kemudian!',
       title: 'Ganjaran',
       empty: 'Tiada ganjaran tersedia buat masa ini.',
@@ -755,6 +760,7 @@ pwDifferent: "Different from your current password",pwMatches: "Confirmation mat
       stockLeft: 'Baki {count}',
       unlimitedStock: 'Tanpa had',
       redeemBtn: 'Tebus',
+      pointsShort: 'Kurang {points} mata',
       redeeming: 'Menebus...',
       insufficientPoints: 'Mata tidak mencukupi',
       confirmCancel: 'Batal',

@@ -23,7 +23,7 @@ it('history_links_redirects_and_filters',async()=>{
  expect(state.get).toHaveBeenLastCalledWith('/user/reward-redemptions',{params:{from:'2026-12-03',to:'2026-12-03',status:'valid',page:1}})
  await w.find(n=>n.props['data-history-next']!==undefined).props.onClick();await flushHistory()
  expect(state.get).toHaveBeenLastCalledWith('/user/reward-redemptions',{params:{from:'2026-12-03',to:'2026-12-03',status:'valid',page:2}})
- expect(w.find(n=>n.props.href==='/rewards/vouchers')).toBeTruthy()
+ expect(w.find(n=>n.props.href==='/rewards')).toBeTruthy()
 })
 it('history_crosses_deadline_reorders_and_return_revalidates',async()=>{
  vi.useFakeTimers();vi.setSystemTime(Date.parse('2026-12-03T15:59:59Z'))

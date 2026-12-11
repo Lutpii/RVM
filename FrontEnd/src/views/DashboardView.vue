@@ -43,7 +43,6 @@
     </template>
     <section class="section-pad">
       <h3 class="section-title"><PhMapPin class="points-sub-icon" weight="regular" /> {{ $t('dashboard.nearbyMachines') }}</h3>
-      <p v-if="stations.length" class="section-subtitle">{{ $t('binAlerts.estimated') }}</p>
       <GpsPrompt :state="gpsState" @request="requestGps" />
       <div v-if="loadingMachines" class="map-placeholder" role="status">{{ $t('dashboard.locating') }}</div>
       <p v-else-if="locationError" role="status">{{ $t('platform.locationsError') }}</p>
@@ -51,7 +50,8 @@
       <div v-else class="platform-columns" :style="{ '--station-columns': stationColumns.length }">
         <div v-for="(column, c) in stationColumns" :key="c" class="platform-column">
           <StationCard v-for="station in column" :key="station.id" :station="station"
-            :expanded-id="selectedMachineId" :now="nowTick" :distance-km="distanceKm(station)" @toggle="selectMachine">
+            :expanded-id="selectedMachineId" :now="nowTick" :distance-km="distanceKm(station)"
+            :nearest="gpsState === 'ok' && station.id === nearestStationId" :directions-url="hasStationPin(station) ? getDirectionsUrl(station) : ''" @toggle="selectMachine">
             <div class="map-embed">
               <template v-if="hasStationPin(station)">
                 <div ref="mapContainer" class="leaflet-map"></div>
@@ -59,9 +59,6 @@
               </template>
               <div v-else class="no-map">{{ $t('dashboard.locationNotSet') }}</div>
             </div>
-            <a v-if="hasStationPin(station)" :href="getDirectionsUrl(station)" target="_blank" rel="noopener noreferrer" class="directions-btn">
-              <PhMapTrifold class="points-sub-icon" weight="regular" aria-hidden="true" /> {{ $t('dashboard.getDirections') }}
-            </a>
           </StationCard>
         </div>
       </div>
@@ -81,7 +78,7 @@ import markerIconUrl from 'leaflet/dist/images/marker-icon.png'
 import markerIcon2xUrl from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png'
 import { RouterLink } from 'vue-router'
-import { PhRecycle, PhGlobe, PhMapPin, PhMapTrifold, PhCamera } from '@phosphor-icons/vue'
+import { PhRecycle, PhGlobe, PhMapPin, PhCamera } from '@phosphor-icons/vue'
 import DemoDataBadge from '@/components/DemoDataBadge.vue'
 import { demoDataLabel, platformMode } from '@/utils/featureFlags'
 import StationCard from '@/components/platform/StationCard.vue'
@@ -116,7 +113,9 @@ const { state: gpsState, request: requestGps, distanceKm, sortStations } = useNe
 const wideQuery = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(min-width: 769px)') : null
 const wide = ref(Boolean(wideQuery?.matches))
 const onWideChange = (e) => { wide.value = e.matches }
-const stationColumns = computed(() => splitColumns(sortStations(stations.value), wide.value ? 2 : 1))
+const sortedStations = computed(() => sortStations(stations.value))
+const nearestStationId = computed(() => sortedStations.value[0]?.id ?? null)
+const stationColumns = computed(() => splitColumns(sortedStations.value, wide.value ? 2 : 1))
 const locationError     = ref(false)
 const loadingMachines    = ref(true)
 const selectedMachineId  = ref(null)

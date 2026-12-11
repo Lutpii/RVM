@@ -40,7 +40,7 @@ function clearFilters() { from.value = ''; to.value = ''; status.value = 'all'; 
 </script>
 <template>
   <main class="history-page">
-    <RouterLink to="/rewards/vouchers" class="history-link">{{ t('rewardHistory.browseVouchers') }}</RouterLink>
+    <RouterLink to="/rewards" class="history-link">{{ t('rewardHistory.browseVouchers') }}</RouterLink>
     <h1 class="history-title">{{ t('settings.myVouchers') }}</h1>
     <p v-if="auth.isDemo" class="demo-note">{{ t('demoRole.rewardsNote') }}</p>
     <HistoryDateFilters v-model:from="from" v-model:to="to" :error="dateError" @clear="clearFilters">

@@ -3,7 +3,17 @@
   <div class="rewards-page">
     <p v-if="rewardsSimulated" class="demo-note">{{ $t('demoRole.rewardsNote') }}</p>
     <h1 class="page-title">{{ $t('rewards.title') }}</h1>
-    <RouterLink to="/rewards/vouchers/history" class="cash-out-card"><PhTicket :size="24" aria-hidden="true" /><strong>{{ $t('settings.myVouchers') }}</strong><PhCaretRight :size="20" aria-hidden="true" /></RouterLink>
+    <section class="balance-card" aria-labelledby="rewards-balance-label">
+      <div class="balance-main">
+        <span id="rewards-balance-label" class="balance-label">{{ $t('rewards.balanceLabel') }}</span>
+        <strong class="balance-points" data-rewards-balance>{{ balanceText }}</strong>
+        <small v-if="cashValue !== null" class="balance-value">≈ {{ cashPreviewSimulated ? $t('demoRole.simulatedRm') : 'RM' }} {{ cashValue }}</small>
+      </div>
+      <div class="balance-actions">
+        <RouterLink v-if="!kiosk" to="/cash-out" class="balance-btn balance-btn-primary"><PhWallet :size="20" aria-hidden="true" />{{ $t('rewards.cashOutAction') }}</RouterLink>
+        <RouterLink to="/rewards/vouchers/history" class="balance-btn"><PhTicket :size="20" aria-hidden="true" />{{ $t('settings.myVouchers') }}</RouterLink>
+      </div>
+    </section>
 
     <p v-if="!loading && loadError" class="load-error-notice">{{ $t('rewards.loadError') }}</p>
 
@@ -36,8 +46,9 @@
             <span class="reward-points">{{ $t('rewards.pointsCost', { points: item.points_cost }) }}</span>
             <span v-if="isSimulated(item)" class="reward-stock">{{ $t('demoRole.rewardStock') }}</span>
             <span v-else-if="item.stock !== null" class="reward-stock">{{ $t('rewards.stockLeft', { count: item.stock }) }}</span>
-            <span v-else class="reward-stock">{{ $t('rewards.unlimitedStock') }}</span>
           </div>
+          <span v-if="auth.displayBalance < item.points_cost" class="reward-short" data-reward-short>{{ $t('rewards.pointsShort', { points: (item.points_cost - auth.displayBalance).toLocaleString() }) }}</span>
+          <span v-else-if="item.is_available !== false" class="reward-cta" data-reward-cta>{{ $t('rewards.redeemBtn') }}</span>
         </div>
       </button>
     </div>
@@ -57,7 +68,6 @@
             <span class="reward-points">{{ $t('rewards.pointsCost', { points: detailItem.points_cost }) }}</span>
             <span v-if="isSimulated(detailItem)" class="reward-stock">{{ $t('demoRole.rewardStock') }}</span>
             <span v-else-if="detailItem.stock !== null" class="reward-stock">{{ $t('rewards.stockLeft', { count: detailItem.stock }) }}</span>
-            <span v-else class="reward-stock">{{ $t('rewards.unlimitedStock') }}</span>
           </div>
           <p class="validity-note"><PhClock :size="18" aria-hidden="true" /><span>{{ $t('rewards.validityForfeiture') }}</span></p>
           <p v-if="redeemError" class="redeem-error">{{ redeemError }}</p>
@@ -81,11 +91,11 @@
 
 <script setup>
 import {isSimulated,cashOutCurrency} from '@/utils/simulated'
-import { ref, computed, onMounted, inject } from 'vue'
+import { ref, computed, onMounted, inject, watch, onScopeDispose } from 'vue'
 import { useModalFocus } from '@/composables/useModalFocus'
-import { PhGift, PhTicket, PhCaretRight, PhClock } from '@phosphor-icons/vue'
+import { PhGift, PhTicket, PhWallet, PhClock } from '@phosphor-icons/vue'
 import { useI18n } from 'vue-i18n'
-import api from '@/services/api'
+import api, { isKioskMode } from '@/services/api'
 import { RouterLink } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import VoucherModal from '@/components/VoucherModal.vue'
@@ -110,6 +120,23 @@ const cancelDetail = ref(null)
 const onDetailKey = useModalFocus(detailRoot, () => !!detailItem.value, () => cancelDetail.value)
 const rewardsSimulated = ref(false)
 const cashSimulated = ref(false)
+const cashSettings = ref(null)
+const cashPreviewSimulated = ref(false)
+const kiosk = computed(() => { void auth.user; return isKioskMode() })
+const balanceText = computed(() => Number(auth.displayBalance || 0).toLocaleString(locale.value === 'en' ? 'en-MY' : 'ms-MY'))
+// Same "≈ RM" value as Account; the cash-out form shows the whole-unit amount it pays.
+const cashValue = computed(() => cashSettings.value ? ((Number(auth.displayBalance) || 0) / cashSettings.value.points_per_unit * cashSettings.value.rm_per_unit).toFixed(2) : null)
+let cashGeneration = 0
+watch(() => [auth.user?.id, auth.token, auth.isDemo], async () => {
+  const mine = ++cashGeneration
+  cashSettings.value = null
+  if (kiosk.value) return
+  try {
+    const { data } = await api.get('/user/cash-out/config')
+    if (mine === cashGeneration) { cashSettings.value = data.settings; cashPreviewSimulated.value = data.simulated === true }
+  } catch { /* The cash-out button stays usable without the preview. */ }
+}, { immediate: true, flush: 'sync' })
+onScopeDispose(() => { ++cashGeneration })
 const categories = computed(() => {
   const set = new Set(items.value.map(rewardItemCategoryIdentity).filter(Boolean))
   return set.size ? ['__all__', ...set] : []
@@ -169,11 +196,15 @@ onMounted(fetchItems)
 <style scoped>
 .demo-note { font-size:14px; color:var(--text-primary); padding:12px; border:1px solid currentColor; overflow-wrap:anywhere; }
 
-.cash-out-card { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 16px; margin-bottom: 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card); color: #166534; text-decoration: none; }
-.cash-out-card span { display: flex; flex: 1; flex-direction: column; gap: 4px; }
-.cash-out-card small { color: var(--text-secondary); font-size: 14px; }
-.cash-out-card:focus-visible { outline: 2px solid #15803d; outline-offset: 3px; }
-[data-theme="dark"] .cash-out-card { color: #86efac; }
+.balance-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 20px; margin-bottom: 20px; border-radius: 16px; background: #166534; color: #fff; }
+.balance-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.balance-label { font-size: 14px; font-weight: 600; opacity: 0.9; }
+.balance-points { font-size: 32px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.balance-value { font-size: 14px; opacity: 0.9; }
+.balance-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.balance-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.6); color: #fff; font-weight: 600; text-decoration: none; }
+.balance-btn-primary { background: #fff; color: #166534; border-color: #fff; }
+.balance-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
 .rewards-page { padding: 20px 16px 32px; max-width: 720px; margin: 0 auto; }
 .page-title { font-size: 20px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px; }
@@ -215,7 +246,10 @@ onMounted(fetchItems)
 .reward-body { padding: 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .reward-category { font-size: 12px; color: var(--accent-blue); text-transform: uppercase; font-weight: 700; }
 .reward-name { font-size: 13px; color: var(--text-primary); }
-.reward-desc { font-size: 12px; color: var(--text-muted); margin: 0; }
+.reward-desc { font-size: 12px; color: var(--text-muted); margin: 0; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.reward-cta, .reward-short { margin-top: auto; padding-top: 8px; font-size: 13px; font-weight: 700; }
+.reward-cta { align-self: flex-start; padding: 8px 16px; margin-top: auto; border-radius: 999px; background: var(--accent-blue); color: #fff; }
+.reward-short { color: var(--text-secondary); }
 .reward-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
 .reward-points { font-weight: 700; color: var(--accent-green); }
 

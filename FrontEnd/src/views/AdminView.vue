@@ -41,7 +41,7 @@
           </div>
         </div>
         <div class="sidebar-actions">
-          <button class="ctrl-btn" @click="toggleTheme()" :aria-label="theme === 'dark' ? $t('landing.switchToLight') : $t('landing.switchToDark')">
+          <button class="ctrl-btn" @click="toggleTheme()" :aria-label="theme === 'dark' ? $t('landing.switchToLight') : $t('landing.switchToDark')" :title="theme === 'dark' ? $t('landing.switchToLight') : $t('landing.switchToDark')">
             <PhSun v-if="theme === 'dark'" weight="regular" aria-hidden="true" />
             <PhMoon v-else weight="regular" aria-hidden="true" />
           </button>
@@ -100,7 +100,7 @@
 
       <BinAlertsPanel v-if="['dashboard', 'machines', 'platform-overview'].includes(activeTab)" :alerts="capacityAlerts" :loading="capacityLoading" :busy="capacityBusy" :error="capacityError" @acknowledge="ackCapacity" @reset="resetCapacityBins" @retry="fetchCapacityAlerts" />
 
-      <div v-if="['dashboard', 'platform-overview'].includes(activeTab)" class="showcase-slot"><LandingShowcaseCard /></div>
+      <div v-if="activeTab === 'machines'" class="showcase-slot"><LandingShowcaseCard /></div>
 
       <PlatformOverview v-if="platformMode && activeTab === 'platform-overview'" class="tab-content" :scope="dataScope" :refresh="platformRefresh" />
       <CompactorMonitor v-if="platformMode && activeTab === 'compactor'" class="tab-content" :scope="dataScope" :refresh="platformRefresh" />
@@ -123,9 +123,10 @@
               <div class="ov-label">{{ mat.label }}</div>
               <div class="ov-count">{{ (overviewData[mat.key]?.today ?? 0).toLocaleString() }}</div>
               <div class="ov-sub">{{ $t('adminUi.collectedToday') }}</div>
-              <div :class="['ov-pct', overviewData[mat.key]?.pct >= 0 ? 'pct-up' : 'pct-down']">
-                {{ overviewData[mat.key]?.pct >= 0 ? '↑' : '↓' }}
-                {{ $t('adminUi.vsYesterday', { pct: Math.abs(overviewData[mat.key]?.pct ?? 0) }) }}
+              <div v-if="!(overviewData[mat.key]?.pct)" class="ov-pct pct-flat">{{ $t('adminUi.sameAsYesterday') }}</div>
+              <div v-else :class="['ov-pct', overviewData[mat.key].pct > 0 ? 'pct-up' : 'pct-down']">
+                {{ overviewData[mat.key].pct > 0 ? '↑' : '↓' }}
+                {{ $t('adminUi.vsYesterday', { pct: Math.abs(overviewData[mat.key].pct) }) }}
               </div>
             </div>
           </div>
@@ -3611,6 +3612,7 @@ onUnmounted(() => {
 .ov-pct { font-size: 13px; font-weight: 600; }
 .pct-up   { color: #22c55e; }
 .pct-down { color: #ef4444; }
+.pct-flat { color: var(--text-secondary); }
 
 /* ── Charts ── */
 .charts-row {

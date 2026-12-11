@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import MaterialIcon from '@/components/MaterialIcon.vue'
+import { PhCheckCircle, PhWarning } from '@phosphor-icons/vue'
 const props = defineProps({ alerts: { type: Array, default: () => [] }, loading: Boolean, busy: Boolean, error: Boolean })
 const emit = defineEmits(['acknowledge', 'reset', 'retry'])
 const { t } = useI18n()
@@ -15,12 +16,14 @@ function confirm(row) {
 </script>
 
 <template>
-  <section class="bin-alerts section-card" aria-labelledby="bin-alerts-title">
-    <h3 id="bin-alerts-title">{{ t('binAlerts.title') }}</h3>
+  <p v-if="!error && !alerts.length" class="bin-alerts-ok" role="status" data-bin-alerts-ok>
+    <PhCheckCircle v-if="!loading" :size="18" weight="fill" aria-hidden="true" />
+    <span>{{ loading ? t('binAlerts.loading') : t('binAlerts.ok') }}</span>
+  </p>
+  <section v-else class="bin-alerts section-card" :class="{ 'has-alerts': alerts.length }" aria-labelledby="bin-alerts-title">
+    <h3 id="bin-alerts-title"><PhWarning v-if="alerts.length" :size="20" weight="fill" aria-hidden="true" /> {{ t('binAlerts.title') }}<span v-if="alerts.length" class="bin-alerts-count"> · {{ alerts.length }}</span></h3>
     <p class="bin-alerts-hint">{{ t('binAlerts.estimated') }}</p>
     <p v-if="error" role="alert">{{ t('binAlerts.failed') }} <button type="button" class="machine-secondary-button" data-action="retry" :disabled="busy" @click="emit('retry')">{{ t('binAlerts.retry') }}</button></p>
-    <p v-if="loading" role="status">{{ t('binAlerts.loading') }}</p>
-    <p v-else-if="!alerts.length">{{ t('binAlerts.empty') }}</p>
     <ul v-if="alerts.length" class="bin-alerts-list">
       <li v-for="row in alerts" :key="key(row)" class="bin-alerts-row">
         <div class="bin-alerts-reading">
@@ -44,6 +47,12 @@ function confirm(row) {
 
 <style scoped>
 .bin-alerts { color: var(--text-primary); }
+.bin-alerts.has-alerts { border-left: 4px solid #d97706; background: color-mix(in srgb, #f59e0b 8%, var(--bg-card)); }
+.bin-alerts h3 { display: flex; align-items: center; gap: 8px; }
+.bin-alerts.has-alerts h3 svg { color: #d97706; }
+.bin-alerts-count { color: var(--text-secondary); font-weight: 600; }
+.bin-alerts-ok { display: inline-flex; align-items: center; gap: 6px; margin: 16px 24px 0; padding: 6px 12px; border-radius: 999px; font-size: 0.875rem; font-weight: 600;
+  color: var(--accent-green); background: color-mix(in srgb, var(--accent-green) 10%, transparent); border: 1px solid color-mix(in srgb, var(--accent-green) 25%, transparent); }
 .bin-alerts-hint { color: var(--text-secondary); }
 .bin-alerts-list { list-style: none; padding: 0; margin: 0; }
 .bin-alerts-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }

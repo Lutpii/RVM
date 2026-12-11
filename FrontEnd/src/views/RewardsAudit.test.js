@@ -38,9 +38,9 @@ it.each(['en', 'my', 'id'])('catalog classification explains demo stock even wit
   expect(dialog.props['aria-modal']).toBe('true')
   expect(w.find(n => n.props.id === dialog.props['aria-labelledby']).text).toBe('Coffee')
 })
-it('real reward catalog retains ordinary stock copy without demo wording', async () => {
+it('real reward catalog hides the unlimited label and keeps demo wording out', async () => {
   state.simulated = false; await mount()
-  expect(w.text()).toContain(messages.en.rewards.unlimitedStock)
+  expect(w.text()).not.toContain(messages.en.rewards.unlimitedStock)
   expect(w.text()).not.toMatch(/demo|simulated/i)
 })
 it('reward dialog contains Tab, closes on Escape, and restores the selected card', async () => {

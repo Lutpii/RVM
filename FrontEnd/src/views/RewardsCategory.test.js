@@ -6,7 +6,7 @@ import { mountHost, withClientRender } from '@/test-utils/mountHost'
 import { messages } from '@/locales'
 import Rewards from './RewardsView.vue'
 
-vi.mock('@/services/api', () => ({ default: { get: async () => ({ data: { reward_items: [
+vi.mock('@/services/api', () => ({ isKioskMode: () => false, default: { get: async () => ({ data: { reward_items: [
   { id: 1, name: 'Coffee', category: 'Old label', reward_category_id: 7, reward_category: { id: 7, name: 'Minuman', name_en: 'Drinks' } },
   { id: 2, name: 'Tea', category: 'Different old label', reward_category_id: 7, reward_category: { id: 7, name: 'Minuman', name_en: 'Drinks' } },
   { id: 3, name: 'Legacy', category: 'Minuman', category_en: 'Legacy drinks', reward_category_id: null },

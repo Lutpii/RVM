@@ -4,7 +4,6 @@ import { createI18n } from 'vue-i18n'
 import { readFileSync } from 'node:fs'
 import { messages } from '@/locales'
 import { mountHost, withClientRender } from '@/test-utils/mountHost'
-import Choice from './RewardsChoiceView.vue'
 import Catalogue from './RewardsView.vue'
 import CashOut from './CashOutView.vue'
 const state = vi.hoisted(() => ({ auth:null, kiosk:false, get:vi.fn() }))
@@ -23,18 +22,20 @@ async function mount(component,locale='en') {
   {plugins:[createI18n({legacy:false,locale,messages}),{install:app=>app.directive('reveal',{})}]})
  await flush();return w
 }
-it.each(['en','my','id'])('Rewards choice presents vouchers and cash-out in %s',async locale=>{
- await mount(Choice,locale)
- expect(w.find(n=>n.props.href==='/rewards/vouchers')).toBeTruthy()
+it.each(['en','my','id'])('Rewards opens the catalogue with a balance card, cash-out and my vouchers in %s',async locale=>{
+ await mount(Catalogue,locale)
  expect(w.find(n=>n.props.href==='/cash-out')).toBeTruthy()
- expect(w.text()).toContain('15.00');expect(w.text()).not.toContain('rewardHistory.')
+ expect(w.find(n=>n.props.href==='/rewards/vouchers/history')).toBeTruthy()
+ expect(w.find(n=>n.props['data-rewards-balance']!=null)).toBeTruthy()
+ expect(w.text()).toContain(messages[locale].rewards.balanceLabel)
+ expect(w.text()).toContain('15.00');expect(w.text()).not.toContain('rewards.')
 })
-it('choice respects simulated preview, unavailable preview and kiosk refusal',async()=>{
- state.auth.isDemo=true;await mount(Choice);expect(w.text()).toContain(messages.en.demoRole.simulatedRm)
- w.unmount();w=null;state.get.mockRejectedValueOnce(new Error('offline'));await mount(Choice)
+it('balance card respects simulated preview, unavailable preview and kiosk refusal',async()=>{
+ state.auth.isDemo=true;await mount(Catalogue);expect(w.text()).toContain(messages.en.demoRole.simulatedRm)
+ w.unmount();w=null;state.get.mockImplementation(async path=>{if(path.includes('config'))throw new Error('offline');return {data:{reward_items:[]}}});await mount(Catalogue)
  expect(w.find(n=>n.props.href==='/cash-out')).toBeTruthy()
- w.unmount();w=null;state.kiosk=true;state.get.mockClear();await mount(Choice)
- expect(w.find(n=>n.props.href==='/cash-out')).toBeUndefined();expect(state.get).not.toHaveBeenCalled()
+ w.unmount();w=null;state.kiosk=true;state.get.mockClear();await mount(Catalogue)
+ expect(w.find(n=>n.props.href==='/cash-out')).toBeUndefined();expect(state.get.mock.calls.some(([path])=>path.includes('config'))).toBe(false)
 })
 it('catalogue and form link to their own history without fetching or embedding it',async()=>{
  await mount(Catalogue)
@@ -43,4 +44,12 @@ it('catalogue and form link to their own history without fetching or embedding i
  expect(state.get.mock.calls.some(([path])=>path.includes('redemptions'))).toBe(false)
  w.unmount();w=null;state.get.mockClear();await mount(CashOut)
  expect(w.find(n=>n.props.href==='/cash-out/history')).toBeTruthy();expect(state.get).not.toHaveBeenCalled()
+})
+it('reward cards show Redeem when affordable and the shortfall otherwise',async()=>{
+ state.get.mockImplementation(async path=>({data:path.includes('config')?{settings:{points_per_unit:100,rm_per_unit:1},simulated:false}:{reward_items:[
+  {id:1,name:'Cheap',points_cost:500,stock:null,is_available:true},{id:2,name:'Dear',points_cost:2000,stock:null,is_available:true}]}}))
+ await mount(Catalogue)
+ expect(w.all().filter(n=>n.props?.['data-reward-cta']!=null)).toHaveLength(1)
+ expect(w.find(n=>n.props['data-reward-short']!=null).text).toContain('500 pts short')
+ expect(w.text()).not.toContain(messages.en.rewards.unlimitedStock)
 })

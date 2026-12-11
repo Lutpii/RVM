@@ -98,7 +98,7 @@ it.each([false,true])('account cards show every value for real and demo users af
  state.route.query={}
  vi.spyOn(api,'get').mockImplementation(async path=>({data:path==='/auth/me'?{success:true,user:current}:path==='/user/account-summary'?{summary:{total_points:demo?null:900,display_points:demo?35:900,items_recycled:12,carbon_saved_kg:2.5,earned_this_month:77,redeemed_this_month:11,active_vouchers:3,impact_label:demo?'estimated':'actual'}}:path==='/user/reward-rate'?{rate:{points:100,rm:1}}:{}}))
  const w=mount(Account,'./UserSettingsView.vue');await flush()
- const text=w.text();for(const value of [demo?'35':'900','12','2.5 kg','+77','−11'])expect(text).toContain(value)
+ const text=w.text();for(const value of [demo?'35':'900','12','2.50 kg','+77','−11'])expect(text).toContain(value)
  expect(text).toContain(demo?'0.35':'9.00')
  expect(text).toContain('3 active')
  expect(text.includes('Simulated RM')).toBe(demo)
@@ -115,7 +115,7 @@ it.each([false,true])('stale cached machines are replaced by the server list (de
  expect(get).toHaveBeenCalledWith('/machines')
  expect(w.text()).toContain(serverMachine.name);expect(w.text()).not.toContain('Stale demo machine')
  expect(w.all().filter(n=>n.props['data-machine-id']!=null).map(n=>n.props['data-machine-id'])).toEqual([1])
- expect(w.text()).toContain('RVM-SERVER-1')
+ expect(w.text()).not.toContain('RVM-SERVER-1') // machine codes are for staff, not the user Home
  expect(w.text()).toContain(messages.en.platform.status.available)
  expect(w.text().includes(messages.en.platform.simulated)).toBe(demo)
  const toggle=w.find(n=>n.props.class==='location-toggle')
