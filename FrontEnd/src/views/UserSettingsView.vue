@@ -3,9 +3,8 @@
 
     <!-- ══ MAIN: one scroll page (layout after the DANA "Me" page, RVM look) ══ -->
     <section v-if="auth.mustChangePassword || view === 'password'" class="forced-password">
-      <p v-if="auth.mustChangePassword" role="status">{{ $t('demoRole.passwordRequired') }}</p>
       <PasswordSettings :has-password="auth.user?.has_password === true" :forced="auth.mustChangePassword" @updated="passwordUpdated" />
-      <button v-if="auth.mustChangePassword" type="button" class="menu-row" @click="handleLogout">{{ $t('nav.logout') }}</button>
+      <button v-if="auth.mustChangePassword" type="button" class="forced-logout" @click="handleLogout"><PhSignOut :size="18" aria-hidden="true" /> {{ $t('nav.logout') }}</button>
     </section>
     <template v-else-if="view === 'main'">
       <header class="acct-hero">
@@ -621,7 +620,10 @@ onMounted(async () => {
 /* Corner radius follows the DANA reference: 10px cards and buttons, pills
    and avatars fully round. */
 .acct-page { background: var(--bg-primary); min-height: 100%; }
-.forced-password { max-width:640px; margin:0 auto; padding:16px; }
+.forced-password { max-width:480px; margin:0 auto; padding:clamp(16px, 6vh, 56px) 16px 32px; }
+.forced-logout { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:44px; margin-top:4px; border:0; background:transparent; color:var(--text-secondary); font:inherit; font-weight:600; cursor:pointer; border-radius:999px; }
+.forced-logout:hover { color:var(--accent-red); }
+.forced-logout:focus-visible { outline:2px solid var(--text-primary); outline-offset:2px; }
 .forced-password > p { font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
 
 /* ── Header ── */
