@@ -15,7 +15,7 @@
           <span v-if="machine.is_demo" class="simulation-chip">{{ t('platform.simulated') }}</span>
         </span>
         <span class="status-pill" :class="'tone-' + pillTone(statusPill(machine, now))">{{ t('platform.status.' + statusPill(machine, now)) }}</span>
-        <span v-if="isRvmMachine(machine) && capacityStatus(machine) !== 'available'" class="status-pill" :class="'tone-' + pillTone(capacityStatus(machine))">{{ t('platform.status.' + capacityStatus(machine)) }}</span>
+        <span v-if="isRvmMachine(machine) && capacityStatus(machine) !== 'available' && capacityStatus(machine) !== statusPill(machine, now)" class="status-pill" :class="'tone-' + pillTone(capacityStatus(machine))">{{ t('platform.status.' + capacityStatus(machine)) }}</span>
         <PhCaretDown v-if="simple && !location.location" class="row-caret" :class="{ turned: expanded }" :size="16" weight="bold" aria-hidden="true" />
       </span>
     </button>

@@ -41,6 +41,12 @@ it('platform bin labels show material icons and leave generic fill alone', async
   for (const material of ['aluminum', 'plastic']) expect(html).toContain(`data-material-icon="${material}"`)
   expect(html).not.toContain('data-material-icon="fill"')
 })
+it('a full RVM shows one Full pill, not the status and capacity pills twice', async () => {
+  const machine = { id: 1, machine_type: 'rvm', status: 'active', last_heartbeat_at: new Date().toISOString(), bins: { aluminum: 100, plastic: 20, paper: 10 } }
+  const html = await render(LocationCard, { expanded: false, location: { location: 'Test', machines: [machine] } })
+  expect(html.match(/status-pill"/g)).toHaveLength(1)
+  expect(html).toContain('>Full<')
+})
 it('carbon source materials include a food waste icon', async () => {
   const html = await render(CarbonSourcesNote, {}, state => { state.sources = { food_waste: { kg_co2e_per_kg: 0.44, reference: 'Test' }, paper: { reference: 'Test' } } })
   for (const material of ['food_waste', 'paper']) expect(html).toContain(`data-material-icon="${material}"`)
