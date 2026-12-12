@@ -84,6 +84,7 @@ export default {
     }
   },
   "rewards": {
+    "progressLabel": "{name}：积分进度",
     "cashOutTitle": "积分换现金",
     "cashOutValue": "您的积分 = RM {rm}",
     "comingSoon": "奖励即将推出，敬请期待！",

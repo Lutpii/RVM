@@ -30,7 +30,7 @@ onUnmounted(() => clearTimeout(timer))
             <div class="skeleton-block reward-image" />
             <div class="reward-body">
               <span class="skeleton-block reward-category" /><span class="skeleton-block reward-name" />
-              <span class="skeleton-block reward-description" /><span class="skeleton-block reward-meta" />
+              <span class="skeleton-block reward-meta" /><span class="skeleton-block reward-progress" />
               <span class="skeleton-block reward-action" />
             </div>
           </template>
@@ -62,14 +62,14 @@ onUnmounted(() => clearTimeout(timer))
 .station-machine .skeleton-icon { width: 18px; height: 18px; }
 .station-machine .skeleton-line { flex: 1; height: 18px; }
 .station-directions { width: 150px; max-width: 100%; height: 44px; margin: 4px 2px 8px; border-radius: 99px; }
-.reward .skeleton-items { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-.reward-image { width: 100%; aspect-ratio: 4 / 3; border-radius: 0; }
-.reward-body { padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+.reward .skeleton-items { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.reward-image { width: 100%; height: 92px; border-radius: 0; }
+.reward-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; }
 .reward-category { width: 40%; height: 18px; }
-.reward-name { width: 80%; height: 19.5px; }
-.reward-description { width: 90%; height: 18px; }
-.reward-meta { width: 65%; height: 18px; margin-top: 4px; }
-.reward-action { width: 90px; height: 35.5px; border-radius: 99px; }
+.reward-name { width: 80%; height: 39px; }
+.reward-meta { width: 65%; height: 22.5px; }
+.reward-progress { width: 100%; height: 6px; border-radius: 99px; }
+.reward-action { width: 100%; height: 44px; margin-top: 6px; border-radius: 99px; }
 .activity .skeleton-items, .cashout .skeleton-items { gap: 0; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .activity .skeleton-shapes { padding-bottom: 16px; }
 .activity-day { width: 72px; height: 14.4px; margin: 0 0 8px 4px; }
@@ -89,6 +89,10 @@ onUnmounted(() => clearTimeout(timer))
 .cashout .skeleton-line { height: 22.5px; }
 .cashout .skeleton-subline { height: 19.5px; }
 @media (min-width: 769px) { .station .skeleton-items { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 768px) {
+  .reward .skeleton-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reward-image { height: 64px; }
+}
 @keyframes skeleton-pulse { from { opacity: .5; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .skeleton-block { animation: none; } }
 </style>

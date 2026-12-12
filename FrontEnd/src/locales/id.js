@@ -36,6 +36,7 @@ export default {
     unlimitedStock: 'Tanpa batas',
     redeemBtn: 'Tukar',
     pointsShort: 'Kurang {points} poin',
+    progressLabel: '{name}: progres poin',
     redeeming: 'Menukar...',
     insufficientPoints: 'Poin tidak cukup',
     confirmCancel: 'Batal',

@@ -42,3 +42,13 @@ it.each(['station', 'reward', 'activity', 'voucher', 'cashout'])('renders the re
   expect(nodes('skeleton-list')[0].props.class).toContain(variant)
   expect(view.find(n => ['button', 'a', 'input'].includes(n.type))).toBeUndefined()
 })
+
+it('reserves a band, two-line name, points, progress and full action for each reward', () => {
+  mount({ variant: 'reward', count: 2 })
+  expect(nodes('reward-image')).toHaveLength(2)
+  expect(nodes('reward-name')).toHaveLength(2)
+  expect(nodes('reward-meta')).toHaveLength(2)
+  expect(nodes('reward-progress')).toHaveLength(2)
+  expect(nodes('reward-action')).toHaveLength(2)
+  expect(nodes('reward-description')).toHaveLength(0)
+})

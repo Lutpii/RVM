@@ -84,6 +84,7 @@ export default {
     }
   },
   "rewards": {
+    "progressLabel": "{name}: புள்ளிகள் முன்னேற்றம்",
     "cashOutTitle": "புள்ளிகளைப் பணமாக்குங்கள்",
     "cashOutValue": "உங்கள் புள்ளிகள் = RM {rm}",
     "comingSoon": "வெகுமதிகள் விரைவில் வரும் — பிறகு பாருங்கள்!",
