@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'profile_own_account_only' => 'Profile changes are only available from your own account, not a shared kiosk.',
     'bin_alert_title' => 'RVM capacity: :band%',
     'bin_alert_reading' => ':material: :level% (estimated height)',
     'bin_decrease_unverified' => 'Bin decrease cannot be verified while deposits or machine state are unresolved.',

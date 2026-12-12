@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -32,7 +33,7 @@ class AuthController extends Controller
     // Register with email/password
     public function register(Request $request): JsonResponse
     {
-        $input = $request->only(['name', 'email', 'phone', 'password', 'password_confirmation']);
+        $input = $request->only(['name', 'email', 'phone', 'password', 'password_confirmation', 'initial_language']);
         // 'unique' only fires against an already-*verified* row — a previous
         // registration that never finished OTP (closed the tab, refresh, etc.)
         // has no other way back in otherwise: there's nothing to log into yet
@@ -45,6 +46,7 @@ class AuthController extends Controller
             'email'    => ['required_without:phone', 'email', Rule::unique('users', 'email')->where(fn ($q) => $q->where('is_verified', 1))],
             'phone'    => ['required_without:email', 'string', 'max:20', Rule::unique('users', 'phone')->where(fn ($q) => $q->where('is_verified', 1))],
             'password' => 'required|string|min:8|confirmed',
+            'initial_language' => 'sometimes|in:en,my,id,zh-Hans,ta',
         ]);
 
         if ($validator->fails()) {
@@ -86,6 +88,7 @@ class AuthController extends Controller
                 'is_verified'   => 0,
                 'role'          => 'user',
                 'total_points'  => 0,
+                'preferred_language' => $input['initial_language'] ?? 'en',
             ]);
         }
 
@@ -318,7 +321,12 @@ class AuthController extends Controller
         // hardcoded FRONTEND_URL that breaks the moment testing moves from
         // localhost to a phone on the hotspot (or the hotspot's IP changes).
         $frontend = $this->sanitizeFrontendOrigin($request->query('frontend'));
-        $url = $root . '/auth/google/start' . ($frontend ? '?frontend=' . urlencode($frontend) : '');
+        $params = ['language' => $this->validLanguage($request->header('X-App-Locale'))];
+        if ($frontend) $params['frontend'] = $frontend;
+        if (is_string($request->query('client_ticket')) && preg_match('/^[a-zA-Z0-9-]{16,100}$/', $request->query('client_ticket'))) {
+            $params['client_ticket'] = $request->query('client_ticket');
+        }
+        $url = $root . '/auth/google/start?' . http_build_query($params);
 
         return response()->json(['success' => true, 'url' => $url]);
     }
@@ -392,7 +400,10 @@ class AuthController extends Controller
         // since this URL is otherwise just as guessable as any other GET route.
         $frontend = $this->sanitizeFrontendOrigin($request->query('frontend'))
             ?? config('services.frontend_url');
-        Cache::put("oauth_state:{$state}", ['nonce' => $nonce, 'frontend' => $frontend], now()->addMinutes(10));
+        $clientTicket = $request->query('client_ticket');
+        $clientTicket = is_string($clientTicket) && preg_match('/^[a-zA-Z0-9-]{16,100}$/', $clientTicket) ? $clientTicket : null;
+        Cache::put("oauth_state:{$state}", ['nonce' => $nonce, 'frontend' => $frontend,
+            'language' => $this->validLanguage($request->query('language')), 'client_ticket' => $clientTicket], now()->addMinutes(10));
 
         // Must match what googleCallback() below computes, or the token
         // exchange rejects it as a mismatch. Whatever this resolves to must
@@ -464,13 +475,15 @@ class AuthController extends Controller
                 return redirect("{$frontendUrl}/#/login?error=account_suspended")->withoutCookie('oauth_nonce');
             }
 
-            $token = $this->issueLoginToken($user);
+            $token = $this->issueLoginToken($user, $stored['language'] ?? 'en');
             SecurityLog::auth('google_login', $user, null, $request);
 
             $code = Str::random(40);
-            Cache::put("oauth_code:{$code}", ['token' => $token, 'user' => $this->formatUser($user)], now()->addSeconds(60));
+            Cache::put("oauth_code:{$code}", ['token' => $token, 'user' => $this->formatUser($user),
+                'client_ticket' => $stored['client_ticket'] ?? null], now()->addSeconds(60));
 
-            return redirect("{$frontendUrl}/#/auth/callback?code={$code}")->withoutCookie('oauth_nonce');
+            $ticketQuery = isset($stored['client_ticket']) ? '&ticket=' . rawurlencode($stored['client_ticket']) : '';
+            return redirect("{$frontendUrl}/#/auth/callback?code={$code}{$ticketQuery}")->withoutCookie('oauth_nonce');
         } catch (\Exception $e) {
             Log::warning('[GoogleAuth] exception: ' . $e->getMessage());
             return redirect("{$frontendUrl}/#/login?error=google_auth_failed")->withoutCookie('oauth_nonce');
@@ -530,12 +543,20 @@ class AuthController extends Controller
         if (!$payload) {
             return response()->json(['success' => false, 'message' => __('messages.oauth_code_expired')], 400);
         }
+        if (isset($payload['client_ticket']) && (!is_string($request->input('client_ticket'))
+            || !hash_equals($payload['client_ticket'], $request->input('client_ticket')))) {
+            return response()->json(['success' => false, 'message' => __('messages.oauth_code_expired')], 400);
+        }
 
         // The cached user was formatted during the browser redirect (no platform
         // header), so recompute CO2 for this request; otherwise the card jumps.
         $user = $payload['user'];
-        if (\App\Support\PlatformRequest::wants($request) && isset($user['id']) && ($model = User::find($user['id']))) {
-            $user['total_carbon_saved'] = app(\App\Services\UserImpactService::class)->carbonFor($model, true);
+        if (isset($user['id']) && ($model = User::find($user['id']))) {
+            // A saved preference can change between callback and exchange.
+            $user['preferred_language'] = $model->preferred_language;
+            if (\App\Support\PlatformRequest::wants($request)) {
+                $user['total_carbon_saved'] = app(\App\Services\UserImpactService::class)->carbonFor($model, true);
+            }
         }
 
         return response()->json(['success' => true, 'token' => $payload['token'], 'user' => $user]);
@@ -641,8 +662,30 @@ Valid for 5 minutes. Do not share this code.";
 
     // A successful sign-in (password, OTP or Google): remember when, then hand
     // out the API token. Token refreshes do not count as a new sign-in.
-    private function issueLoginToken(User $user): string
+    private function validLanguage($language): string
     {
+        return in_array($language, ['en', 'my', 'id', 'zh-Hans', 'ta'], true) ? $language : 'en';
+    }
+
+    private function initializeLanguage(User $user, string $language): void
+    {
+        // Reread under the row lock: a concurrent login/profile choice always wins
+        // over a stale null snapshot. No external calls occur in this retry.
+        $saved = DB::transaction(function () use ($user, $language) {
+            $current = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ($current->preferred_language === null) {
+                $current->preferred_language = $this->validLanguage($language);
+                $current->save();
+            }
+            return $current->preferred_language;
+        }, 3);
+        $user->preferred_language = $saved;
+        $user->syncOriginalAttribute('preferred_language');
+    }
+
+    private function issueLoginToken(User $user, ?string $language = null): string
+    {
+        $this->initializeLanguage($user, $language ?? $this->validLanguage(request()->header('X-App-Locale')));
         $user->forceFill(['last_login_at' => now()])->save();
         return $user->createToken('rvm_token')->plainTextToken;
     }
@@ -663,6 +706,7 @@ Valid for 5 minutes. Do not share this code.";
             'must_change_password' => (bool) $user->must_change_password,
             'is_verified'  => $user->is_verified,
             'theme_preference' => $user->theme_preference,
+            'preferred_language' => $user->preferred_language,
             'created_at'   => $user->created_at,
             // Google-only accounts never had a password set — the frontend
             // uses this to hide the "Change Password" form for them instead

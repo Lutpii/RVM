@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'profile_own_account_only' => 'Perubahan profil hanya tersedia daripada akaun anda sendiri, bukan kiosk berkongsi.',
     'bin_alert_title' => 'Kapasiti RVM: :band%',
     'bin_alert_reading' => 'Anggaran ketinggian :material: :level%',
     'bin_decrease_unverified' => 'Pengurangan aras tong tidak dapat disahkan semasa deposit atau keadaan mesin belum diselesaikan.',

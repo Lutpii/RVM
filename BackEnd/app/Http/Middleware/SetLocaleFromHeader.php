@@ -5,7 +5,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 
 class SetLocaleFromHeader {
-    private const SUPPORTED = ['en', 'my', 'id'];
+    private const SUPPORTED = ['en', 'my', 'id', 'zh-Hans', 'ta'];
 
     public function handle(Request $request, Closure $next) {
         $locale = $request->header('X-App-Locale', 'en');

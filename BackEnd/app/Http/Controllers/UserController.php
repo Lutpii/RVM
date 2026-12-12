@@ -38,6 +38,7 @@ class UserController extends Controller
                 'demo_total_points' => $user->demo_total_points,
                 'must_change_password' => (bool) $user->must_change_password,
                 'is_verified'  => $user->is_verified,
+                'preferred_language' => $user->preferred_language,
                 'created_at'   => $user->created_at,
                 'has_password' => !empty($user->password_hash),
             ],
@@ -46,10 +47,13 @@ class UserController extends Controller
 
     public function updateProfile(Request $request): JsonResponse
     {
+        if ($request->attributes->get('via_kiosk_token')) {
+            return response()->json(['success' => false, 'message' => __('messages.profile_own_account_only')], 403);
+        }
         $user = $request->user();
         $request->validate([
             'name'     => 'sometimes|string|max:100',
-            'preferred_language' => 'sometimes|in:en,my,id',
+            'preferred_language' => 'sometimes|in:en,my,id,zh-Hans,ta',
             'theme_preference'   => 'sometimes|in:dark,light',
             // null = back to the initial-letter avatar
             'avatar_icon'        => ['sometimes', 'nullable', 'string', 'regex:' . AvatarIcon::pattern()],

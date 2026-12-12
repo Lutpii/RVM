@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'profile_own_account_only' => 'Perubahan profil hanya tersedia dari akun Anda sendiri, bukan kios bersama.',
     'bin_alert_title' => 'Kapasitas RVM: :band%',
     'bin_alert_reading' => 'Perkiraan tinggi :material: :level%',
     'bin_decrease_unverified' => 'Penurunan level wadah belum dapat diverifikasi selama setoran atau status mesin belum diselesaikan.',
