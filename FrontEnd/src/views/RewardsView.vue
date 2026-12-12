@@ -26,7 +26,7 @@
       >{{ cat === '__all__' ? $t('rewards.allCategory') : categoryLabel(cat) }}</button>
     </div>
 
-    <div v-if="loading" class="loading-placeholder"><div class="spinner-sm"></div></div>
+    <SkeletonList v-if="loading && !items.length" variant="reward" :count="4" :label="$t('kioskLanding.loading')" />
     <div v-else-if="!filteredItems.length" class="empty-state"><p>{{ $t('rewards.empty') }}</p></div>
     <div v-else class="reward-grid">
       <button type="button"
@@ -99,6 +99,7 @@ import api, { isKioskMode } from '@/services/api'
 import { RouterLink } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import VoucherModal from '@/components/VoucherModal.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 import { rewardItemCategoryIdentity, rewardItemCategoryLabel } from '@/utils/rewardCategory'
 import { rewardText } from '@/utils/rewardText'
 
@@ -226,9 +227,6 @@ onMounted(fetchItems)
   padding: 8px 12px; margin-bottom: 12px;
 }
 
-.loading-placeholder { display: flex; justify-content: center; padding: 24px; }
-.spinner-sm { width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent-blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 .empty-state {
   text-align: center; padding: 24px; color: var(--text-muted); font-size: 14px;
   background: var(--bg-card); border-radius: var(--radius); border: 1px solid var(--border);
@@ -287,7 +285,6 @@ onMounted(fetchItems)
 .chip, .redeem-btn, .cancel-btn { min-height:44px; min-width:44px; }
 .reward-card:focus-visible, .chip:focus-visible, .cancel-btn:focus-visible, .redeem-btn:focus-visible { outline:2px solid var(--text-primary); outline-offset:3px; }
 .reward-meta { flex-wrap:wrap; gap:8px; }
-@media(prefers-reduced-motion:reduce) { .spinner-sm { animation:none; } }
 .validity-note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.45; color: var(--text-primary);
   background: var(--bg-hover); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 12px 0 0; }
 .validity-note svg { flex-shrink: 0; margin-top: 1px; color: var(--accent-blue); }

@@ -77,7 +77,7 @@
       </div>
 
       <p v-if="!panelOpen && dateError" role="alert">{{ t(dateError) }}</p>
-      <p v-if="loading" role="status">{{ t('activityFeed.loading') }}</p>
+      <SkeletonList v-if="loading && !rows.length" variant="activity" :count="4" :label="t('activityFeed.loading')" />
       <div v-if="!loading && !error && !dateError && groups.length === 0" class="empty-state">
         <p>{{ $t('activity.noMatch') }}</p>
         <button v-if="filterCount" type="button" class="done-btn" @click="clearFilters">{{ $t('activity.filter.clear') }}</button>
@@ -109,7 +109,7 @@
           </component>
         </div>
       </section>
-      <button v-if="nextCursor && !error && !dateError" type="button" class="done-btn more-button" data-activity-more :disabled="loading" @click="more()">{{ t('activityFeed.more') }}</button>
+      <button v-if="nextCursor && !error && !dateError" type="button" class="done-btn more-button" data-activity-more :disabled="loading" :aria-busy="loading" @click="more()">{{ loading ? t('activityFeed.loading') : t('activityFeed.more') }}</button>
 
     <VoucherModal v-if="voucher" :voucher="voucher" :fresh="false" @close="voucher = null" />
     <CashOutReceiptSheet v-if="receipt && !kiosk" :item="receipt" @close="receipt = null" />
@@ -134,6 +134,7 @@ import { useAuthStore } from '@/store/auth'
 import { useActivityRows } from '@/composables/useActivityRows'
 import { historyDateError } from '@/composables/useHistoryRows'
 import HistoryDateFilters from '@/components/HistoryDateFilters.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 import VoucherModal from '@/components/VoucherModal.vue'
 import CashOutReceiptSheet from '@/components/cashout/CashOutReceiptSheet.vue'
 import ProviderLogo from '@/components/cashout/ProviderLogo.vue'

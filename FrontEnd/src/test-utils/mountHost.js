@@ -2,12 +2,16 @@
 import * as Vue from 'vue'
 import {createRenderer, ssrContextKey} from 'vue'
 import {parse,compileScript,compileTemplate} from '@vue/compiler-sfc'
+import { readFileSync } from 'node:fs'
+import SkeletonList from '@/components/SkeletonList.vue'
 export function withClientRender(component, source) {
  const {descriptor}=parse(source); const script=compileScript(descriptor,{id:'test'})
  const {code,errors}=compileTemplate({source:descriptor.template.content,filename:'test.vue',id:'test',compilerOptions:{bindingMetadata:script.bindings,mode:'function',hoistStatic:false}})
  if(errors.length) throw errors[0]
  return {...component,render:new Function('Vue',code)(Vue)}
 }
+// Shared loading child: keep page behavior tests rendering its real busy status.
+SkeletonList.render = withClientRender(SkeletonList, readFileSync(new URL('../components/SkeletonList.vue', import.meta.url), 'utf8')).render
 export function mountHost(component, {props={},plugins=[],onFocus=()=>{}}={}) {
  const node=(type,text='')=>({type,tagName:type.toUpperCase(),value:'',get options(){return this.children.filter(n=>n.type==='option')},getRootNode(){return globalThis.document},addEventListener(){},removeEventListener(){},setAttribute(){},removeAttribute(){},text,children:[],props:{},style:{},parent:null,contains(target){while(target){if(target===this)return true;target=target.parent}return false},getBoundingClientRect(){return {left:12,top:100,width:300,height:56}},focus(){onFocus(this)}})
  const {createApp}=createRenderer({

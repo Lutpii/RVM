@@ -7,6 +7,7 @@ const styles = file => postcss.parse(parseVue(readFileSync(new URL(file, import.
 const app = styles('../../App.vue')
 const form = styles('./CashOutForm.vue')
 const history = styles('./CashOutHistoryList.vue')
+const skeleton = styles('../SkeletonList.vue')
 
 // Evaluate the declarations relevant to these contrast/motion/layout contracts.
 function declaration(css, selector, prop, { width = 375, reduced = false } = {}) {
@@ -52,7 +53,7 @@ describe('cash-out accessibility contracts', () => {
     expect(contrast(declaration(form, '.link', 'color'), '#ffffff')).toBeGreaterThanOrEqual(4.5)
   })
   it('stops history loading motion when reduced motion is requested', () => {
-    expect(declaration(history, '.spinner', 'animation', { reduced: true })).toBe('none')
+    expect(declaration(skeleton, '.skeleton-block', 'animation', { reduced: true })).toBe('none')
   })
   it('keeps the toast above the bottom nav through the last mobile width', () => {
     expect(declaration(app, '.toast', 'bottom', { width: 768 })).toBe('calc(84px + env(safe-area-inset-bottom))')

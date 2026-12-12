@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div v-if="loading" class="loading" aria-busy="true"><span class="spinner" aria-hidden="true"></span></div>
+    <SkeletonList v-if="loading && !items.length" variant="cashout" :count="4" :label="t('rewardHistory.loading')" />
     <div v-else-if="!items.length" class="empty">
       <PhReceipt :size="32" aria-hidden="true" />
       <strong>{{ $t('cashOut.history.empty') }}</strong>
@@ -32,6 +32,7 @@ import { PhArrowsLeftRight, PhCheckCircle, PhHourglassMedium, PhReceipt, PhWarni
 import { statusMeta } from '@/utils/payout'
 import { EWALLET_SHORT, rm } from './providers'
 import ProviderLogo from './ProviderLogo.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 
 defineProps({
   items: { type: Array, default: () => [] },
@@ -69,10 +70,6 @@ function detail(r) {
 <style scoped>
 .info { min-width:0; }
 .line1 { overflow-wrap:anywhere; white-space:normal; }
-.loading { display: flex; justify-content: center; padding: 24px; }
-.spinner { width: 22px; height: 22px; border: 2px solid var(--border); border-top-color: #16a34a; border-radius: 50%; animation: spin 0.7s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px; text-align: center; color: var(--text-muted); background: var(--bg-card); border: 1px dashed var(--border); border-radius: 10px; }
 .empty strong { color: var(--text-primary); font-size: 15px; }
 .empty span { font-size: 14px; }

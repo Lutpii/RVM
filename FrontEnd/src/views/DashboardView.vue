@@ -44,7 +44,7 @@
     <section class="section-pad">
       <h3 class="section-title"><PhMapPin class="points-sub-icon" weight="regular" /> {{ $t('dashboard.nearbyMachines') }}</h3>
       <GpsPrompt :state="gpsState" @request="requestGps" />
-      <div v-if="loadingMachines" class="map-placeholder" role="status">{{ $t('dashboard.locating') }}</div>
+      <SkeletonList v-if="loadingMachines && !stations.length" variant="station" :count="2" :label="$t('dashboard.locating')" />
       <p v-else-if="locationError" role="status">{{ $t('platform.locationsError') }}</p>
       <p v-else-if="!stations.length">{{ $t('platform.locationsEmpty') }}</p>
       <div v-else class="platform-columns" :style="{ '--station-columns': stationColumns.length }">
@@ -82,6 +82,7 @@ import { PhRecycle, PhGlobe, PhMapPin, PhCamera } from '@phosphor-icons/vue'
 import DemoDataBadge from '@/components/DemoDataBadge.vue'
 import { demoDataLabel, platformMode } from '@/utils/featureFlags'
 import StationCard from '@/components/platform/StationCard.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 import { splitColumns } from '@/utils/platform/splitColumns'
 import CashOutHomeCard from '@/components/cashout/CashOutHomeCard.vue'
 import PointsCo2Card from '@/components/platform/PointsCo2Card.vue'
@@ -247,7 +248,6 @@ onMounted(async () => {
 .points-sub-icon { width: 14px; height: 14px; vertical-align: -2px; margin-right: 2px; }
 
 /* Machines */
-.map-placeholder { background: var(--bg-card); border-radius: var(--radius); padding: 40px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); }
 .leaflet-map { height: 160px; border-radius: 8px; }
 .map-attribution { display: block; margin-top: 4px; font-size: 10px; color: var(--text-muted); text-align: right; }
 .no-map { padding: 20px; text-align: center; color: var(--text-muted); font-size: 13px; background: var(--bg-hover); border-radius: 8px; }

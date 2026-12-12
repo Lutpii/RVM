@@ -11,6 +11,7 @@ import { useVoucherValidity } from '@/composables/useVoucherValidity'
 import { useHistoryRows, historyDateError } from '@/composables/useHistoryRows'
 import HistoryDateFilters from '@/components/HistoryDateFilters.vue'
 import VoucherModal from '@/components/VoucherModal.vue'
+import SkeletonList from '@/components/SkeletonList.vue'
 const { t, locale } = useI18n()
 const auth = useAuthStore(), route = useRoute()
 const from = shallowRef(typeof route.query.from === 'string' ? route.query.from : '')
@@ -48,7 +49,7 @@ function clearFilters() { from.value = ''; to.value = ''; status.value = 'all'; 
     </HistoryDateFilters>
     <p class="date-note">{{ t('rewardHistory.activeFirst') }}</p>
     <div v-if="error" role="alert"><p>{{ error === 'rewardHistory.loadError' ? t(error) : error }}</p><button type="button" class="history-button" data-history-retry @click="reload()">{{ t('rewardHistory.retry') }}</button></div>
-    <p v-else-if="loading" role="status" aria-busy="true">{{ t('rewardHistory.loading') }}</p>
+    <SkeletonList v-else-if="loading && !rows.length" variant="voucher" :count="4" :label="t('rewardHistory.loading')" />
     <template v-else-if="!dateError">
       <p v-if="!vouchers.length" role="status">{{ t('rewardHistory.emptyVouchers') }}</p>
       <button v-for="v in vouchers" :key="v.id" type="button" class="voucher-row" @click="activeVoucher = v">
