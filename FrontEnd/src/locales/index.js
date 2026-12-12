@@ -36,7 +36,7 @@ export const messages = {
       recycledAt: 'Recycled at {machine}', recycledSession: 'Recycling session',
       itemsCount: '{n} item | {n} items',
       tabs: { all: 'All', recycling: 'Recycling', rewards: 'Rewards' },
-      filter: { label: 'Activity type', button: 'Filter', date: 'Date', material: 'Material', done: 'Done', clear: 'Clear filters', remove: 'Remove filter: {name}', allTime: 'All time', last7: 'Last 7 days', last30: 'Last 30 days', allMaterials: 'All materials' },
+      filter: { label: 'Activity type', button: 'Filter', date: 'Date', material: 'Material', done: 'Done', clear: 'Clear filters', remove: 'Remove filter: {name}', allTime: 'All time', last7: 'Last 7 days', last30: 'Last 30 days', allMaterials: 'All materials', allTypes: 'All types', thisMonth: 'This month', pickDates: 'Pick dates…', apply: 'Apply' },
       detail: {
         title: 'Session details', machine: 'Machine', started: 'Started', ended: 'Ended', items: 'Items', totalPoints: 'Points earned',
         rejected: 'Rejected', noItems: 'No items in this session.', loadError: 'Session details could not be loaded.', close: 'Close', viewDetails: 'View details',
@@ -743,7 +743,7 @@ pwDifferent: "Different from your current password",pwMatches: "Confirmation mat
       recycledAt: 'Dikitar semula di {machine}', recycledSession: 'Sesi kitar semula',
       itemsCount: '{n} item | {n} item',
       tabs: { all: 'Semua', recycling: 'Kitar semula', rewards: 'Ganjaran' },
-      filter: { label: 'Jenis aktiviti', button: 'Tapis', date: 'Tarikh', material: 'Bahan', done: 'Selesai', clear: 'Kosongkan penapis', remove: 'Buang penapis: {name}', allTime: 'Semua masa', last7: '7 hari lepas', last30: '30 hari lepas', allMaterials: 'Semua bahan' },
+      filter: { label: 'Jenis aktiviti', button: 'Tapis', date: 'Tarikh', material: 'Bahan', done: 'Selesai', clear: 'Kosongkan penapis', remove: 'Buang penapis: {name}', allTime: 'Semua masa', last7: '7 hari lepas', last30: '30 hari lepas', allMaterials: 'Semua bahan', allTypes: 'Semua jenis', thisMonth: 'Bulan ini', pickDates: 'Pilih tarikh…', apply: 'Gunakan' },
       detail: {
         title: 'Butiran sesi', machine: 'Mesin', started: 'Mula', ended: 'Tamat', items: 'Item', totalPoints: 'Mata diperoleh',
         rejected: 'Ditolak', noItems: 'Tiada item dalam sesi ini.', loadError: 'Butiran sesi tidak dapat dimuatkan.', close: 'Tutup', viewDetails: 'Lihat butiran',

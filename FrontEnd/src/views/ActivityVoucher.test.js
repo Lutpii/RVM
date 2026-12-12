@@ -24,13 +24,12 @@ it('redeemed Activity voucher opens the Rewards QR sheet',async()=>{
  for(let i=0;i<12;i++)await nextTick()
  const row=wrapper.find(n=>n.type==='button'&&String(n.props.class).includes('activity-item'));expect(row).toBeTruthy();row.props.onClick();for(let i=0;i<4;i++)await nextTick();expect(wrapper.text()).toContain('QR-TEST')
 })
-it('material filter options and selected chip show shared icons',async()=>{
+it('Activity offers two filter chips without the old tabs, material controls or select',async()=>{
  vi.stubGlobal('document',{activeElement:null});vi.stubGlobal('window',{location:{origin:'https://example.test',pathname:'/'}})
  wrapper=mountHost(withClientRender(Activity,readFileSync(new URL('./ActivityView.vue',import.meta.url),'utf8')),{plugins:[createI18n({legacy:false,locale:'en',messages})]})
  for(let i=0;i<12;i++)await nextTick()
- wrapper.find(n=>n.type==='button'&&String(n.props.class).includes('filter-btn')).props.onClick();await nextTick()
- const option=wrapper.find(n=>n.type==='button'&&n.children.some(c=>c.props['data-material-icon']==='plastic'))
- expect(option).toBeTruthy();option.props.onClick();await nextTick()
- wrapper.find(n=>n.type==='button'&&String(n.props.class)==='done-btn').props.onClick();await nextTick()
- expect(wrapper.find(n=>n.props['data-material-icon']==='plastic')).toBeTruthy()
+ expect(wrapper.all().filter(n=>n.props['aria-haspopup']==='dialog')).toHaveLength(2)
+ expect(wrapper.find(n=>n.props.role==='tablist'||n.props.role==='tab'||n.type==='select')).toBeUndefined()
+ expect(wrapper.find(n=>n.props['data-material-icon'])).toBeUndefined()
+ expect(wrapper.find(n=>n.type==='button'&&n.text==='Filter')).toBeUndefined()
 })

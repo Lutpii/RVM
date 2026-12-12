@@ -1,6 +1,5 @@
 <!-- FrontEnd/src/views/ActivityView.vue -->
-<!-- Recycler activity (U05): tabs, one Filter button for date + material,
-     entries grouped by day, a session's items folded into the session row. -->
+<!-- Recycler activity (U05): date/type chips and entries grouped by day. -->
 <template>
   <main class="activity-page" :aria-busy="loading ? 'true' : 'false'">
     <div class="title-row">
@@ -13,70 +12,67 @@
       <button type="button" class="done-btn" data-activity-retry @click="retry()">{{ t('rewardHistory.retry') }}</button>
     </div>
 
-      <!-- Tabs + Filter button -->
+      <!-- Each chip owns its anchored popover; on phones the same dialog is a sheet. -->
       <div class="toolbar">
-        <div class="tabs" role="tablist" :aria-label="$t('activity.filter.label')">
-          <button v-for="tab in TABS" :key="tab" type="button" role="tab"
-                  :class="['tab', { active: filters.tab === tab }]" :aria-selected="filters.tab === tab"
-                  @click="filters.tab = tab">{{ $t('activity.tabs.' + tab) }}</button>
+        <div v-for="chip in chips" :key="chip.id" :class="['filter-chip', { active: chip.active }]">
+          <button :ref="el => chipButtons[chip.id] = el" type="button" class="chip-trigger"
+                  :data-date-chip="chip.id === 'date' ? '' : undefined" :data-type-chip="chip.id === 'type' ? '' : undefined"
+                  aria-haspopup="dialog" :aria-expanded="openFilter === chip.id" :aria-controls="'activity-filter-' + chip.id"
+                  @click="toggleFilter(chip.id)">
+            <component :is="chip.icon" weight="regular" aria-hidden="true" />
+            <span>{{ chip.label }}</span>
+            <PhCaretDown weight="bold" aria-hidden="true" />
+          </button>
+          <button v-if="chip.active" type="button" class="chip-remove"
+                  :aria-label="t('activity.filter.remove', { name: chip.label })" @click="resetFilter(chip.id)">
+            <PhX weight="bold" aria-hidden="true" />
+          </button>
+          <template v-if="openFilter === chip.id">
+            <div class="filter-scrim" data-filter-scrim aria-hidden="true" @click="closeFilter" />
+            <section :id="'activity-filter-' + chip.id" :ref="setDialogElement" class="filter-dialog" role="dialog"
+                     :aria-labelledby="'activity-filter-heading-' + chip.id" :aria-modal="phone ? true : undefined">
+              <div class="sheet-grab" aria-hidden="true" />
+              <h2 :id="'activity-filter-heading-' + chip.id" :ref="setDialogHeading" tabindex="-1">{{ chip.heading }}</h2>
+              <template v-if="chip.id === 'date'">
+                <button v-for="range in RANGES" :key="range.value" type="button" class="filter-option"
+                        :data-range="range.value" :aria-pressed="!pickingDates && filters.range === range.value" @click="setRange(range.value)">
+                  <span>{{ t(range.label) }}</span>
+                  <PhCheck v-if="!pickingDates && filters.range === range.value" data-selected-check weight="bold" aria-hidden="true" />
+                </button>
+                <button type="button" class="filter-option" data-pick-dates :aria-pressed="pickingDates || filters.range === 'custom'"
+                        :aria-expanded="pickingDates" aria-controls="activity-custom-dates" @click="pickingDates = true">
+                  <span>{{ t('activity.filter.pickDates') }}</span>
+                  <PhCheck v-if="pickingDates || filters.range === 'custom'" data-selected-check weight="bold" aria-hidden="true" />
+                  <PhCaretDown v-else weight="regular" aria-hidden="true" />
+                </button>
+                <form v-if="pickingDates" id="activity-custom-dates" @submit.prevent="applyDates">
+                  <div class="date-fields">
+                    <label for="history-from">{{ t('rewardHistory.from') }}
+                      <input id="history-from" type="date" :value="draft.from" :aria-invalid="!!draftError" :aria-describedby="dateDescription"
+                             @input="draft.from = $event.target.value" />
+                    </label>
+                    <label for="history-to">{{ t('rewardHistory.to') }}
+                      <input id="history-to" type="date" :value="draft.to" :aria-invalid="!!draftError" :aria-describedby="dateDescription"
+                             @input="draft.to = $event.target.value" />
+                    </label>
+                  </div>
+                  <p id="activity-date-hint" class="date-hint">{{ t('rewardHistory.mytDates') }}</p>
+                  <p v-if="draftError" id="activity-date-error" class="date-error" role="alert">{{ t(draftError) }}</p>
+                  <button type="submit" class="done-btn apply-dates" data-apply-dates>{{ t('activity.filter.apply') }}</button>
+                </form>
+              </template>
+              <template v-else>
+                <button v-for="kind in kinds" :key="kind.value" type="button" class="filter-option"
+                        :data-kind="kind.value" :aria-pressed="filters.kind === kind.value" @click="setKind(kind.value)">
+                  <component :is="kind.icon" weight="regular" aria-hidden="true" />
+                  <span>{{ t('activityFeed.kinds.' + kind.value) }}</span>
+                  <PhCheck v-if="filters.kind === kind.value" data-selected-check weight="bold" aria-hidden="true" />
+                </button>
+              </template>
+            </section>
+          </template>
         </div>
-        <button type="button" :class="['filter-btn', { active: filterCount > 0 || panelOpen }]"
-                :aria-expanded="panelOpen" aria-controls="activity-filter-panel" @click="panelOpen = !panelOpen">
-          <PhFunnelSimple weight="regular" aria-hidden="true" />
-          <span>{{ $t('activity.filter.button') }}</span>
-          <span v-if="filterCount" class="filter-count">{{ filterCount }}</span>
-        </button>
       </div>
-
-      <!-- Filter panel -->
-      <div v-if="panelOpen" id="activity-filter-panel" class="filter-panel" @keydown.esc="panelOpen = false">
-        <HistoryDateFilters v-model:from="from" v-model:to="to" :error="dateError" @clear="clearFilters" />
-        <label class="kind-field" for="activity-kind">{{ t('activity.filter.label') }}
-          <select id="activity-kind" :value="filters.tab" @change="filters.tab = $event.target.value">
-            <option v-for="kind in kinds" :key="kind" :value="kind">{{ t('activityFeed.kinds.' + kind) }}</option>
-          </select>
-        </label>
-        <fieldset class="filter-group">
-          <legend>{{ $t('activity.filter.date') }}</legend>
-          <div class="option-row">
-            <button v-for="r in RANGES" :key="r.value" type="button" :class="['option', { active: filters.range === r.value }]"
-                    :aria-pressed="filters.range === r.value" @click="setRange(r.value)">{{ $t(r.label) }}</button>
-          </div>
-        </fieldset>
-        <fieldset class="filter-group">
-          <legend>{{ $t('activity.filter.material') }}</legend>
-          <div class="option-row">
-            <button v-for="m in MATERIALS" :key="m" type="button" :class="['option', { active: filters.material === m }]"
-                    :aria-pressed="filters.material === m" @click="filters.material = m">
-              <MaterialIcon :material="m" size="sm" />
-              {{ m === 'all' ? $t('activity.filter.allMaterials') : $t('session.' + m) }}
-            </button>
-          </div>
-        </fieldset>
-        <div class="panel-actions">
-          <button type="button" class="link-btn" :disabled="!filterCount && filters.tab === 'all'" @click="clearFilters">{{ $t('activity.filter.clear') }}</button>
-          <button type="button" class="done-btn" @click="panelOpen = false">{{ $t('activity.filter.done') }}</button>
-        </div>
-      </div>
-
-      <!-- Active filters, each removable -->
-      <div v-if="filterCount && !panelOpen" class="active-filters">
-        <button v-if="!TABS.includes(filters.tab)" type="button" class="active-chip" @click="filters.tab = 'all'"
-                :aria-label="t('activity.filter.remove', { name:t('activityFeed.kinds.' + filters.tab) })">
-          {{ t('activityFeed.kinds.' + filters.tab) }} <PhX weight="bold" aria-hidden="true" />
-        </button>
-        <button v-if="from || to" type="button" class="active-chip" @click="clearDates()"
-                :aria-label="$t('activity.filter.remove', { name: rangeLabel })">
-          {{ rangeLabel }} <PhX weight="bold" aria-hidden="true" />
-        </button>
-        <button v-if="filters.material !== 'all'" type="button" class="active-chip" @click="filters.material = 'all'"
-                :aria-label="$t('activity.filter.remove', { name: $t('session.' + filters.material) })">
-          <MaterialIcon :material="filters.material" size="sm" /> {{ $t('session.' + filters.material) }} <PhX weight="bold" aria-hidden="true" />
-        </button>
-        <button type="button" class="link-btn" @click="clearFilters">{{ $t('activity.filter.clear') }}</button>
-      </div>
-
-      <p v-if="!panelOpen && dateError" role="alert">{{ t(dateError) }}</p>
       <SkeletonList v-if="loading && !rows.length" variant="activity" :count="4" :label="t('activityFeed.loading')" />
       <div v-if="!loading && !error && !dateError && groups.length === 0" class="empty-state">
         <p>{{ $t('activity.noMatch') }}</p>
@@ -121,19 +117,16 @@
 
 <script setup>
 import { publicPointReason } from '@/utils/pointIntegers'
-import MaterialIcon from '@/components/MaterialIcon.vue'
 import {cashOutStatusKey} from '@/utils/simulated'
-import { ref, reactive, computed, inject, watch } from 'vue'
+import { ref, reactive, computed, inject, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
-import { PhCaretRight, PhCube, PhFunnelSimple, PhGift, PhLeaf, PhPlusMinus, PhRecycle, PhX } from '@phosphor-icons/vue'
+import { PhCalendarBlank, PhCaretDown, PhCaretRight, PhCheck, PhCube, PhGift, PhLeaf, PhPlusMinus, PhRecycle, PhSquaresFour, PhWallet, PhX } from '@phosphor-icons/vue'
 import DemoDataBadge from '@/components/DemoDataBadge.vue'
 import { intlLocale } from '@/composables/useLanguage'
 import { isKioskMode } from '@/services/api'
 import { useAuthStore } from '@/store/auth'
 import { useActivityRows } from '@/composables/useActivityRows'
 import { historyDateError } from '@/composables/useHistoryRows'
-import HistoryDateFilters from '@/components/HistoryDateFilters.vue'
 import SkeletonList from '@/components/SkeletonList.vue'
 import VoucherModal from '@/components/VoucherModal.vue'
 import CashOutReceiptSheet from '@/components/cashout/CashOutReceiptSheet.vue'
@@ -145,23 +138,30 @@ import SessionDetailModal from '@/components/SessionDetailModal.vue'
 
 const { t, locale } = useI18n()
 
-const TABS = ['all', 'recycling', 'rewards']
 const RANGES = [
   { value: 'all', label: 'activity.filter.allTime' },
   { value: '7d',  label: 'activity.filter.last7' },
   { value: '30d', label: 'activity.filter.last30' },
+  { value: 'month', label: 'activity.filter.thisMonth' },
 ]
-// Glass is not accepted, so it is not offered as a filter.
-const MATERIALS = ['all', 'plastic', 'aluminum', 'paper']
 
-const panelOpen = ref(false)
-const filters   = reactive({ tab: 'all', range: 'all', material: 'all' })
+const filters = reactive({ kind: 'all', range: 'all' })
 const from = ref(''), to = ref('')
-watch([from, to], () => { filters.range = 'all' }, { flush:'sync' })
+const openFilter = ref(null)
+const pickingDates = ref(false)
+const draft = reactive({ from: '', to: '' })
+const draftError = computed(() => historyDateError(draft.from, draft.to))
+const dateDescription = computed(() => 'activity-date-hint' + (draftError.value ? ' activity-date-error' : ''))
 const auth = useAuthStore()
 const kiosk = computed(() => { void auth.user; return isKioskMode() })
-watch([kiosk, () => filters.tab], () => { if (kiosk.value && filters.tab === 'cashout') filters.tab = 'all' }, { immediate:true, flush:'sync' })
-const kinds = computed(() => ['all','recycling','rewards','adjustment',...(!kiosk.value ? ['cashout'] : []),'redemption'])
+watch([kiosk, () => filters.kind], () => { if (kiosk.value && filters.kind === 'cashout') filters.kind = 'all' }, { immediate:true, flush:'sync' })
+const kinds = computed(() => [
+  { value: 'all', icon: PhSquaresFour },
+  { value: 'recycling', icon: PhRecycle },
+  { value: 'redemption', icon: PhGift },
+  ...(!kiosk.value ? [{ value: 'cashout', icon: PhWallet }] : []),
+  { value: 'adjustment', icon: PhPlusMinus },
+])
 const voucher = ref(null)
 const receipt = ref(null)
 function openEntry(entry) {
@@ -174,7 +174,7 @@ const openSessionDemo = ref(false)
 
 const dateError = computed(() => historyDateError(from.value, to.value))
 const { rows, loading, error, nextCursor, more, retry, patchCashOuts } = useActivityRows({ dateError,
-  getParams: () => ({ kind:filters.tab, material:filters.material, ...(from.value ? {from:from.value} : {}), ...(to.value ? {to:to.value} : {}) }),
+  getParams: () => ({ kind:filters.kind, ...(from.value ? {from:from.value} : {}), ...(to.value ? {to:to.value} : {}) }),
   onInvalidate: () => { voucher.value = null; receipt.value = null; openSessionCode.value = null },
   onLoaded: events => {
     if (receipt.value) receipt.value = events.find(e => e.kind === 'cashout' && e.item.id === receipt.value.id)?.item || null
@@ -184,19 +184,98 @@ const { rows, loading, error, nextCursor, more, retry, patchCashOuts } = useActi
 const sharedItems = inject('cashOutItems', null)
 if (sharedItems) watch(sharedItems, items => { if (items && !kiosk.value) patchCashOuts(items) })
 const timeline = computed(() => presentActivityEvents(rows.value))
-const filterCount = computed(() => (from.value || to.value ? 1 : 0) + (filters.material !== 'all' ? 1 : 0) + (!TABS.includes(filters.tab) ? 1 : 0))
+const filterCount = computed(() => (from.value || to.value ? 1 : 0) + (filters.kind !== 'all' ? 1 : 0))
 const groups = computed(() => groupByDay(timeline.value, new Date()))
-const rangeLabel = computed(() => filters.range === 'all' ? [from.value, to.value].filter(Boolean).join(' – ') : t(RANGES.find(r => r.value === filters.range)?.label))
+const rangeLabel = computed(() => {
+  if (filters.range !== 'custom') return t(RANGES.find(r => r.value === filters.range).label)
+  const format = value => new Date(`${value}T00:00:00Z`).toLocaleDateString(intlLocale(locale.value), {
+    timeZone: 'UTC', day: 'numeric', month: 'short',
+    ...(from.value && to.value && from.value.slice(0, 4) !== to.value.slice(0, 4) ? { year: 'numeric' } : {}),
+  })
+  if (!from.value) return `${t('rewardHistory.to')} ${format(to.value)}`
+  if (!to.value) return `${t('rewardHistory.from')} ${format(from.value)}`
+  return `${format(from.value)} – ${format(to.value)}`
+})
 function clearDates() { from.value = ''; to.value = ''; filters.range = 'all' }
-function clearFilters() { clearDates(); filters.material = 'all'; filters.tab = 'all' }
+function clearFilters() { clearDates(); filters.kind = 'all' }
+function resetFilter(id) { if (id === 'date') clearDates(); else filters.kind = 'all' }
 function setRange(range) {
-  if (range === 'all') { clearDates(); return }
+  if (range === 'all') { clearDates(); closeFilter(); return }
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Kuala_Lumpur', year:'numeric',month:'2-digit',day:'2-digit' }).formatToParts(new Date()).map(p=>[p.type,p.value]))
   to.value = `${parts.year}-${parts.month}-${parts.day}`
-  const start = new Date(`${to.value}T00:00:00Z`); start.setUTCDate(start.getUTCDate() - (range === '7d' ? 6 : 29))
+  const start = new Date(`${to.value}T00:00:00Z`)
+  if (range === 'month') start.setUTCDate(1)
+  else start.setUTCDate(start.getUTCDate() - (range === '7d' ? 6 : 29))
   from.value = start.toISOString().slice(0,10)
   filters.range = range
+  closeFilter()
 }
+
+function applyDates() {
+  if (draftError.value) return
+  from.value = draft.from; to.value = draft.to
+  filters.range = from.value || to.value ? 'custom' : 'all'
+  closeFilter()
+}
+function setKind(kind) { filters.kind = kind; closeFilter() }
+
+const chips = computed(() => [
+  { id: 'date', label: rangeLabel.value, heading: t('activity.filter.date'), icon: PhCalendarBlank, active: !!(from.value || to.value) },
+  { id: 'type', label: t(filters.kind === 'all' ? 'activity.filter.allTypes' : 'activityFeed.kinds.' + filters.kind), heading: t('activity.filter.label'), icon: PhSquaresFour, active: filters.kind !== 'all' },
+])
+
+const phone = ref(false)
+const chipButtons = {}
+let dialogElement, dialogHeading, mediaQuery, previousOverflow
+function setDialogElement(el) { dialogElement = el }
+function setDialogHeading(el) { dialogHeading = el }
+function syncScrollLock() {
+  if (!document.body) return
+  if (openFilter.value && phone.value) {
+    if (previousOverflow === undefined) previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+  } else if (previousOverflow !== undefined) {
+    document.body.style.overflow = previousOverflow; previousOverflow = undefined
+  }
+}
+function updatePhone() { phone.value = mediaQuery?.matches ?? window.innerWidth <= 768; syncScrollLock() }
+async function toggleFilter(id) {
+  if (openFilter.value === id) { closeFilter(); return }
+  draft.from = from.value; draft.to = to.value
+  pickingDates.value = false
+  openFilter.value = id
+  syncScrollLock()
+  await nextTick()
+  if (openFilter.value === id) dialogHeading?.focus()
+}
+function closeFilter() {
+  const id = openFilter.value
+  openFilter.value = null
+  syncScrollLock()
+  // Wait for the dialog to leave the DOM before restoring the trigger.
+  nextTick(() => { if (!openFilter.value) chipButtons[id]?.focus() })
+}
+function onFilterKeydown(event) {
+  if (!openFilter.value) return
+  if (event.key === 'Escape') { event.preventDefault(); closeFilter(); return }
+  if (event.key !== 'Tab' || !phone.value) return
+  const controls = [...dialogElement.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex="0"]')]
+  const first = controls[0], last = controls.at(-1), active = document.activeElement
+  if ((event.shiftKey && (active === first || active === dialogHeading)) || (!event.shiftKey && active === last)) {
+    event.preventDefault(); (event.shiftKey ? last : first)?.focus()
+  }
+}
+onMounted(() => {
+  mediaQuery = window.matchMedia?.('(max-width: 768px)')
+  updatePhone()
+  mediaQuery?.addEventListener('change', updatePhone)
+  document.addEventListener?.('keydown', onFilterKeydown)
+})
+onBeforeUnmount(() => {
+  mediaQuery?.removeEventListener('change', updatePhone)
+  document.removeEventListener?.('keydown', onFilterKeydown)
+  if (previousOverflow !== undefined && document.body) document.body.style.overflow = previousOverflow
+})
 
 function openSession(entry) {
   if (!entry.sessionCode) return
@@ -249,9 +328,7 @@ function pointsClass(n) {
 </script>
 
 <style scoped>
-.kind-field { display:flex; flex-direction:column; gap:6px; color:var(--text-primary); }
-.kind-field select { min-height:44px; max-width:100%; padding:8px 12px; border:1px solid var(--border); border-radius:8px; color:var(--text-primary); background:var(--bg-card); font:inherit; }
-button:focus-visible, select:focus-visible { outline:2px solid var(--text-primary); outline-offset:2px; }
+button:focus-visible, input:focus-visible, .filter-dialog h2:focus-visible { outline:2px solid var(--text-primary); outline-offset:2px; }
 button:disabled { opacity:.6; cursor:default; }
 .more-button { margin:12px 0; }
 
@@ -276,57 +353,51 @@ button:disabled { opacity:.6; cursor:default; }
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
 .title-row .page-title { margin-bottom: 0; }
 
-/* toolbar */
-.toolbar { display: flex; flex-wrap:wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
-.tabs { flex: 1 1 260px; display: flex; gap: 4px; padding: 4px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 999px; min-width: 0; }
-.tab {
-  flex: 1 1 auto; min-height: 44px; padding: 0 8px; border: none; border-radius: 999px; background: transparent;
-  color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; min-width: 0; overflow-wrap: break-word; line-height: 1.25;
+/* Filter colors are derived from the same tokens in light and dark themes. */
+.toolbar {
+  --filter-active-text: color-mix(in srgb, var(--accent-blue) 65%, var(--text-primary));
+  --filter-action-bg: color-mix(in srgb, var(--accent-blue) 90%, black);
+  --filter-scrim: rgb(0 0 0 / .45);
+  display: flex; flex-wrap:wrap; align-items: center; gap: 8px; margin-bottom: 12px;
 }
-.tab.active { background: var(--accent-blue); color: #fff; }
-/* Tamil words are long and must not break mid-word on a 360px phone. */
-.tab:lang(ta) { font-size: 12px; padding: 0 6px; }
-.filter-btn {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; flex-shrink: 0;
-  border: 1px solid var(--border); border-radius: 999px; background: var(--bg-card); color: var(--text-primary);
-  font-size: 13px; font-weight: 600; cursor: pointer;
-}
-.filter-btn :deep(svg) { width: 16px; height: 16px; }
-.filter-btn.active { border-color: var(--accent-blue); color: var(--accent-blue); }
-.filter-count {
-  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent-blue); color: #fff;
-  font-size: 12px; line-height: 18px; text-align: center;
-}
-
-/* filter panel */
-.filter-panel {
-  background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 14px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 14px;
-}
-.filter-group { border: none; margin: 0; padding: 0; }
-.filter-group legend { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 8px; padding: 0; }
-.option-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.option {
-  min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border);
-  background: transparent; color: var(--text-secondary); font-size: 13px; cursor: pointer;
-}
-.option.active { background: var(--accent-blue); border-color: var(--accent-blue); color: #fff; }
-.panel-actions { display: flex; justify-content: space-between; align-items: center; }
+:global([data-theme="dark"] .activity-page .toolbar) { --filter-scrim: rgb(0 0 0 / .65); }
+.filter-chip { position: relative; display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--border); border-radius: 999px; color: var(--text-primary); background: var(--bg-card); }
+.filter-chip.active { border-color: var(--accent-blue); background: color-mix(in srgb, var(--accent-blue) 10%, var(--bg-card)); color: var(--filter-active-text); }
+.chip-trigger, .chip-remove { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; border: 0; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
+.chip-trigger { gap: 5px; padding: 0 10px; font-size: 13px; font-weight: 600; min-width: 0; }
+.filter-chip.active .chip-trigger { gap: 3px; padding-inline: 4px; }
+.chip-trigger span { overflow-wrap: break-word; }
+.chip-trigger :deep(svg) { width: 16px; height: 16px; flex-shrink: 0; }
+.chip-trigger :deep(svg:last-child) { width: 12px; height: 12px; }
+.chip-remove { width: 44px; flex-shrink: 0; }
+.chip-remove :deep(svg) { width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: color-mix(in srgb, var(--accent-blue) 18%, var(--bg-card)); }
+.chip-trigger:hover, .chip-remove:hover { background: var(--bg-hover); }
+.filter-scrim { position: fixed; inset: 0; z-index: 1100; background: transparent; }
+.filter-dialog { position: absolute; top: calc(100% + 8px); left: 0; z-index: 1101; width: 320px; max-width: calc(100vw - 32px); max-height: min(640px, 80dvh); overflow-y: auto; overscroll-behavior: contain; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-primary); background: var(--bg-card); box-shadow: var(--shadow); }
+.filter-dialog h2 { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
+.sheet-grab { display: none; }
+.filter-option { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--border); color: var(--text-primary); background: transparent; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.filter-option span { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.filter-option :deep(svg) { width: 18px; height: 18px; flex-shrink: 0; }
+.filter-option[aria-pressed="true"] { font-weight: 700; background: color-mix(in srgb, var(--accent-blue) 10%, var(--bg-card)); color: var(--filter-active-text); }
+.filter-option:hover { background: var(--bg-hover); }
+.date-fields { display: flex; gap: 10px; margin-top: 12px; }
+.date-fields label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.date-fields input { width: 100%; min-width: 0; min-height: 44px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); color: var(--text-primary); font: inherit; color-scheme: dark; }
+:global([data-theme="light"] .activity-page .date-fields input) { color-scheme: light; }
+.date-hint { margin: 6px 0 10px; color: var(--text-secondary); font-size: 12px; }
+.date-error { margin: 8px 0; color: var(--text-primary); font-size: 14px; }
+.apply-dates { width: 100%; }
 .done-btn {
   min-height: 44px; padding: 0 18px; border-radius: 999px; border: none;
-  background: var(--accent-blue); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+  background: var(--accent-blue); color: var(--text-on-accent); font-size: 13px; font-weight: 600; cursor: pointer;
 }
-.link-btn { min-height:44px; background: none; border: none; padding: 8px 4px; color: var(--accent-blue); font-size: 13px; font-weight: 600; cursor: pointer; }
-.link-btn:disabled { color: var(--text-muted); cursor: default; }
-
-/* active filters */
-.active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
-.active-chip {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px 0 12px;
-  border-radius: 999px; border: 1px solid var(--accent-blue); background: transparent; color: var(--accent-blue);
-  font-size: 12px; font-weight: 600; cursor: pointer;
+.done-btn.apply-dates { background: var(--filter-action-bg); }
+@media (max-width: 768px) {
+  .filter-scrim { background: var(--filter-scrim); }
+  .filter-dialog { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: calc(100dvh - 24px); padding: 10px 16px calc(20px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; }
+  .sheet-grab { display: block; width: 40px; height: 4px; margin: 0 auto 16px; border-radius: 999px; background: var(--border); }
 }
-.active-chip :deep(svg) { width: 12px; height: 12px; }
 
 /* list */
 .day-group { margin-bottom: 16px; }

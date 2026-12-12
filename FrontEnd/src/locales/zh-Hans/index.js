@@ -53,6 +53,10 @@ export default {
       "rewards": "奖励"
     },
     "filter": {
+      "allTypes": "所有类型",
+      "thisMonth": "本月",
+      "pickDates": "选择日期…",
+      "apply": "应用",
       "label": "活动类型",
       "button": "筛选",
       "date": "日期",

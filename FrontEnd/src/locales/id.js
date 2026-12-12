@@ -16,7 +16,7 @@ export default {
     recycledAt: 'Didaur ulang di {machine}', recycledSession: 'Sesi daur ulang',
     itemsCount: '{n} barang | {n} barang',
     tabs: { all: 'Semua', recycling: 'Daur ulang', rewards: 'Hadiah' },
-    filter: { label: 'Jenis aktivitas', button: 'Filter', date: 'Tanggal', material: 'Material', done: 'Selesai', clear: 'Hapus filter', remove: 'Hapus filter: {name}', allTime: 'Semua waktu', last7: '7 hari terakhir', last30: '30 hari terakhir', allMaterials: 'Semua material' },
+    filter: { label: 'Jenis aktivitas', button: 'Filter', date: 'Tanggal', material: 'Material', done: 'Selesai', clear: 'Hapus filter', remove: 'Hapus filter: {name}', allTime: 'Semua waktu', last7: '7 hari terakhir', last30: '30 hari terakhir', allMaterials: 'Semua material', allTypes: 'Semua jenis', thisMonth: 'Bulan ini', pickDates: 'Pilih tanggal…', apply: 'Terapkan' },
     detail: {
       title: 'Detail sesi', machine: 'Mesin', started: 'Dimulai', ended: 'Berakhir', items: 'Barang', totalPoints: 'Poin diperoleh',
       rejected: 'Ditolak', noItems: 'Tidak ada barang dalam sesi ini.', loadError: 'Detail sesi tidak dapat dimuat.', close: 'Tutup', viewDetails: 'Lihat detail',

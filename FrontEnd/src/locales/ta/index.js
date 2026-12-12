@@ -53,6 +53,10 @@ export default {
       "rewards": "வெகுமதிகள்"
     },
     "filter": {
+      "allTypes": "அனைத்து வகைகளும்",
+      "thisMonth": "இந்த மாதம்",
+      "pickDates": "தேதிகளைத் தேர்ந்தெடு…",
+      "apply": "பயன்படுத்து",
       "label": "செயல்பாட்டு வகை",
       "button": "வடிகட்டு",
       "date": "தேதி",
