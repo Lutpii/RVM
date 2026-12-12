@@ -1,17 +1,47 @@
 import { describe, it, expect } from 'vitest'
 import { ref } from 'vue'
-import { LANGUAGES, resolveStoredLanguage, intlLocale, applyLanguage, htmlLang } from './useLanguage.js'
+import { LANGUAGES, PUBLIC_LANGUAGES, effectiveLanguage, resolveStoredLanguage, intlLocale, applyLanguage, htmlLang } from './useLanguage.js'
 
 const fakeStorage = (value) => {
   const data = { rvm_lang: value }
   return { getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v }, data }
 }
+const memory = data => ({ data, getItem:k=>data[k]??null, setItem:(k,v)=>{data[k]=v} })
+describe('test_language_context_matrix', () => {
+  it('keeps an existing device choice when another key cannot be migrated', () => {
+    const s={getItem:k=>k==='rvm_lang_public'?'my':null,setItem(){throw Error('blocked')}}
+    expect(resolveStoredLanguage(s)).toBe('my')
+  })
+  it('uses the same visit choice for headers and document when storage is blocked', () => {
+    const s={getItem:()=>null,setItem(){throw Error('blocked')}},locale=ref('en'),doc={documentElement:{}}
+    expect(applyLanguage('my',{locale,storage:s,doc})).toBe(true)
+    expect(effectiveLanguage({storage:s})).toBe('my');expect(doc.documentElement.lang).toBe('ms')
+  })
+  it('migrates only absent keys, rejects legacy Indonesian and restores independent device choices', () => {
+    expect(PUBLIC_LANGUAGES.map(l=>l.code)).toEqual(['en','my','zh-Hans','ta'])
+    const s=memory({rvm_lang:'my',rvm_lang_kiosk:'ta'})
+    expect(resolveStoredLanguage(s)).toBe('my');expect(s.data.rvm_lang_kiosk).toBe('ta')
+    expect(resolveStoredLanguage(memory({rvm_lang:'id'}))).toBe('en')
+    expect(resolveStoredLanguage(memory({rvm_lang:'my',rvm_lang_public:'xx'}))).toBe('en')
+    const user={preferred_language:'id'}
+    expect(effectiveLanguage({route:{name:'dashboard'},user,storage:s})).toBe('id')
+    for(const name of ['kiosk-landing','kiosk-session','demo-kiosk-summary']) expect(effectiveLanguage({route:{name},user,storage:s})).toBe('ta')
+    expect(effectiveLanguage({route:{name:'welcome',query:{redirect:'/kiosk/x'}},user,storage:s})).toBe('ta')
+    expect(effectiveLanguage({route:{name:'login'},user:null,storage:s})).toBe('my')
+    const locale=ref('my');expect(applyLanguage('id',{locale,storage:s,context:'public'})).toBe(false)
+    expect(applyLanguage('zh-Hans',{locale,storage:s,context:'kiosk'})).toBe(true)
+    expect(s.data.rvm_lang_public).toBe('my');expect(s.data.rvm_lang_kiosk).toBe('zh-Hans')
+    expect(intlLocale('zh-Hans')).toBe('zh-Hans-MY');expect(intlLocale('ta')).toBe('ta-MY')
+  })
+})
 
 describe('LANGUAGES', () => {
-  it('lists English, Bahasa Melayu and Bahasa Indonesia in that order', () => {
+  it('lists the five Account choices', () => {
     expect(LANGUAGES).toEqual([
       { code: 'en', short: 'EN', label: 'English' },
       { code: 'my', short: 'MY', label: 'Bahasa Melayu' },
+      { code: 'zh-Hans', short: 'CN', label: '简体中文' },
+      { code: 'ta', short: 'TA', label: 'தமிழ்' },
       { code: 'id', short: 'ID', label: 'Bahasa Indonesia' },
     ])
   })
@@ -19,7 +49,7 @@ describe('LANGUAGES', () => {
 
 describe('resolveStoredLanguage', () => {
   it('keeps a supported stored language', () => {
-    expect(resolveStoredLanguage(fakeStorage('id'))).toBe('id')
+    expect(resolveStoredLanguage(fakeStorage('id'))).toBe('en')
     expect(resolveStoredLanguage(fakeStorage('my'))).toBe('my')
   })
   it('falls back to English for unknown, missing or unreadable values', () => {
@@ -53,9 +83,9 @@ describe('applyLanguage', () => {
     const locale = ref('en')
     const storage = fakeStorage('en')
     const doc = { documentElement: { lang: 'en' } }
-    expect(applyLanguage('id', { locale, storage, doc })).toBe(true)
+    expect(applyLanguage('id', { locale, storage, doc, context: 'account' })).toBe(true)
     expect(locale.value).toBe('id')
-    expect(storage.data.rvm_lang).toBe('id')
+    expect(storage.data.rvm_lang).toBe('en')
     expect(doc.documentElement.lang).toBe('id')
   })
   it('ignores an unknown code', () => {

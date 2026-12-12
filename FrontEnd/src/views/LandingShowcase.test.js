@@ -2,12 +2,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createI18n } from 'vue-i18n'
+import { createPinia } from 'pinia'
 import { messages } from '@/locales'
 import api from '@/services/api'
 import LandingView from './LandingView.vue'
 
 const { hooks, flags } = vi.hoisted(() => ({ hooks: [], flags: { platform: false } }))
-vi.mock('@/services/api', () => ({ default: { get: vi.fn() } }))
+vi.mock('@/services/api', () => ({ default: { get: vi.fn() }, registerClearAuth:vi.fn(),registerPasswordRequired:vi.fn(),registerLanguageResolver:vi.fn() }))
 vi.mock('@/utils/featureFlags', () => ({
   get platformMode() { return flags.platform },
   googleLoginEnabled: false, demoDataLabel: false,
@@ -50,6 +51,7 @@ afterEach(() => vi.unstubAllGlobals())
 async function render(stats, locale = 'en') {
   api.get.mockResolvedValue({ data: { success: true, stats } })
   const app = createSSRApp(LandingView)
+  app.use(createPinia())
   app.use(createI18n({ legacy: false, locale, messages }))
   app.provide('theme', { value: 'light' }).provide('toggleTheme', () => {})
   app.directive('reveal', { getSSRProps: () => ({}) })

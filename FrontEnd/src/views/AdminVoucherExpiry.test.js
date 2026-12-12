@@ -6,7 +6,7 @@ import {createPinia} from 'pinia'
 import {createMemoryHistory,createRouter} from 'vue-router'
 import {messages} from '@/locales'
 import AdminView from './AdminView.vue'
-const api=vi.hoisted(()=>({get:vi.fn(async()=>({data:{}}))}));vi.mock('@/services/api',()=>({default:api,registerClearAuth:vi.fn(),registerPasswordRequired:vi.fn()}))
+const api=vi.hoisted(()=>({get:vi.fn(async()=>({data:{}}))}));vi.mock('@/services/api',()=>({default:api,registerClearAuth:vi.fn(),registerLanguageResolver:vi.fn(),registerPasswordRequired:vi.fn()}))
 const exports=vi.hoisted(()=>({downloadExcel:vi.fn()}));vi.mock('@/utils/admin/excelExport',()=>exports)
 afterEach(()=>{vi.unstubAllGlobals();vi.clearAllMocks();vi.useRealTimers()})
 

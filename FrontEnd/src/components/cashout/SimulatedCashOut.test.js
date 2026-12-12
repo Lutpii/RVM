@@ -48,7 +48,7 @@ import {useAuthStore} from '@/store/auth'
 import Form from './CashOutForm.vue'
 import api from '@/services/api'
 vi.mock('vue-router',()=>({useRouter:()=>({push:vi.fn()})}))
-vi.mock('@/services/api',()=>({default:{get:vi.fn(),post:vi.fn()},registerClearAuth:vi.fn(),registerPasswordRequired:vi.fn()}))
+vi.mock('@/services/api',()=>({default:{get:vi.fn(),post:vi.fn()},registerClearAuth:vi.fn(),registerLanguageResolver:vi.fn(),registerPasswordRequired:vi.fn()}))
 it.each(['en','my','id'])('server config selects DEMO balance, draft and response wallet (%s)',async locale=>{
  const values={};vi.stubGlobal('sessionStorage',{getItem:k=>values[k]??null,setItem:(k,v)=>values[k]=v,removeItem:k=>delete values[k]})
  values['rvm_cashout_draft_1:demo']=JSON.stringify({amountText:'5'})

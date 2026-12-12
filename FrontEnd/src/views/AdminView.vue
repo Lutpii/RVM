@@ -3444,7 +3444,7 @@ onUnmounted(() => {
 .nav-item:hover { background: var(--bg-card); color: var(--text-primary); }
 .nav-item.active { background: rgba(78, 110, 242, 0.15); color: var(--accent-blue); font-weight: 600; }
 .nav-icon { font-size: 18px; flex-shrink: 0; }
-.nav-label { white-space: nowrap; overflow: hidden; }
+.nav-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .nav-count { margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; text-align: center; }
 
 /* min-width on the two inner blocks below keeps them at their natural

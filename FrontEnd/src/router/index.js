@@ -248,6 +248,11 @@ router.beforeEach(async (to, from, next) => {
   document.title = to.meta.title || 'Ultra RVM'
 
   const authStore = useAuthStore()
+  // Callback adoption validates the existing per-tab attempt; it never begins
+  // a replacement attempt that could displace a newer password/kiosk session.
+  if (to.name !== 'google-callback' || !authStore.resumeGoogleAttempt(to.query.ticket, to.fullPath)) {
+    authStore.setAuthContext(to.fullPath)
+  }
 
   if (authStore.isLoggedIn && authStore.mustChangePassword
       && !(to.path === '/account' && to.query.view === 'password')) {

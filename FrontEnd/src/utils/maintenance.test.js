@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isMaintenance, maintenanceText } from './maintenance.js'
 import { LANGUAGES } from '../composables/useLanguage.js'
+import { messages } from '../locales/index.js'
 
 describe('isMaintenance', () => {
   it('blocks production builds while the switch is on', () => {
@@ -22,9 +23,18 @@ describe('isMaintenance', () => {
 })
 
 describe('maintenanceText', () => {
-  it('has every string in every app language', () => {
+  it('shows Tamil maintenance and account reassurance text', () => {
+    expect(maintenanceText.ta?.title).toBe('பராமரிப்பில் உள்ளது')
+    expect(maintenanceText.ta?.safe).toBe('உங்கள் கணக்கும் புள்ளிகளும் பாதுகாப்பாக உள்ளன.')
+  })
+  it('provides translated maintenance text for every registered interface locale', () => {
+    for (const locale of Object.keys(messages)) {
+      expect(Object.keys(maintenanceText[locale] || {}).sort(), locale).toEqual(['body', 'safe', 'tab', 'title'])
+    }
+  })
+  it('has current messages or an English fallback for each app language until Task 20', () => {
     for (const { code } of LANGUAGES) {
-      expect(Object.keys(maintenanceText[code]).sort()).toEqual(['body', 'safe', 'tab', 'title'])
+      expect(Object.keys(maintenanceText[code] || maintenanceText.en).sort()).toEqual(['body', 'safe', 'tab', 'title'])
     }
   })
 })

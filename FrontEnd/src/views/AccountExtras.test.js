@@ -18,7 +18,7 @@ ContactDetails.render=withClientRender(ContactDetails,readFileSync(new URL('../c
 let wrappers=[]
 async function mount({view,contact=null}={}) {
  vi.stubGlobal('localStorage',{getItem:()=>null,setItem:vi.fn()});vi.stubGlobal('window',{scrollTo(){},history:{state:{}}});vi.stubGlobal('document',{activeElement:null});vi.stubGlobal('Document',class{});vi.stubGlobal('ShadowRoot',class{})
- state.contact=contact;state.posted=null;state.cleared=false;state.auth=reactive({user:{id:1,name:'Current Owner',email:'owner@example.test',has_password:false},isAdmin:false,fetchMe:async()=>{},clearAuth:()=>{state.cleared=true}});state.route=reactive({query:view?{view}:{}})
+ state.contact=contact;state.posted=null;state.cleared=false;state.auth=reactive({user:{id:1,name:'Current Owner',email:'owner@example.test',has_password:false},isAdmin:false,fetchMe:async()=>{},clearAuth:()=>{state.cleared=true},logoutAll:async()=>{state.posted='/auth/logout-all';state.cleared=true;return {success:true}}});state.route=reactive({query:view?{view}:{}})
  const w=mountHost(withClientRender(Account,readFileSync(new URL('./UserSettingsView.vue',import.meta.url),'utf8')),{plugins:[createI18n({legacy:false,locale:'en',messages}),{install:app=>{app.provide('theme','light');app.provide('toggleTheme',()=>{});app.provide('showToast',()=>{})}}]});wrappers.push(w);for(let i=0;i<12;i++)await nextTick();return w
 }
 afterEach(()=>{wrappers.splice(0).forEach(w=>w.unmount());vi.unstubAllGlobals()})

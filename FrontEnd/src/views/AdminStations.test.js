@@ -8,7 +8,7 @@ import { messages } from '@/locales'
 import Admin from './AdminView.vue'
 const mocks=vi.hoisted(()=>({get:vi.fn(),post:vi.fn(),put:vi.fn(),toast:vi.fn(),flags:{platformMode:false}}))
 vi.mock('@/utils/featureFlags',async original=>({...await original(),get platformMode(){return mocks.flags.platformMode}}))
-vi.mock('@/services/api',()=>({default:mocks,registerClearAuth:vi.fn(),registerPasswordRequired:vi.fn()}))
+vi.mock('@/services/api',()=>({default:mocks,registerClearAuth:vi.fn(),registerLanguageResolver:vi.fn(),registerPasswordRequired:vi.fn()}))
 beforeEach(()=>{vi.clearAllMocks();mocks.flags.platformMode=false;mocks.get.mockResolvedValue({data:{success:true,locations:[{id:7,name:'Same'},{id:8,name:'Same'}],machines:[]}})})
 afterEach(()=>vi.unstubAllGlobals())
 async function setup(prepare=()=>{},locale='en') {

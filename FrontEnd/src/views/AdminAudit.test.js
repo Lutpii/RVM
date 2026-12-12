@@ -6,7 +6,7 @@ import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { messages } from '@/locales'
 import Admin from './AdminView.vue'
-vi.mock('@/services/api',()=>({default:{get:async()=>({data:{}})},registerClearAuth:vi.fn(),registerPasswordRequired:vi.fn()}))
+vi.mock('@/services/api',()=>({default:{get:async()=>({data:{}})},registerClearAuth:vi.fn(),registerLanguageResolver:vi.fn(),registerPasswordRequired:vi.fn()}))
 afterEach(()=>vi.unstubAllGlobals())
 async function render(locale, prepare) {
  vi.stubGlobal('localStorage',{getItem:key=>key==='rvm_user'?JSON.stringify({id:1,role:'admin'}):null})

@@ -17,6 +17,18 @@ export function isMaintenance(env = import.meta.env, on = MAINTENANCE_ON) {
 }
 
 export const maintenanceText = {
+  ta: {
+    title: 'பராமரிப்பில் உள்ளது',
+    body: 'பராமரிப்புப் பணிகளால் Ultra RVM தற்காலிகமாகக் கிடைக்கவில்லை. பிறகு மீண்டும் பாருங்கள்.',
+    safe: 'உங்கள் கணக்கும் புள்ளிகளும் பாதுகாப்பாக உள்ளன.',
+    tab: 'பராமரிப்பில் உள்ளது - Ultra RVM',
+  },
+  'zh-Hans': {
+    title: '维护中',
+    body: 'Ultra RVM 正在维护，暂时无法使用，请稍后再来。',
+    safe: '您的账户和积分不受影响。',
+    tab: '维护中 - Ultra RVM',
+  },
   en: {
     title: 'Under maintenance',
     body: 'Ultra RVM is temporarily unavailable while we carry out maintenance. Please check back later.',

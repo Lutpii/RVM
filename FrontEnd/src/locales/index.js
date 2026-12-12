@@ -10,6 +10,8 @@ import { activityFeed } from './activityFeed.js'
 import { rewardCategories } from './rewardCategories.js'
 // src/locales/index.js
 import id from './id.js'
+import zhHans from './zh-Hans/index.js'
+import ta from './ta/index.js'
 import { demoRole } from './demoRole.js'
 import { adminAccounts } from './adminAccounts.js'
 import { adminUi } from './adminUi.js'
@@ -739,7 +741,7 @@ pwDifferent: "Different from your current password",pwMatches: "Confirmation mat
       today: 'Hari ini', yesterday: 'Semalam', unknownDate: 'Tarikh tidak diketahui',
       demoChip: 'DEMO', demoNote: 'Aktiviti demo. Simulasi baharu tidak menambah mata; kredit terdahulu tidak berubah.',
       recycledAt: 'Dikitar semula di {machine}', recycledSession: 'Sesi kitar semula',
-      itemsCount: '{n} item',
+      itemsCount: '{n} item | {n} item',
       tabs: { all: 'Semua', recycling: 'Kitar semula', rewards: 'Ganjaran' },
       filter: { label: 'Jenis aktiviti', button: 'Tapis', date: 'Tarikh', material: 'Bahan', done: 'Selesai', clear: 'Kosongkan penapis', remove: 'Buang penapis: {name}', allTime: 'Semua masa', last7: '7 hari lepas', last30: '30 hari lepas', allMaterials: 'Semua bahan' },
       detail: {
@@ -1434,6 +1436,8 @@ pwDifferent: "Berbeza daripada kata laluan semasa",pwMatches: "Pengesahan sepada
     },
   },
   id,
+  'zh-Hans': zhHans,
+  ta,
 }
 
 // Admin panel text lives in adminUi.js (one file, three languages).

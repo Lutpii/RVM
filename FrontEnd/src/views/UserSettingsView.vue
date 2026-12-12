@@ -326,11 +326,11 @@
 <script setup>
 import ContactDetails from '@/components/ContactDetails.vue'
 import { supportContact } from '@/config/supportContact'
-import { ref, reactive, computed, onMounted, inject, watch, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, inject, watch, nextTick, onUnmounted } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/store/auth'
-import api, { isKioskMode } from '@/services/api'
+import api, { isKioskMode, identityGuard } from '@/services/api'
 import { resolveLegacyAccountView, CASH_OUT_HISTORY_LINK } from '@/utils/accountViews'
 import { latestUnseenResult, loadSeen } from '@/utils/cashOutNotice'
 import { cashOutCurrency } from '@/utils/simulated'
@@ -356,6 +356,12 @@ const theme       = inject('theme')
 const toggleTheme = inject('toggleTheme')
 const showToast   = inject('showToast')
 const { t } = useI18n()
+let accountAlive = true
+onUnmounted(() => { accountAlive = false })
+function accountContinuation() {
+  const generation = identityGuard.current(), owner = auth.user?.id, path = route.fullPath
+  return () => accountAlive && identityGuard.isCurrent(generation) && auth.user?.id === owner && route.fullPath === path
+}
 
 // ── Sub-pages live in ?view= so the phone's Back button returns to the menu ──
 watch(() => route.query.view, value => {
@@ -429,18 +435,19 @@ function closeAvatarSheet() {
   if (!savingAvatar.value) showAvatarSheet.value = false
 }
 async function saveAvatar(value) {
+  const current = accountContinuation()
   savingAvatar.value = true
   try {
-    const res = await api.put('/user/profile', { avatar_icon: value })
-    const updated = { ...auth.user, avatar_icon: res.data?.user?.avatar_icon ?? value }
-    auth.user = updated
-    localStorage.setItem('rvm_user', JSON.stringify(updated))
+    const result = await auth.saveProfileChanges({ avatar_icon: value }, route.fullPath)
+    if (!current() || result.stale) return
+    if (!result.success) throw result.error || new Error('Profile save busy')
     showAvatarSheet.value = false
     showToast?.(t('settings.pictureSaved'))
   } catch (e) {
+    if (!current()) return
     showToast?.(e.response?.data?.message || t('settings.savedFail'), 'error')
   } finally {
-    savingAvatar.value = false
+    if (current()) savingAvatar.value = false
   }
 }
 
@@ -465,30 +472,30 @@ function cancelEditProfile() {
 }
 
 async function saveProfile() {
+  const current = accountContinuation()
   savingProfile.value = true
   profileMsg.value    = ''
   try {
-    const res = await api.put('/user/profile', {
+    const result = await auth.saveProfileChanges({
       name:  profileForm.name,
       email: profileForm.email,
       phone: profileForm.phone,
-    })
-    if (res.data.success) {
-      const updated = { ...auth.user, ...res.data.user }
-      auth.user = updated
-      localStorage.setItem('rvm_user', JSON.stringify(updated))
+    }, route.fullPath)
+    if (!current() || result.stale) return
+    if (result.success) {
       profileSuccess.value = true
       profileMsg.value     = t('settings.savedOk')
-      setTimeout(() => { editingProfile.value = false; profileMsg.value = '' }, 1200)
+      setTimeout(() => { if (current()) { editingProfile.value = false; profileMsg.value = '' } }, 1200)
     } else {
       profileSuccess.value = false
-      profileMsg.value = res.data.message || t('settings.savedFail')
+      profileMsg.value = t('settings.savedFail')
     }
   } catch (e) {
+    if (!current()) return
     profileSuccess.value = false
     profileMsg.value = e.response?.data?.message || t('settings.savedFail')
   } finally {
-    savingProfile.value = false
+    if (current()) savingProfile.value = false
   }
 }
 
@@ -541,24 +548,23 @@ function closeLogoutAll() { if (!loggingOutAll.value) showLogoutAll.value = fals
 async function logoutAllDevices() {
   loggingOutAll.value = true
   logoutAllError.value = false
-  try {
-    await api.post('/auth/logout-all')
-    const name = auth.user?.name
-    showLogoutAll.value = false
-    auth.clearAuth()
-    router.push({ path: '/thank-you', query: { redirect: '/', name, theme: theme.value } })
-  } catch {
+  const name = auth.user?.name, path = route.fullPath
+  const result = await auth.logoutAll()
+  if (!accountAlive || result.stale || route.fullPath !== path) return
+  if (result.error) {
     logoutAllError.value = true
-  } finally {
     loggingOutAll.value = false
+    return
   }
+  showLogoutAll.value = false
+  loggingOutAll.value = false
+  router.push({ path: '/thank-you', query: { redirect: '/', name, theme: theme.value } })
 }
 
 async function handleLogout() {
-  // Captured before logout() clears the auth store: a regular web logout has
-  // already wiped name/theme by the time GoodbyeView mounts, so pass them on.
-  const name = auth.user?.name
-  await auth.logout()
+  const name = auth.user?.name, path = route.fullPath
+  const result = await auth.logout()
+  if (!accountAlive || result.stale || route.fullPath !== path) return
   router.push({ path: '/thank-you', query: { redirect: '/', name, theme: theme.value } })
 }
 

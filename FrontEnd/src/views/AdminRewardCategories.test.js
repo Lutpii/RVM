@@ -9,7 +9,7 @@ import AdminView from './AdminView.vue'
 
 const api = vi.hoisted(() => ({ get: vi.fn(async () => ({ data: {} })),
   post: vi.fn(async () => ({ data: { reward_item: { id: 4, name: 'Coffee' } } })) }))
-vi.mock('@/services/api', () => ({ default: api, registerClearAuth: vi.fn(), registerPasswordRequired: vi.fn() }))
+vi.mock('@/services/api', () => ({ default: api, registerClearAuth: vi.fn(), registerLanguageResolver:vi.fn(),registerPasswordRequired: vi.fn() }))
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
 
 // Exercise the real Admin form's HTTP/FormData seam. The separate CategoryCombobox

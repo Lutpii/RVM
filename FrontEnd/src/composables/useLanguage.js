@@ -1,49 +1,38 @@
-// One place for the app's languages. The choice is stored in
-// localStorage.rvm_lang (also sent to the backend as X-App-Locale) and is
-// shared by the Account page, the landing page and both kiosks.
-import { computed } from 'vue'
+import { computed, ref, watch, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import { useAuthStore } from '@/store/auth'
+import { LANGUAGES, PUBLIC_LANGUAGES, effectiveLanguage, isKioskLanguageRoute, browserStorage, applyLanguage } from '@/utils/languagePreference'
+export * from '@/utils/languagePreference'
 
-export const LANGUAGES = [
-  { code: 'en', short: 'EN', label: 'English' },
-  { code: 'my', short: 'MY', label: 'Bahasa Melayu' },
-  { code: 'id', short: 'ID', label: 'Bahasa Indonesia' },
-]
-
-const CODES = LANGUAGES.map((l) => l.code)
-const INTL = { en: 'en-GB', my: 'ms-MY', id: 'id-ID' }
-const STORAGE_KEY = 'rvm_lang'
-
-export const isLanguage = (code) => CODES.includes(code)
-
-export function resolveStoredLanguage(storage) {
-  try {
-    const stored = storage?.getItem(STORAGE_KEY)
-    return isLanguage(stored) ? stored : 'en'
-  } catch {
-    return 'en'
-  }
-}
-
-export const intlLocale = (code) => INTL[code] || INTL.en
-
-// Our Malay code is 'my' (kept for stored preferences); HTML wants ISO 'ms'.
-export const htmlLang = (code) => (code === 'my' ? 'ms' : code)
-
-export function applyLanguage(code, { locale, storage, doc } = {}) {
-  if (!isLanguage(code)) return false
-  locale.value = code
-  try { storage?.setItem(STORAGE_KEY, code) } catch { /* private mode: choice lasts this visit */ }
-  if (doc?.documentElement) doc.documentElement.lang = htmlLang(code)
-  return true
-}
-
-const browserStorage = () => { try { return window.localStorage } catch { return undefined } }
-
-export function useLanguage() {
+export function useLanguage({ account = false, sync = false } = {}) {
   const { locale } = useI18n()
-  const currentLanguage = computed(() => LANGUAGES.find((l) => l.code === locale.value) || LANGUAGES[0])
-  const setLanguage = (code) =>
-    applyLanguage(code, { locale, storage: browserStorage(), doc: typeof document === 'undefined' ? undefined : document })
-  return { locale, languages: LANGUAGES, currentLanguage, setLanguage }
+  const route = useRoute()
+  const auth = useAuthStore()
+  const saving = ref(false)
+  const error = ref(false)
+  let alive = true
+  onUnmounted(() => { alive = false })
+  const context = computed(() => isKioskLanguageRoute(route) ? 'kiosk' : auth.isLoggedIn ? 'account' : 'public')
+  const languages = computed(() => account && context.value === 'account' ? LANGUAGES : PUBLIC_LANGUAGES)
+  const currentLanguage = computed(() => LANGUAGES.find(l => l.code === locale.value) || LANGUAGES[0])
+  const doc = () => typeof document === 'undefined' ? undefined : document
+  watch(() => [route?.fullPath, auth.user?.id, auth.user?.preferred_language, auth.isLoggedIn], () => {
+    applyLanguage(effectiveLanguage({ route, user: auth.isLoggedIn ? auth.user : null }), { locale, doc: doc(), context: 'account' })
+    saving.value = false
+    error.value = false
+  }, { immediate: sync, flush: 'sync' })
+  async function setLanguage(code) {
+    if (saving.value || !languages.value.some(l => l.code === code)) return false
+    error.value = false
+    if (context.value !== 'account') return applyLanguage(code, { locale, storage: browserStorage(), doc: doc(), context: context.value })
+    saving.value = true
+    const path = route.fullPath
+    const result = await auth.saveLanguage(code, path)
+    if (!alive || result.stale || route.fullPath !== path) return null
+    saving.value = false
+    error.value = !!result.error
+    return result.success === true
+  }
+  return { locale, languages, currentLanguage, setLanguage, saving, error }
 }

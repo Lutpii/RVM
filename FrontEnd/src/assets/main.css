@@ -13,7 +13,7 @@ html {
 }
 
 body {
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'DM Sans', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans Tamil', 'Latha', 'Nirmala UI', sans-serif;
   line-height: 1.5;
   background: var(--bg-primary);
   color: var(--text-primary);
@@ -23,14 +23,14 @@ body {
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans Tamil', 'Latha', 'Nirmala UI', sans-serif;
   line-height: 1.2;
 }
 
-button { font-family: 'DM Sans', sans-serif; }
+button { font-family: 'DM Sans', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans Tamil', 'Latha', 'Nirmala UI', sans-serif; }
 
 input, select, textarea {
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'DM Sans', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans Tamil', 'Latha', 'Nirmala UI', sans-serif;
   background: var(--bg-card);
   color: var(--text-primary);
 }

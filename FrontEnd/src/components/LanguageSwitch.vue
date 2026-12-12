@@ -1,13 +1,14 @@
 <template>
   <!-- Kiosk screens + landing header: one round button that slides open. -->
-  <LanguagePill v-if="variant !== 'row'" :languages="languages" :current="locale"
-    :group-label="$t('settings.language')" :tone="tone" @select="setLanguage" />
+  <LanguagePill v-if="variant !== 'row'" :languages="languages" :current="pillCurrent"
+    :group-label="$t('settings.language')" :tone="tone" :disabled="saving"
+    :error-message="error ? $t('settings.savedFail') : ''" @select="setLanguage" />
 
   <!-- variant="row" (Account page): a full-width row, supplied by the parent
        through the default slot, opens a small menu with the full names. -->
   <div v-else ref="root" class="lang-menu lang-menu-row">
     <button ref="button" type="button" class="lang-menu-btn" aria-haspopup="menu" :aria-expanded="open"
-      :aria-label="`${$t('settings.language')}: ${currentLanguage.label}`" @click="act('toggle')">
+      :aria-label="`${$t('settings.language')}: ${currentLanguage.label}`" :disabled="saving" :aria-busy="saving" @click="act('toggle')">
       <slot :current="currentLanguage">
         {{ currentLanguage.short }}
         <PhCaretDown :size="14" weight="bold" aria-hidden="true" />
@@ -15,30 +16,32 @@
     </button>
     <div v-if="open" class="lang-menu-list" role="menu" :aria-label="$t('settings.language')">
       <button v-for="l in languages" :key="l.code" type="button" role="menuitemradio" class="lang-menu-item"
-        :aria-checked="locale === l.code" @click="choose(l.code)">
+        :aria-checked="locale === l.code" :disabled="saving" @click="choose(l.code)">
         <span>{{ l.label }}</span>
         <PhCheck v-if="locale === l.code" :size="16" weight="bold" aria-hidden="true" />
       </button>
     </div>
+    <p v-if="error" class="language-error" role="alert">{{ $t('settings.savedFail') }}</p>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { computed, ref, onMounted, onUnmounted, nextTick } from 'vue'
 import { PhCaretDown, PhCheck } from '@phosphor-icons/vue'
 import LanguagePill from '@/components/LanguagePill.vue'
 import { useLanguage } from '@/composables/useLanguage'
 import { languageMenuNext } from '@/utils/languageMenu'
 import { escapeListener } from '@/composables/useEscapeToClose'
 
-defineProps({
+const props = defineProps({
   // 'pill' (default): round button that slides open. 'row': Account page row.
   variant: { type: String, default: 'pill' },
   // 'light' on light pages (kiosk start + QR screens), else white on gradient.
   tone: { type: String, default: 'gradient' },
 })
 
-const { locale, languages, currentLanguage, setLanguage } = useLanguage()
+const { locale, languages, currentLanguage, setLanguage, saving, error } = useLanguage({ account: props.variant === 'row' })
+const pillCurrent = computed(() => languages.value.some(l => l.code === locale.value) ? locale.value : 'en')
 const open = ref(false)
 const root = ref(null)
 const button = ref(null)
@@ -49,8 +52,9 @@ async function act(action) {
   if (next.refocus) { await nextTick(); button.value?.focus() }
 }
 
-function choose(code) {
-  setLanguage(code)
+async function choose(code) {
+  const result = await setLanguage(code)
+  if (result === null) return
   act('choose')
 }
 
@@ -70,6 +74,9 @@ onUnmounted(() => {
 <style scoped>
 /* Same size and look as the landing header's round buttons. */
 .lang-menu { position: relative; }
+.language-error { color: var(--accent-red); padding: 4px 12px; font-size: 14px; }
+.lang-menu-btn:disabled, .lang-menu-item:disabled { cursor: wait; opacity: .65; }
+.lang-menu-btn:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 2px; }
 .lang-menu-btn {
   height: 44px; padding: 0 12px; display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 999px;
   background: rgba(255,255,255,0.18); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;

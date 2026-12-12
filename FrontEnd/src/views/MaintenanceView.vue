@@ -28,7 +28,7 @@
 
 <script setup>
 import { computed, ref, watchEffect } from 'vue'
-import { LANGUAGES, resolveStoredLanguage, htmlLang } from '@/composables/useLanguage'
+import { PUBLIC_LANGUAGES as LANGUAGES, resolveStoredLanguage, htmlLang, applyLanguage } from '@/utils/languagePreference'
 import { maintenanceText } from '@/utils/maintenance'
 import LanguagePill from '@/components/LanguagePill.vue'
 
@@ -39,8 +39,7 @@ const theme = (() => { try { return store?.getItem('rvm_theme') === 'dark' ? 'da
 const t = computed(() => maintenanceText[lang.value] || maintenanceText.en)
 
 function setLang(code) {
-  lang.value = code
-  try { store?.setItem('rvm_lang', code) } catch { /* private mode: keep it for this visit only */ }
+  applyLanguage(code, { locale: lang, storage: store, doc: document, context: 'public' })
 }
 
 watchEffect(() => {

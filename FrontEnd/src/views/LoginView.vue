@@ -114,6 +114,7 @@ import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { loginQueryErrorKey } from '@/utils/loginQueryError'
 import { useAuthStore } from '@/store/auth'
+import { useAuthForm } from '@/composables/useAuthForm'
 import { googleLoginEnabled } from '@/utils/featureFlags'
 import PasswordInput from '@/components/PasswordInput.vue'
 
@@ -121,6 +122,7 @@ const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
 const { t } = useI18n()
+const { begin, current } = useAuthForm(route)
 
 const loginMethod = ref('email')
 const form = ref({ email: '', password: '', phone: '', otp: '' })
@@ -150,10 +152,12 @@ function startResendCooldown() {
 }
 
 async function handleEmailLogin() {
+  const ticket = begin()
   loading.value = true
   error.value = ''
   try {
-    const res = await auth.login({ email: form.value.email, password: form.value.password })
+    const res = await auth.login({ email: form.value.email, password: form.value.password }, ticket)
+    if (!current(ticket)) return
     if (res.success) {
       router.push({ path: '/welcome', query: { redirect: route.query.redirect || '/dashboard' } })
     } else if (res.needs_verification) {
@@ -163,79 +167,97 @@ async function handleEmailLogin() {
       error.value = res.message || t('auth.loginFailed')
     }
   } catch (e) {
+    if (!current(ticket)) return
     error.value = e.response?.data?.message || t('auth.loginFailed')
   } finally {
-    loading.value = false
+    if (current(ticket)) loading.value = false
   }
 }
 
 async function handleVerifyLoginOtp() {
+  const ticket = begin()
   loading.value = true
   error.value = ''
   try {
-    const res = await auth.verifyOtp({ email: form.value.email }, otpCode.value)
+    const res = await auth.verifyOtp({ email: form.value.email }, otpCode.value, ticket)
+    if (!current(ticket)) return
     if (res.success) {
       router.push({ path: '/welcome', query: { redirect: route.query.redirect || '/dashboard' } })
     } else {
       error.value = res.message || t('auth.otpInvalid')
     }
   } catch (e) {
+    if (!current(ticket)) return
     error.value = e.response?.data?.message || t('auth.otpInvalid')
   } finally {
-    loading.value = false
+    if (current(ticket)) loading.value = false
   }
 }
 
 async function handleResendLoginOtp() {
+  const ticket = begin()
   loading.value = true
   error.value = ''
   try {
-    const res = await auth.sendOtp({ email: form.value.email })
+    const res = await auth.sendOtp({ email: form.value.email }, ticket)
+    if (!current(ticket)) return
     if (res.success) {
       startResendCooldown()
     } else {
       error.value = res.message || t('auth.otpResendFailed')
     }
   } catch (e) {
+    if (!current(ticket)) return
     error.value = e.response?.data?.message || t('auth.otpResendFailed')
   } finally {
-    loading.value = false
+    if (current(ticket)) loading.value = false
   }
 }
 
 async function handleGoogle() {
+  const ticket = begin()
   if (route.query.redirect) {
     sessionStorage.setItem('rvm_post_login_redirect', route.query.redirect)
   }
-  try { await auth.loginWithGoogle() } catch { }
+  loading.value = true
+  error.value = ''
+  try { await auth.loginWithGoogle(ticket) }
+  catch { if (current(ticket)) error.value = t('googleCallback.failed') }
+  finally { if (current(ticket)) loading.value = false }
 }
 
 async function handleSendOtp() {
+  const ticket = begin()
   if (!form.value.phone) { error.value = t('auth.phoneRequired'); return }
   loading.value = true
   error.value = ''
   try {
-    const res = await auth.sendOtp({ phone: form.value.phone })
+    const res = await auth.sendOtp({ phone: form.value.phone }, ticket)
+    if (!current(ticket)) return
     if (res.success) { otpSent.value = true }
     else { error.value = res.message }
   } catch (e) {
+    if (!current(ticket)) return
     error.value = e.response?.data?.message || t('auth.otpFailedSend')
   } finally {
-    loading.value = false
+    if (current(ticket)) loading.value = false
   }
 }
 
 async function handleVerifyOtp() {
+  const ticket = begin()
   loading.value = true
   error.value = ''
   try {
-    const res = await auth.verifyOtp({ phone: form.value.phone }, form.value.otp)
+    const res = await auth.verifyOtp({ phone: form.value.phone }, form.value.otp, ticket)
+    if (!current(ticket)) return
     if (res.success) { router.push({ path: '/welcome', query: { redirect: route.query.redirect || '/dashboard' } }) }
     else { error.value = res.message }
   } catch (e) {
+    if (!current(ticket)) return
     error.value = e.response?.data?.message || t('auth.otpInvalid')
   } finally {
-    loading.value = false
+    if (current(ticket)) loading.value = false
   }
 }
 

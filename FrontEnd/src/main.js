@@ -4,7 +4,7 @@ import { createI18n } from 'vue-i18n'
 import App from './App.vue'
 import router from './router'
 import { messages } from './locales'
-import { resolveStoredLanguage, htmlLang } from './composables/useLanguage'
+import { effectiveLanguage, htmlLang } from './utils/languagePreference'
 import scrollReveal from './directives/scrollReveal'
 import swipe from './directives/swipe'
 import tap from './directives/tap'
@@ -29,7 +29,10 @@ const pinia = createPinia()
 
 // An old or unknown stored value (e.g. 'ms') starts in English instead of
 // showing raw message keys.
-const startLanguage = resolveStoredLanguage((() => { try { return localStorage } catch { return undefined } })())
+const startRoute = router.resolve(window.location.hash.slice(1) || '/')
+let startUser = null
+try { if (localStorage.getItem('rvm_token')) startUser = JSON.parse(localStorage.getItem('rvm_user') || 'null') } catch { /* invalid cache */ }
+const startLanguage = effectiveLanguage({ route: startRoute, user: startUser })
 document.documentElement.lang = htmlLang(startLanguage)
 
 const i18n = createI18n({

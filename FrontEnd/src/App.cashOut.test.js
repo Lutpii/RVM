@@ -11,7 +11,7 @@ vi.mock('@/services/api', () => ({default:{get:(...args)=>state.get(...args)},
   identityGuard:{current:()=>1,isCurrent:ticket=>ticket===1}}))
 vi.mock('vue-router', () => ({RouterView:{render:()=>null},RouterLink:{render:()=>null},
   useRoute:()=>({path:'/dashboard',meta:{},query:{}})}))
-vi.mock('vue-i18n', () => ({useI18n:()=>({t:key=>key,te:()=>false})}))
+vi.mock('vue-i18n', () => ({useI18n:()=>({locale:{value:'en'},t:key=>key,te:()=>false})}))
 vi.mock('@/composables/useLenisScroll', () => ({useLenisScroll:()=>{}}))
 vi.mock('@/composables/useIdleLogout', () => ({useIdleLogout:()=>{}}))
 

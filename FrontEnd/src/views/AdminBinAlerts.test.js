@@ -14,7 +14,7 @@ import LocationCard from '@/components/platform/LocationCard.vue'
 import { toStations } from '@/utils/admin/machineStations.js'
 
 const api=vi.hoisted(()=>({get:vi.fn(),post:vi.fn(),flags:{platformMode:false}}))
-vi.mock('@/services/api',()=>({default:api,registerClearAuth:vi.fn(),registerPasswordRequired:vi.fn()}))
+vi.mock('@/services/api',()=>({default:api,registerClearAuth:vi.fn(),registerLanguageResolver:vi.fn(),registerPasswordRequired:vi.fn()}))
 vi.mock('@/utils/featureFlags',async original=>({...await original(),get platformMode(){return api.flags.platformMode}}))
 vi.mock('@/components/UserAvatar.vue',()=>({default:{render:()=>null}}))
 vi.mock('@/components/DemoDataBadge.vue',()=>({default:{render:()=>null}}))

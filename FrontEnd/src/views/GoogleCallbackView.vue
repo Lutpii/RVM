@@ -12,43 +12,35 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/store/auth'
-import api from '@/services/api'
-
 const router = useRouter()
-const route  = useRoute()
-const auth   = useAuthStore()
-const { t }  = useI18n()
-const error  = ref('')
+const route = useRoute()
+const auth = useAuthStore()
+const { t } = useI18n()
+const error = ref('')
+let ticket = null
+let alive = true
+const current = () => alive && auth.isAuthAttemptCurrent(ticket, route.fullPath)
+onUnmounted(() => { if (current()) auth.invalidateAuthAttempts(); alive = false })
 
 onMounted(async () => {
-  const code = route.query.code
-  const err  = route.query.error
-
-  if (err || !code) {
+  ticket = auth.resumeGoogleAttempt(route.query.ticket, route.fullPath)
+  if (!ticket || route.query.error || typeof route.query.code !== 'string') {
     error.value = t('googleCallback.failed')
     return
   }
-
-  // The backend hands us a short-lived, single-use code rather than the real
-  // token — this call redeems it. A code that's already been used (e.g. this
-  // link was opened by someone else first) fails here instead of silently
-  // signing this browser in as whoever redeemed it.
-  try {
-    const res = await api.post('/auth/google/exchange', { code })
-    if (!res.data.success) throw new Error(res.data.message || 'exchange failed')
-
-    auth.setAuth(res.data.user, res.data.token)
-
-    const redirect = sessionStorage.getItem('rvm_post_login_redirect')
-    sessionStorage.removeItem('rvm_post_login_redirect')
-    router.replace({ path: '/welcome', query: { redirect: redirect || '/dashboard' } })
-  } catch {
+  const outcome = await auth.exchangeGoogle(route.query.code, ticket)
+  if (!current() || outcome.stale) return
+  if (outcome.error || !outcome.data?.success) {
     error.value = t('googleCallback.failed')
+    return
   }
+  const redirect = sessionStorage.getItem('rvm_post_login_redirect')
+  sessionStorage.removeItem('rvm_post_login_redirect')
+  router.replace({ path: '/welcome', query: { redirect: redirect || '/dashboard' } })
 })
 </script>
 

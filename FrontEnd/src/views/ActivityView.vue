@@ -279,10 +279,12 @@ button:disabled { opacity:.6; cursor:default; }
 .toolbar { display: flex; flex-wrap:wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .tabs { flex: 1 1 260px; display: flex; gap: 4px; padding: 4px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 999px; min-width: 0; }
 .tab {
-  flex: 1; min-height: 44px; padding: 0 10px; border: none; border-radius: 999px; background: transparent;
-  color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; overflow-wrap:anywhere;
+  flex: 1 1 auto; min-height: 44px; padding: 0 8px; border: none; border-radius: 999px; background: transparent;
+  color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; min-width: 0; overflow-wrap: break-word; line-height: 1.25;
 }
 .tab.active { background: var(--accent-blue); color: #fff; }
+/* Tamil words are long and must not break mid-word on a 360px phone. */
+.tab:lang(ta) { font-size: 12px; padding: 0 6px; }
 .filter-btn {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; flex-shrink: 0;
   border: 1px solid var(--border); border-radius: 999px; background: var(--bg-card); color: var(--text-primary);

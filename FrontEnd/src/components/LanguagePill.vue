@@ -3,7 +3,7 @@
        open to the left with all languages; tap one to switch, or tap outside /
        press Escape to close. The pill floats over its neighbours, so opening it
        never moves anything else in the header. -->
-  <div ref="root" :class="['lang-pill', `lang-pill-${tone}`, { open }]">
+  <div ref="root" :class="['lang-pill', `lang-pill-${tone}`, { open }]" :style="{ '--lang-count': languages.length }">
     <div class="lang-pill-box" role="group" :aria-label="groupLabel">
       <div class="lang-pill-track" :style="{ transform: `translateX(calc(var(--_s) * ${open ? 0 : shift}))` }">
         <button
@@ -11,6 +11,7 @@
           :key="l.code"
           :ref="el => { if (l.code === current) currentBtn = el }"
           type="button"
+          :disabled="disabled"
           :class="['lang-pill-btn', { active: l.code === current }]"
           :tabindex="open || l.code === current ? 0 : -1"
           :aria-hidden="!open && l.code !== current ? 'true' : undefined"
@@ -22,6 +23,7 @@
         >{{ l.short }}</button>
       </div>
     </div>
+    <p v-if="errorMessage" class="lang-pill-error" role="alert">{{ errorMessage }}</p>
   </div>
 </template>
 
@@ -33,6 +35,8 @@ import { pillShift } from '@/utils/languagePill'
 const props = defineProps({
   languages: { type: Array, required: true }, // [{ code, short, label }]
   current: { type: String, required: true },
+  disabled: { type: Boolean, default: false },
+  errorMessage: { type: String, default: '' },
   groupLabel: { type: String, default: 'Language' },
   // 'gradient': white on a gradient header. 'light': on a light page.
   tone: { type: String, default: 'gradient' },
@@ -74,7 +78,7 @@ onUnmounted(() => {
 <style scoped>
 .lang-pill {
   /* one button; a parent can set --lang-size (e.g. 36px in a tight header) */
-  --_s: var(--lang-size, 44px);
+  --_s: max(44px, var(--lang-size, 44px));
   --lang-pad: 3px;
   --lang-count: 3;
   position: relative;
@@ -95,6 +99,7 @@ onUnmounted(() => {
   overflow: hidden;
   transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease, box-shadow 0.25s ease;
 }
+.lang-pill-error { position: absolute; right: 0; top: 100%; z-index: 6; width: min(260px, 80vw); padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--accent-red); font-size: 14px; }
 .lang-pill.open .lang-pill-box {
   width: calc(var(--lang-count) * var(--_s) + 2 * var(--lang-pad));
 }

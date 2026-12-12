@@ -40,12 +40,14 @@ import { usePointNotices } from '@/composables/usePointNotices'
 import { createToast } from '@/utils/toast'
 import { useLenisScroll } from '@/composables/useLenisScroll'
 import { useIdleLogout } from '@/composables/useIdleLogout'
+import { useLanguage } from '@/composables/useLanguage'
 
 // Light unless this browser picked dark via the toggle (a first visit, e.g.
 // a shared link opened on a phone, should not land on the dark theme).
 const theme = ref(localStorage.getItem('rvm_theme') || 'light')
 const auth  = useAuthStore()
 const route = useRoute()
+useLanguage({ sync: true })
 provide('pointNotices',usePointNotices(auth,()=>isKioskFlowRoute(route)))
 useLenisScroll()
 const showAppNav = computed(() => route.meta.showAppNav === true && !auth.mustChangePassword)

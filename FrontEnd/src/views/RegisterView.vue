@@ -103,6 +103,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/store/auth'
+import { useAuthForm } from '@/composables/useAuthForm'
 import { googleLoginEnabled } from '@/utils/featureFlags'
 import PasswordInput from '@/components/PasswordInput.vue'
 
@@ -110,6 +111,7 @@ const router      = useRouter()
 const route       = useRoute()
 const auth        = useAuthStore()
 const { t } = useI18n()
+const { begin, current } = useAuthForm(route)
 
 const form    = ref({ name: '', email: '', phone: '', password: '', password_confirmation: '' })
 const loading = ref(false)
@@ -179,6 +181,7 @@ const strengthLabel = computed(() => {
 })
 
 async function handleRegister() {
+  const ticket = begin()
   emailError.value = ''
   emailSignIn.value = ''
   error.value   = ''
@@ -202,8 +205,9 @@ async function handleRegister() {
       phone:                 form.value.phone || undefined,
       password:              form.value.password,
       password_confirmation: form.value.password_confirmation,
-    })
+    }, ticket)
 
+    if (!current(ticket)) return
     if (res.success && res.token) {
       // OTP is switched off by policy (OTP_ENABLED=false): already logged in,
       // so go straight in instead of showing the OTP step.
@@ -219,6 +223,7 @@ async function handleRegister() {
       error.value = res.message || t('auth.registrationFailed')
     }
   } catch (e) {
+    if (!current(ticket)) return
     if (e.response?.data?.code === 'email_already_registered') {
       emailError.value = t('auth.emailAlreadyRegistered')
       emailSignIn.value = e.response.data.sign_in_method
@@ -231,7 +236,7 @@ async function handleRegister() {
       error.value = e.response?.data?.message || t('auth.registrationFailed')
     }
   } finally {
-    loading.value = false
+    if (current(ticket)) loading.value = false
   }
 }
 
@@ -242,14 +247,21 @@ function otpIdentifier() {
 }
 
 async function handleGoogle() {
-  try { await auth.loginWithGoogle() } catch {}
+  const ticket = begin()
+  loading.value = true
+  error.value = ''
+  try { await auth.loginWithGoogle(ticket) }
+  catch { if (current(ticket)) error.value = t('googleCallback.failed') }
+  finally { if (current(ticket)) loading.value = false }
 }
 
 async function handleVerifyOtp() {
+  const ticket = begin()
   loading.value = true
   error.value   = ''
   try {
-    const res = await auth.verifyOtp(otpIdentifier(), otpCode.value)
+    const res = await auth.verifyOtp(otpIdentifier(), otpCode.value, ticket)
+    if (!current(ticket)) return
     if (res.success) {
       clearDraft()
       router.push({ path: '/welcome', query: { redirect: route.query.redirect || '/dashboard' } })
@@ -257,18 +269,21 @@ async function handleVerifyOtp() {
       error.value = res.message
     }
   } catch (e) {
+    if (!current(ticket)) return
     error.value = e.response?.data?.message || t('auth.otpInvalid')
   } finally {
-    loading.value = false
+    if (current(ticket)) loading.value = false
   }
 }
 
 async function handleResendOtp() {
+  const ticket = begin()
   loading.value = true
   error.value   = ''
   success.value = ''
   try {
-    const res = await auth.sendOtp(otpIdentifier())
+    const res = await auth.sendOtp(otpIdentifier(), ticket)
+    if (!current(ticket)) return
     if (res.success) {
       success.value = t('auth.otpResent')
       startResendCooldown()
@@ -276,9 +291,10 @@ async function handleResendOtp() {
       error.value = res.message || t('auth.otpResendFailed')
     }
   } catch (e) {
+    if (!current(ticket)) return
     error.value = e.response?.data?.message || t('auth.otpResendFailed')
   } finally {
-    loading.value = false
+    if (current(ticket)) loading.value = false
   }
 }
 

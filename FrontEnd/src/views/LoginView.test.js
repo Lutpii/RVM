@@ -13,7 +13,8 @@ let w
 afterEach(()=>{w?.unmount();vi.unstubAllGlobals();vi.clearAllMocks()})
 it('eye_is_plain_44px_and_keyboard_named without changing login submission or errors',async()=>{
  vi.stubGlobal('document',{activeElement:null});vi.stubGlobal('Document',class{});vi.stubGlobal('ShadowRoot',class{})
- state.auth={login:vi.fn().mockResolvedValue({success:false,message:'Incorrect credentials'})}
+ const ticket={attemptId:'password-test'}
+ state.auth={beginAuthAttempt:()=>ticket,isAuthAttemptCurrent:()=>true,invalidateAuthAttempts(){},login:vi.fn().mockResolvedValue({success:false,message:'Incorrect credentials'})}
  w=mountHost(withClientRender(Login,readFileSync(new URL('./LoginView.vue',import.meta.url),'utf8')),{plugins:[createI18n({legacy:false,locale:'en',messages})]})
  const eye=w.find(n=>n.props['aria-label']==='Show password: Password');expect(eye).toBeTruthy()
  expect(eye.props.type).toBe('button')
@@ -25,7 +26,7 @@ it('eye_is_plain_44px_and_keyboard_named without changing login submission or er
  eye.props.onClick();await nextTick()
  expect(input.props.type).toBe('text');expect(eye.props['aria-label']).toBe('Hide password: Password')
  await w.find(n=>n.type==='form').props.onSubmit({preventDefault(){}});await nextTick()
- expect(state.auth.login).toHaveBeenCalledWith({email:'owner@example.test',password:'password123'})
+ expect(state.auth.login).toHaveBeenCalledWith({email:'owner@example.test',password:'password123'},ticket)
  expect(w.find(n=>n.props.role==='alert').text).toBe('Incorrect credentials')
  expect(state.push).not.toHaveBeenCalled()
  state.auth.login.mockResolvedValue({success:true})
