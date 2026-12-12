@@ -14,33 +14,15 @@
       </RouterLink>
     </div>
 
-    <template v-if="platformMode">
-      <div class="section-pad">
-        <div v-if="demoDataLabel && auth.isDemo" class="demo-row"><DemoDataBadge /></div>
-        <PointsCo2Card :simulated="auth.isDemo" :points="auth.displayBalance" :carbon="Number(auth.user?.total_carbon_saved || 0)" />
-        <PointNotices kind="remove" />
-        <CashOutHomeCard />
-      </div>
-    </template>
-    <template v-else>
     <div class="section-pad">
       <div v-if="demoDataLabel && auth.isDemo" class="demo-row"><DemoDataBadge /></div>
-      <div class="stats-row">
-        <div class="stat-card">
-          <span class="stat-label">{{ $t(auth.isDemo ? 'demoRole.points' : 'dashboard.totalPoints') }}</span>
-          <strong class="stat-value">{{ auth.displayBalance }}</strong>
-          <span class="stat-sub"><PhRecycle class="points-sub-icon" weight="regular" /> {{ $t('dashboard.keepRecycling') }}</span>
-        </div>
-        <div class="stat-card stat-carbon">
-          <span class="stat-label"><PhGlobe class="points-sub-icon carbon-icon" weight="regular" aria-hidden="true" /> {{ $t('settings.carbonSaved') }}</span>
-          <strong class="stat-value carbon-value">{{ (auth.user?.total_carbon_saved || 0).toFixed(2) }} <small class="stat-unit">kg</small></strong>
-        </div>
-      </div>
+      <CashOutHomeCard v-slot="{ config, maxSen, showCashOut, unseen }">
+        <PointsCo2Card :simulated="auth.isDemo" :points="auth.displayBalance" :carbon="Number(auth.user?.total_carbon_saved || 0)"
+          :label-key="platformMode ? 'dashboard.platform.totalPoints' : 'dashboard.totalPoints'"
+          :config="config" :max-sen="maxSen" :show-cash-out="showCashOut" :unseen="unseen" />
+      </CashOutHomeCard>
+      <PointNotices kind="remove" />
     </div>
-
-    <div class="section-pad"><PointNotices kind="remove" /><CashOutHomeCard /></div>
-
-    </template>
     <section class="section-pad">
       <h3 class="section-title"><PhMapPin class="points-sub-icon" weight="regular" /> {{ $t('dashboard.nearbyMachines') }}</h3>
       <GpsPrompt :state="gpsState" @request="requestGps" />
@@ -78,7 +60,7 @@ import markerIconUrl from 'leaflet/dist/images/marker-icon.png'
 import markerIcon2xUrl from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png'
 import { RouterLink } from 'vue-router'
-import { PhRecycle, PhGlobe, PhMapPin, PhCamera } from '@phosphor-icons/vue'
+import { PhMapPin, PhCamera } from '@phosphor-icons/vue'
 import DemoDataBadge from '@/components/DemoDataBadge.vue'
 import { demoDataLabel, platformMode } from '@/utils/featureFlags'
 import StationCard from '@/components/platform/StationCard.vue'
@@ -227,21 +209,6 @@ onMounted(async () => {
 
 /* Points + CO2 (secondary) */
 .demo-row { margin-bottom: 10px; }
-.stats-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.stat-card { height: 100%; }
-.stat-paired + .stat-paired { padding-inline-start: 6px; }
-.stat-paired:has(+ .stat-paired) { padding-inline-end: 6px; }
-.home-grid > .points-hero:not(:first-child) { margin-top: 20px; border-radius: var(--radius); }
-.stat-card {
-  display: flex; flex-direction: column; gap: 4px; min-width: 0;
-  background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 12px 14px;
-}
-.stat-label { display: flex; align-items: center; gap: 4px; line-height: 16px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
-.stat-value { color: var(--text-primary); font-size: 24px; font-weight: 800; line-height: 1.1; }
-.carbon-icon, .carbon-value { color: var(--carbon-accent); }
-.stat-unit { font-size: 0.6em; font-weight: 700; }
-.stat-sub { color: var(--text-muted); font-size: 11px; }
 
 .section-pad { padding: 20px 16px 0; }
 .section-title { font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 14px; }

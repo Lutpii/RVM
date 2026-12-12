@@ -231,6 +231,7 @@ export default {
     phonePlaceholder: 'mis. 081234567890',
   },
   dashboard: {
+    redeemRewards: 'Tukar hadiah',
     cashOutValue: 'Cairkan RM {rm} ke e-wallet',
     cashOut: 'Cairkan ke e-wallet',
     title: 'Dasbor Saya',

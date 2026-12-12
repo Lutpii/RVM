@@ -13,6 +13,7 @@ import Password from '@/components/PasswordSettings.vue'
 import Dashboard from './DashboardView.vue'
 import StationCard from '@/components/platform/StationCard.vue'
 import LocationCard from '@/components/platform/LocationCard.vue'
+import PointsCo2Card from '@/components/platform/PointsCo2Card.vue'
 import '@/test-utils/materialIcon'
 import Rewards from './RewardsView.vue'
 import Badge from '@/components/DemoDataBadge.vue'
@@ -28,7 +29,9 @@ vi.mock('vue-router',async()=>{
 vi.mock('@/components/UserAvatar.vue',()=>({default:defineComponent({render:()=>null})}))
 vi.mock('@/components/LanguageSwitch.vue',()=>({default:defineComponent({setup:(_,ctx)=>()=>h('div',ctx.slots.default?.({current:{label:'English'}}))})}))
 vi.mock('@/utils/featureFlags',()=>({platformMode:false,demoDataLabel:true}))
-vi.mock('@/components/cashout/CashOutHomeCard.vue',()=>({default:{render:()=>null}}))
+// Keep the wallet visible now that CashOutHomeCard owns its slot.
+vi.mock('@/components/cashout/CashOutHomeCard.vue',()=>({default:{render(){return this.$slots.default?.({config:null,maxSen:null,showCashOut:false,unseen:false})}}}))
+vi.mock('@/components/platform/CarbonSourcesNote.vue',()=>({default:{render:()=>null}}))
 vi.mock('leaflet',()=>({default:{Icon:class{static Default={prototype:{},mergeOptions(){}}}}}))
 vi.mock('@vue-leaflet/vue-leaflet',()=>({LMap:{render:()=>null},LTileLayer:{render:()=>null},LMarker:{render:()=>null},LPopup:{render:()=>null}}))
 import '@/router'
@@ -37,7 +40,7 @@ Badge.render=withClientRender(Badge,readFileSync(new URL('../components/DemoData
 Password.render=withClientRender(Password,readFileSync(new URL('../components/PasswordSettings.vue',import.meta.url),'utf8')).render
 // The native Vitest loader supplies SSR templates; exercise the real station
 // children with client renders, as the host-mounted Dashboard requires.
-for(const [component,file] of [[StationCard,'../components/platform/StationCard.vue'],[LocationCard,'../components/platform/LocationCard.vue']]){
+for(const [component,file] of [[StationCard,'../components/platform/StationCard.vue'],[LocationCard,'../components/platform/LocationCard.vue'],[PointsCo2Card,'../components/platform/PointsCo2Card.vue']]){
  component.render=withClientRender(component,readFileSync(new URL(file,import.meta.url),'utf8')).render
 }
 let wrappers=[]

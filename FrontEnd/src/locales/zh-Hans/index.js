@@ -304,6 +304,7 @@ export default {
     "phonePlaceholder": "例如 0123456789"
   },
   "dashboard": {
+    "redeemRewards": "兑换奖励",
     "cashOut": "提现至电子钱包",
     "cashOutValue": "提现 RM {rm} 至电子钱包",
     "title": "我的控制面板",

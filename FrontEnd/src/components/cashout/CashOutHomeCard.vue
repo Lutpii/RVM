@@ -1,27 +1,21 @@
 <template>
-  <div v-if="!kiosk" class="cash-out-home">
-    <div v-if="notice" class="result-notice" role="status">
+  <div class="cash-out-home">
+    <slot :config="config" :maxSen="maxSen" :showCashOut="!kiosk" :unseen="!!notice" />
+    <div v-if="!kiosk && notice" class="result-notice" role="status">
       <ProviderLogo :type="notice.destination?.type" :provider="notice.destination?.provider" />
       <p><strong>{{ isSimulated(notice) ? $t('demoRole.demoRequest') : notice.status === 'paid' ? $t('cashOut.notice.paidTitle') : $t('cashOut.notice.returnedTitle') }}</strong><span>{{ noticeText }}</span></p>
       <button type="button" class="dismiss" :aria-label="$t('cashOut.notice.dismiss')" @click="dismiss">
         <PhX :size="20" aria-hidden="true" />
       </button>
     </div>
-    <RouterLink to="/cash-out" class="cash-out-link">
-      <PhWallet :size="22" aria-hidden="true" />
-      <span>{{ config?.simulated ? `${$t('demoRole.simulatedRm')} ${rm(maxSen || 0)}` : maxSen === null ? $t('dashboard.cashOut') : $t('dashboard.cashOutValue', { rm: maxSen % 100 === 0 ? String(maxSen / 100) : rm(maxSen) }) }}</span>
-      <span v-if="notice" class="unseen-dot" :aria-label="$t('cashOut.notice.unseen')"></span>
-      <PhCaretRight :size="18" aria-hidden="true" />
-    </RouterLink>
   </div>
 </template>
 
 <script setup>
 import {cashOutCurrency,cashOutStatusKey,isSimulated} from '@/utils/simulated'
 import { ref, computed, onMounted, inject, watch } from 'vue'
-import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { PhWallet, PhX, PhCaretRight } from '@phosphor-icons/vue'
+import { PhX } from '@phosphor-icons/vue'
 import api, { isKioskMode, readCashOutUpdate } from '@/services/api'
 import { useAuthStore } from '@/store/auth'
 import { maxCashOutSen } from '@/utils/payout'
@@ -66,15 +60,10 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.cash-out-home { margin-top: 12px; }
-.result-notice { display: flex; align-items: center; gap: 10px; padding: 10px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card); color: var(--text-primary); }
+.result-notice { display: flex; align-items: center; gap: 10px; padding: 10px; margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card); color: var(--text-primary); }
 .result-notice p { flex: 1; margin: 0; font-size: 14px; overflow-wrap: break-word; }
 .result-notice strong { display: block; font-size: 15px; }
 .result-notice span { color: var(--text-secondary); }
 .dismiss { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); cursor: pointer; }
-.cash-out-link { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card); color: #166534; text-decoration: none; font-weight: 700; }
-.cash-out-link > span:first-of-type { flex: 1; }
-.unseen-dot { width: 8px; height: 8px; border-radius: 50%; background: #dc2626; flex: none; }
-.dismiss:focus-visible, .cash-out-link:focus-visible { outline: 2px solid #15803d; outline-offset: 3px; }
-[data-theme="dark"] .cash-out-link { color: #86efac; }
+.dismiss:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 3px; }
 </style>

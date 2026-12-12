@@ -252,6 +252,7 @@ export const messages = {
       phonePlaceholder: 'e.g. 0123456789',
     },
     dashboard: {
+      redeemRewards: 'Redeem rewards',
       cashOut: 'Cash out to e-wallet',
       cashOutValue: 'Cash out RM {rm} to e-wallet',
       title: 'My Dashboard',
@@ -960,6 +961,7 @@ pwDifferent: "Different from your current password",pwMatches: "Confirmation mat
       phonePlaceholder: 'cth. 0123456789',
     },
     dashboard: {
+      redeemRewards: 'Tebus ganjaran',
       cashOut: 'Tunaikan ke e-dompet',
       cashOutValue: 'Tunaikan RM {rm} ke e-dompet',
       title: 'Papan Pemuka Saya',

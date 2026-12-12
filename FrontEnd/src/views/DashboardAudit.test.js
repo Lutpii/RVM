@@ -11,7 +11,8 @@ vi.mock('@/utils/featureFlags', () => ({ get platformMode() { return state.platf
 vi.mock('@/store/auth', () => ({ useAuthStore: () => ({ get isDemo() { return state.demo }, displayBalance: 18, user: {}, fetchMe: async () => {} }) }))
 vi.mock('@/services/api', () => ({ default: { get: async () => ({ data: {} }) } }))
 vi.mock('leaflet', () => ({ default: { Icon: { Default: { prototype: {}, mergeOptions() {} } } } }))
-vi.mock('@/components/cashout/CashOutHomeCard.vue', () => ({ default: { render: () => null } }))
+// The cash-out wrapper now owns the wallet slot as well as result notices.
+vi.mock('@/components/cashout/CashOutHomeCard.vue', () => ({ default: { render() { return this.$slots.default?.({ config: null, maxSen: null, showCashOut: false, unseen: false }) } } }))
 vi.mock('@/components/platform/CarbonSourcesNote.vue', () => ({ default: { render: () => null } }))
 vi.mock('vue-router', () => ({ RouterLink: { render: () => null } }))
 Balance.render=withClientRender(Balance,readFileSync(new URL('../components/platform/PointsCo2Card.vue',import.meta.url),'utf8')).render

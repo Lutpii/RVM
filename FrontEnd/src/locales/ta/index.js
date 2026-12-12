@@ -304,6 +304,7 @@ export default {
     "phonePlaceholder": "எ.கா. 0123456789"
   },
   "dashboard": {
+    "redeemRewards": "வெகுமதிகளைப் பெறுங்கள்",
     "cashOut": "மின்பணப்பைக்குப் பணமாக்கு",
     "cashOutValue": "மின்பணப்பைக்கு RM {rm} பணமாக்கு",
     "title": "எனது முகப்புப் பலகை",

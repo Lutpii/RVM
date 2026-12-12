@@ -302,6 +302,8 @@ onMounted(fetchItems)
 .reward-progress > span { display: block; height: 100%; background: var(--reward-green); border-radius: inherit; }
 .reward-cta, .reward-short, .reward-unavailable { display: flex; align-items: center; justify-content: center; min-height: 44px; width: 100%; padding: 8px 10px; margin-top: 6px; border-radius: 999px; font-size: 14px; line-height: 20px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
 .reward-cta { background: var(--reward-primary-bg); color: var(--text-on-accent); }
+/* Long Tamil labels: shrink and break only between words, never mid-word. */
+.reward-cta:lang(ta), .reward-short:lang(ta), .reward-unavailable:lang(ta) { font-size: 12px; line-height: 16px; padding: 6px 8px; overflow-wrap: normal; }
 .reward-short, .reward-unavailable { background: var(--bg-hover); color: var(--reward-muted); }
 .reward-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
 .reward-points { font-weight: 700; color: var(--accent-green); }
